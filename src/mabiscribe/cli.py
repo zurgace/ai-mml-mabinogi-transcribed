@@ -1,0 +1,47 @@
+"""Command line: mabiscribe song.mid [options]"""
+import argparse
+import json
+import sys
+
+from . import convert
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(
+        prog="mabiscribe",
+        description="Turn a MIDI file into Mabinogi MML, saved as a Musical Nexus Editor (.mne) file.")
+    p.add_argument("input", help="MIDI file (.mid)")
+    p.add_argument("-o", "--output", help="where to write the .mne file (default: next to the input)")
+    p.add_argument("--mode", choices=("melody", "chords"), default="melody",
+                   help="melody only (default), or melody plus two chord parts (inner voice and bass)")
+    fit = p.add_mutually_exclusive_group()
+    fit.add_argument("--rank", help="cut the song to fit this Composing rank's limits (F..A, 9..1)")
+    fit.add_argument("--limits", help="cut the song to fit these character limits: MELODY,CHORD1,CHORD2")
+    p.add_argument("--grid", type=int, default=16, help="snap notes to 1/N notes (default 16; 48 keeps triplets)")
+    p.add_argument("--melody-track", type=int, help="MIDI track that holds the melody (listed by --json)")
+    p.add_argument("--title", help="song title to store in the file (default: the file name)")
+    p.add_argument("--json", action="store_true", help="print the report as JSON, including the MML@ text")
+    a = p.parse_args(argv)
+    try:
+        limits = a.limits.split(",") if a.limits else None
+        report = convert(a.input, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title)
+    except (OSError, EOFError, ValueError) as e:  # mido raises these for unreadable MIDI files
+        if a.json:
+            print(json.dumps({"error": str(e)}))
+            return 1
+        print(f"mabiscribe: error: {e}", file=sys.stderr)
+        return 1
+    if a.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0
+    c = report["chars"]
+    rank = f", fits rank {report['min_rank']}" if report["min_rank"] else ", over rank 1 limits"
+    print(f"Wrote {report['output_path']} ({report['duration_s']} s)")
+    print(f"Characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}{rank}")
+    for line in report["changes"]:
+        print(f"- {line}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
