@@ -70,7 +70,7 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
     if mode not in ("melody", "chords"):
         raise ValueError("mode must be 'melody' or 'chords'")
     log, seen, pool = Counter(), set(), []
-    for n in notes:
+    for n in sorted(notes, key=lambda n: n.track != melody_track):  # melody track wins doublings
         start, end = round(n.start / grid) * grid, round(n.end / grid) * grid
         if end <= start:
             log["too_short"] += 1

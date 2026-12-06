@@ -101,7 +101,8 @@ def test_higher_note_cuts_the_held_melody_note(tmp_path):
 
 def test_melody_track_wins_over_a_higher_track(tmp_path):
     lead = [(i, 1, 60 + i) for i in range(4)]
-    r = convert(write_midi(tmp_path / "m.mid", lead, [(0, 4, 79)]), melody_track=1)
+    pad = [(0, 4, 79), (2, 1, 62)]  # a high held note, and a doubling of the lead's third note
+    r = convert(write_midi(tmp_path / "m.mid", pad, lead), melody_track=2)
     assert [n[2] for n in decode(parts(r)[0])[0]] == [60, 61, 62, 63]
     assert r["changes"] == ["Left out 1 note that did not fit 1 one-note-at-a-time part."]
 
