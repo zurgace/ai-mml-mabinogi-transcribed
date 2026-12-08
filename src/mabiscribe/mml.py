@@ -10,14 +10,13 @@ TICKS = {(n, dot): WHOLE // n * (3 if dot else 2) // 2 for n, dot in TOKENS}
 NAMES = ("c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b")
 GAME_DEFAULT = (4, False)  # l4, like o4 and t120, needs no command
 
-# Characters per part (melody, chord 1, chord 2) by Composing rank, song part included.
-# Community data from the Mabinogi World Wiki "Compose" page; rank 2 is from an older guide and
-# rank 3 is unknown. Not checked in game: pass exact numbers as limits when in doubt.
+# Characters per part (melody, chord 1, chord 2) by Composing rank, song part included:
+# the game's limits as the MabiIcco editor uses them (its properties/rank.properties).
 RANK_LIMITS = {
     "F": (400, 200, 100), "E": (500, 200, 100), "D": (600, 250, 150), "C": (650, 250, 200),
     "B": (700, 300, 200), "A": (750, 300, 200), "9": (800, 350, 200), "8": (850, 400, 200),
-    "7": (900, 400, 200), "6": (950, 450, 200), "5": (1050, 550, 300), "4": (1100, 600, 350),
-    "2": (1150, 700, 400), "1": (1200, 800, 500),
+    "7": (900, 400, 200), "6": (950, 450, 200), "5": (1000, 500, 250), "4": (1050, 550, 300),
+    "3": (1100, 600, 350), "2": (1150, 700, 400), "1": (1200, 800, 500),
 }
 
 _tables = {}

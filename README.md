@@ -44,7 +44,7 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 | Option | Default | What it does |
 |---|---|---|
 | `--mode melody` or `chords` | `melody` | One part, or the melody plus two chord parts (inner voice and bass). |
-| `--rank R` | off | Cut the song at a bar line so it fits a Composing rank: F to A, 9 to 1 (no data for rank 3 yet). |
+| `--rank R` | off | Cut the song at a bar line so it fits a Composing rank: F to A, then 9 to 1. |
 | `--limits M,C1,C2` | off | The same, with character limits you give for melody, chord 1 and chord 2. |
 | `--grid N` | `16` | Snap notes to 1/N notes. Use 48 for music with triplets. |
 | `--melody-track N` | none | Take the melody from this MIDI track. `--json` lists the tracks. |
@@ -80,11 +80,11 @@ These come from community sources and from real `.mne` files, not from Nexon.
 - Tempo `t32` to `t255` (default 120) applies to the whole song. Lengths `l1` to `l64`, with dots.
   The default octave is 4.
 - Nothing above `n96` (o8c) plays, and octave 0 needs the `n` command, so mabiscribe stays in o1c to o8c.
-- Character limits by rank are in `RANK_LIMITS` in `src/mabiscribe/mml.py`. They count the song part
-  as included; ticking "exclude song part" in game gives the other parts more room.
+- Character limits by rank are in `RANK_LIMITS` in `src/mabiscribe/mml.py`, matching the
+  [MabiIcco](https://fourthline.jp/mabiicco/) editor. They count the song part as included; ticking
+  "exclude song part" in game gives the other parts more room.
 
-Sources: [MML](https://wiki.mabinogiworld.com/view/MML) and
-[Compose](https://wiki.mabinogiworld.com/view/Compose) on the Mabinogi World Wiki,
+Sources: [MML](https://wiki.mabinogiworld.com/view/MML) on the Mabinogi World Wiki,
 [Opalthira's MML Guide](https://musicalnexus.net/games/mabinogi/guides/opalthiras-mml-guide-g2),
 [NamuWiki: Composer](https://en.namu.wiki/w/%EC%9E%91%EA%B3%A1(%EB%A7%88%EB%B9%84%EB%85%B8%EA%B8%B0)).
 

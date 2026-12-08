@@ -150,8 +150,9 @@ def test_limits_cut_the_song_at_a_bar_line(tmp_path):
 def test_rank_sets_limits_and_bad_ranks_fail(tmp_path):
     src = write_midi(tmp_path / "r.mid", [(0, 1, 60)])
     assert convert(src, rank="f")["limits"] == [400, 200, 100]
+    assert convert(src, rank=3)["limits"] == [1100, 600, 350]
     with pytest.raises(ValueError):
-        convert(src, rank=3)  # no community data for rank 3 yet
+        convert(src, rank="Z")
     with pytest.raises(ValueError):
         convert(src, rank=1, limits=[10])
 
