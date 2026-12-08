@@ -1,0 +1,49 @@
+/*
+ * Copyright (C) 2024 たんらる
+ */
+
+package jp.fourthline.mabiicco.ui.editor;
+
+import static org.junit.Assert.*;
+
+import org.junit.Test;
+
+import jp.fourthline.UseLoadingDLS;
+import jp.fourthline.mabiicco.ui.mml.MMLManagerStub;
+import jp.fourthline.mmlTools.MMLExceptionList;
+import jp.fourthline.mmlTools.MMLScoreSerializer;
+import jp.fourthline.mmlTools.MMLTrack;
+import jp.fourthline.mmlTools.MMLVerifyException;
+
+public final class DrumConverterTest extends UseLoadingDLS {
+
+	@Test
+	public final void test() throws MMLExceptionList, MMLVerifyException {
+		var mmlManager = new MMLManagerStub();
+		var mmlScore = mmlManager.getMMLScore();
+		var track = new MMLTrack().setMML("MML@o0cc+dd+eff+gg+aa+b>cc+dd+eff+gg+aa+b>cc+dd+eff+gg+aa+b>cc+dd+eff+gg+aa+b>cc+dd+eff+gg+aa+b>cc+dd+eff+gg+aa+b>cc+dd+eff+gg+aa+b>cc+dd+eff+gg+aa+b>cc+dd+eff+gg+aa+b;");
+		mmlScore.addTrack(track);
+
+		String mml1 = track.getOriginalMML();
+		String mml2 = "MML@<dddddddddddddddddddddddddddddddddddn11<fb+an15b<fn45g>>b<g>gn23eb+f>edff+gg+aa+b>cc+dd+eff+gg+aa+b>cc+dd+eff+gg+ao3dddddddddddddddddddddddddd,,;";
+
+		// The instrument isn't a drum, so nothing happens.
+		assertFalse(DrumConverter.isDrumTrack(track));
+		DrumConverter.getInstance().midDrum2MabiDrum(mmlManager, RangeMode.ALL_TRACK);
+		track.generate();
+
+		assertEquals(mml1, track.getOriginalMML());
+
+		// Change the instrument to drums and run; nothing is converted unless it is imported data.
+		track.setProgram(27);
+		assertFalse(DrumConverter.isDrumTrack(track));
+
+		// Set the current data as the imported data
+		track.setImportedData(MMLScoreSerializer.toStringImportedData(track.getMMLEventList()));
+		assertTrue(DrumConverter.isDrumTrack(track));
+		DrumConverter.getInstance().midDrum2MabiDrum(mmlManager, RangeMode.ALL_TRACK);
+		track.generate();
+
+		assertEquals(mml2, track.getOriginalMML());
+	}
+}

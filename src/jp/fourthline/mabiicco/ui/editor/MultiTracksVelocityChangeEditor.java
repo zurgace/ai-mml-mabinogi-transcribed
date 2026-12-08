@@ -1,0 +1,146 @@
+/*
+ * Copyright (C) 2018-2023 たんらる
+ */
+
+package jp.fourthline.mabiicco.ui.editor;
+
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.Frame;
+import java.awt.Insets;
+import java.util.List;
+
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+
+import jp.fourthline.mabiicco.AppResource;
+import jp.fourthline.mabiicco.ui.IMMLManager;
+import jp.fourthline.mabiicco.ui.UIUtils;
+import jp.fourthline.mabiicco.ui.table.TrackListTable;
+import jp.fourthline.mmlTools.MMLNoteEvent;
+import jp.fourthline.mmlTools.MMLTrack;
+
+/**
+ * Changes the velocity of multiple tracks.
+ */
+public final class MultiTracksVelocityChangeEditor extends JPanel {
+
+	private static final long serialVersionUID = 426213296832443395L;
+
+	private TrackListTable table;
+	private final JDialog dialog;
+	private JButton applyButton;
+	private JSpinner spinner;
+
+	private final IMMLManager mmlManager;
+	private final Frame parentFrame;
+
+	private final Dimension prefSize = new Dimension(460, 300);
+
+	public MultiTracksVelocityChangeEditor(Frame parentFrame, IMMLManager mmlManager) {
+		this.dialog = new JDialog(parentFrame, AppResource.appText("edit.tracks.velocity"), true);
+		this.mmlManager = mmlManager;
+		this.parentFrame = parentFrame;
+
+		initializePanel();
+	}
+
+	public void showDialog() {
+		dialog.getContentPane().add(this);
+		dialog.pack();
+		dialog.setResizable(false);
+		dialog.setLocationRelativeTo(parentFrame);
+		dialog.setVisible(true);
+	}
+
+	private void initializePanel() {
+		setLayout(new BorderLayout());
+		JPanel buttonPanel = new JPanel();
+		JPanel p = new JPanel();
+		p.setLayout(new BorderLayout());
+
+		JPanel panel = new JPanel();
+		panel.add(new JLabel(AppResource.appText("note.properties.incdecr")));
+		spinner = NumberSpinner.createSpinner(0, -15, 15, 1);
+		spinner.setFocusable(false);
+		spinner.addChangeListener(t -> {
+			updateButtonStatus();
+		});
+		panel.add(spinner);
+
+		applyButton = new JButton(AppResource.appText("edit.apply"));
+		applyButton.setMargin(new Insets(5, 10, 5, 10));
+		buttonPanel.add(applyButton);
+		applyButton.addActionListener((event) -> {
+			apply();
+			dialog.setVisible(false);
+		});
+
+		JButton closeButton = new JButton(AppResource.appText("mml.output.closeButton"));
+		closeButton.setMargin(new Insets(5, 10, 5, 10));
+		buttonPanel.add(closeButton);
+		closeButton.setFocusable(false);
+		closeButton.addActionListener((event) -> {
+			dialog.setVisible(false);
+		});
+
+		JScrollPane scrollPane = new JScrollPane();
+		scrollPane.setBounds(12, 10, 422, 169);
+		p.add(scrollPane, BorderLayout.CENTER);
+	
+		JPanel panelT = new JPanel();
+		JButton allSelectButton = new JButton(AppResource.appText("menu.selectAll"));
+		allSelectButton.addActionListener(t -> {
+			table.setInitialCheck( table.getCheckList().length );
+			updateButtonStatus();
+			repaint();
+		});
+		panelT.add(allSelectButton);
+		p.add(panelT, BorderLayout.NORTH);
+
+		table = new TrackListTable(mmlManager.getMMLScore().getTrackList(), true);
+		table.addPropertyChangeListener( t -> updateButtonStatus() );
+		scrollPane.setViewportView(table);
+		table.setDefaultEditor(Object.class, null);
+
+		UIUtils.dialogCloseAction(dialog);
+
+		add(buttonPanel, BorderLayout.SOUTH);
+		add(panel, BorderLayout.NORTH);
+		add(p, BorderLayout.CENTER);
+	}
+
+	@Override
+	public Dimension getPreferredSize() {
+		return prefSize;
+	}
+
+	private void updateButtonStatus() {
+		boolean enable = table.getCheckCount() != 0;
+		if (spinner.getValue().equals(0)) {
+			enable = false;
+		}
+
+		applyButton.setEnabled(enable);
+	}
+
+	public void apply() {
+		int delta = ((Integer) spinner.getValue()).intValue();
+		List<MMLTrack> trackList = mmlManager.getMMLScore().getTrackList();
+		boolean[] checkList = table.getCheckList();
+		for (int i = 0; i < trackList.size(); i++) {
+			if (checkList[i]) {
+				trackList.get(i).getMMLEventList().forEach(t -> {
+					for (MMLNoteEvent n : t.getMMLNoteEventList()) {
+						n.setVelocity( n.getVelocity() + delta );
+					}
+				});
+			}
+		}
+		mmlManager.updateActivePart(true);
+	}
+}
