@@ -1,4 +1,5 @@
-"""Spell parts as compact Mabinogi MML and write Musical Nexus Editor (.mne) files."""
+"""Spell parts as compact Mabinogi MML and write MabiIcco (.mmi) or Musical Nexus Editor (.mne) files."""
+from bisect import bisect_right
 from functools import lru_cache
 
 from .midi import TPQN
@@ -13,13 +14,19 @@ GAME_DEFAULT = (4, False)  # l4, like o4 and t120, needs no command
 # Characters per part (melody, chord 1, chord 2) by Composing rank, song part included:
 # the game's limits as the MabiIcco editor uses them (its properties/rank.properties).
 RANK_LIMITS = {
-    "F": (400, 200, 100), "E": (500, 200, 100), "D": (600, 250, 150), "C": (650, 250, 200),
-    "B": (700, 300, 200), "A": (750, 300, 200), "9": (800, 350, 200), "8": (850, 400, 200),
-    "7": (900, 400, 200), "6": (950, 450, 200), "5": (1000, 500, 250), "4": (1050, 550, 300),
-    "3": (1100, 600, 350), "2": (1150, 700, 400), "1": (1200, 800, 500),
+    "Practice": (200, 100, 0), "F": (400, 200, 100), "E": (500, 200, 100), "D": (600, 250, 150),
+    "C": (650, 250, 200), "B": (700, 300, 200), "A": (750, 300, 200), "9": (800, 350, 200),
+    "8": (850, 400, 200), "7": (900, 400, 200), "6": (950, 450, 200), "5": (1000, 500, 250),
+    "4": (1050, 550, 300), "3": (1100, 600, 350), "2": (1150, 700, 400), "1": (1200, 800, 500),
 }
 
 _tables = {}
+
+
+def rank_limits(rank, exclude_song=False):
+    """A rank's limits. Leaving out the song part gives each part a third of the melody limit more."""
+    limits = RANK_LIMITS[rank]
+    return tuple(x + limits[0] // 3 * exclude_song for x in limits)
 
 
 def suffix(tok, default):
@@ -69,8 +76,11 @@ def move_text(old, new):
 
 def spell(events, default, unit):
     """One part's MML for a given default length, choosing octave moves with the fewest characters."""
-    cost, back = {4: 0}, []  # octave -> characters so far; per note, octave -> (previous octave, name)
+    # octave -> characters so far; per note, octave -> (previous octave, name)
+    cost, back, tied = {4: 0}, [], False
     for e in events:
+        if e[0] == "&":
+            tied = True
         if e[0] != "n":
             continue
         ticks, pitch = e[1], e[2]
@@ -84,10 +94,12 @@ def spell(events, default, unit):
         for o, name in choices:
             body = len(note_text(ticks, name, default, unit))
             for prev, c in cost.items():
+                if tied and prev != o:
+                    continue  # no octave move between a tie and its note
                 total = c + len(move_text(prev, o)) + body
                 if total < new.get(o, float("inf")):
                     new[o], links[o] = total, (prev, name)
-        cost = new
+        cost, tied = new, False
         back.append(links)
     o, path = min(cost, key=cost.get), []
     for links in reversed(back):
@@ -100,8 +112,10 @@ def spell(events, default, unit):
     if default != GAME_DEFAULT:
         out.append(f"l{default[0]}{'.' if default[1] else ''}")
     for e in events:
-        if e[0] == "t":
-            out.append(f"t{e[1]}")
+        if e[0] in ("t", "v"):
+            out.append(f"{e[0]}{e[1]}")
+        elif e[0] == "&":
+            out.append("&")
         elif e[0] == "r":
             out.append(rest_text(e[1], default, unit))
         else:
@@ -111,19 +125,49 @@ def spell(events, default, unit):
     return "".join(out)
 
 
-def timeline(notes, tempos=()):
-    """Events for one part: ('t', bpm), ('r', ticks) or ('n', ticks, pitch).
+def place(parts, tempos):
+    """Which part carries each tempo change in game MML.
 
-    Tempo is global in game, so a change that falls inside a note moves to that note's start
-    rather than splitting it; the parts stay together either way. Returns (events, moved).
+    A 't' in any part sets the tempo for all three (MabiIcco's MusicQ rule), so each change goes in
+    one part: where it needs the fewest extra rests, melody first on a tie. Only when every part holds
+    a note across it is the melody note split there. Returns (tempos for each part, notes split).
     """
-    events, now, moved, queue = [], 0, 0, list(tempos)
+    carried, split = [[] for _ in parts], set()
+    starts = [[n.start for n in p] for p in parts]
+    tails = [0] * len(parts)  # the last trailing tempo placed in each part
+    for tick, bpm in tempos:
+        options = []
+        for i, p in enumerate(parts):
+            k = bisect_right(starts[i], tick)
+            before = p[k - 1] if k else None
+            if before and before.start < tick < before.end:
+                continue  # a note sounds across the change here
+            if before and before.start == tick:
+                edge = tick  # the change goes right before this note
+            else:
+                edge = before.end if before else 0  # where the rest it falls in starts
+            if k < len(p) or edge == tick:
+                options.append((edge != tick, 0, i))  # before a note: splits a rest, or nothing
+            else:
+                options.append((2, tick - max(edge, tails[i]), i))  # after the last note: rests to it
+        if options:
+            cost, _, i = min(options)
+            tails[i] = tick if cost == 2 else tails[i]
+        else:
+            i = 0
+            split.add(bisect_right(starts[0], tick))  # the melody note it falls in
+        carried[i].append((tick, bpm))
+    return carried, len(split)
 
-    def tempo(bpm):
-        if events and events[-1][0] == "t":
-            events.pop()  # two changes at one spot: the later wins
-        events.append(("t", bpm))
 
+def timeline(notes, tempos=(), game=True):
+    """Events for one part: ('t', bpm), ('r', ticks), ('n', ticks, pitch), ('v', volume) or ('&',).
+
+    Every tempo change lands on its tick. One that falls inside a note splits it: in files the
+    pieces are tied ('&'), the way MabiIcco saves them; for the game the rest of the note is
+    silent (v0) and the volume comes back before the next note, the way MabiIcco exports it.
+    """
+    events, now, queue, silent = [], 0, list(tempos), False
     for n in notes + [None]:
         start = n.start if n else float("inf")
         while queue and queue[0][0] <= start:
@@ -131,36 +175,51 @@ def timeline(notes, tempos=()):
             if tick > now:
                 events.append(("r", tick - now))
                 now = tick
-            tempo(bpm)
+            events.append(("t", bpm))
         if n is None:
             break
         if start > now:
             events.append(("r", start - now))
+        if silent:
+            events.append(("v", 8))
+            silent = False
+        at = start
         while queue and queue[0][0] < n.end:
-            tempo(queue.pop(0)[1])
-            moved += 1
-        events.append(("n", n.end - start, n.pitch))
+            tick, bpm = queue.pop(0)
+            events += [("n", tick - at, n.pitch), ("t", bpm)]
+            if not game:
+                events.append(("&",))
+            elif not silent:
+                events.append(("v", 0))
+                silent = True
+            at = tick
+        events.append(("n", n.end - at, n.pitch))
         now = n.end
-    return events, moved
+    return events
 
 
-def encode(parts, tempos=()):
-    """MML text for each part, tempo commands in the melody. Returns (texts, tempos_moved)."""
-    timelines = [timeline(p, tempos if i == 0 else ()) for i, p in enumerate(parts)]
-    durations = [e[1] for events, _ in timelines for e in events if e[0] != "t"]
+def encode(parts, tempos=(), game=True):
+    """MML for melody, chord 1 and chord 2, and how many melody notes a tempo change split.
+
+    game=True: what the game reads, each tempo change in one part (see place).
+    game=False: what editors save, every tempo change in the melody.
+    """
+    parts = list(parts) + [[] for _ in range(3 - len(parts))]
+    carried, splits = place(parts, tempos) if game else ([list(tempos), [], []], 0)
+    timelines = [timeline(p, t, game) for p, t in zip(parts, carried)]
+    durations = [e[1] for events in timelines for e in events if e[0] in ("r", "n")]
     units = [t for t in sorted(set(TICKS.values())) if all(d % t == 0 for d in durations)]
     if not units:
         raise ValueError("note lengths must sit on a grid of 1/64 notes or coarser")
     unit = units[-1]
     defaults = [GAME_DEFAULT] + [t for t in TOKENS if TICKS[t] % unit == 0 and t != GAME_DEFAULT]
-    texts = [min((spell(events, d, unit) for d in defaults), key=len) for events, _ in timelines]
-    return texts, timelines[0][1] if timelines else 0
+    return [min((spell(events, d, unit) for d in defaults), key=len) for events in timelines], splits
 
 
-def lowest_rank(chars):
-    """The lowest Composing rank whose limits (song part included) fit these part lengths."""
-    for rank, limits in RANK_LIMITS.items():
-        if all(c <= lim for c, lim in zip(chars, limits)):
+def lowest_rank(chars, exclude_song=False):
+    """The lowest Composing rank whose limits fit these part lengths."""
+    for rank in RANK_LIMITS:
+        if all(c <= lim for c, lim in zip(chars, rank_limits(rank, exclude_song))):
             return rank
     return None
 
@@ -185,5 +244,18 @@ def write_mne(path, texts, title="", beat=(4, 4)):
     fields = (list(texts) + ["", "", ""])[:3] + [""]  # melody, chord 1, chord 2, song (unused)
     wrapped = ["\n".join(t[i:i + 70] for i in range(0, len(t), 70)) for t in fields]
     lines = [f"// {k}: {v}" for k, v in head] + ["MML@" + ",".join(wrapped) + ";"]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def write_mmi(path, texts, tempos=(), title="", beat=(4, 4), exclude_song=False):
+    """Write a one-track MabiIcco score (.mmi), laid out the way MabiIcco saves one."""
+    fields = (list(texts) + ["", "", ""])[:3] + [""]  # melody, chord 1, chord 2, song (unused)
+    lines = [
+        "[mml-score]", "version=1", f"title={' '.join(title.split())}", "author=",
+        f"time={beat[0]}/{beat[1]}", "tempo=" + ",".join(f"{t}T{b}" for t, b in tempos),
+        "mml-track=MML@" + ",".join(fields) + ";", "name=Track1", "program=21",  # 21 = Piano
+        f"songProgram={-2 if exclude_song else -1}", "panpot=64", "visible=true",  # -2: song part left out
+    ]
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mabiscribe"
 version = "0.1.0"
-description = "Turn MIDI into Mabinogi MML, saved as Musical Nexus Editor (.mne) files."
+description = "Turn MIDI into Mabinogi MML, saved as MabiIcco (.mmi) scores."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"

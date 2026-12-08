@@ -13,12 +13,15 @@ from mabiscribe.mml import encode
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 PC = dict(c=0, d=2, e=4, f=5, g=7, a=9, b=11)
-TOKEN = re.compile(r"([a-gr])([+#-]?)(\d*)(\.?)|([lot])(\d+)(\.?)|([<>&])")
+TOKEN = re.compile(r"([a-gr])([+#-]?)(\d*)(\.?)|([lotv])(\d+)(\.?)|([<>&])")
 
 
 def decode(mml):
-    """Play one part's MML back: (start, end, MIDI pitch) per note and (tick, bpm) per tempo."""
-    notes, tempos, now, octave, default, tie, pos = [], [], 0, 4, 96, False, 0
+    """Play one part's MML back: (start, end, MIDI pitch) per note and (tick, bpm) per tempo.
+
+    A tied note, or a silent (v0) one right after the same pitch, continues the note before it.
+    """
+    notes, tempos, now, octave, default, tie, pos, volume = [], [], 0, 4, 96, False, 0, 8
     for m in TOKEN.finditer(mml):
         assert m.start() == pos, f"unexpected text: {mml[pos:pos + 10]!r}"
         pos = m.end()
@@ -35,13 +38,15 @@ def decode(mml):
             octave = int(val)
         elif cmd == "t":
             tempos.append((now, int(val)))
+        elif cmd == "v":
+            volume = int(val)
         else:
             ticks = 384 // int(num) if num else default
             ticks = ticks * 3 // 2 if dot else ticks
             if letter != "r":
                 pitch = (octave + 1) * 12 + PC[letter] + {"+": 1, "#": 1, "-": -1}.get(acc, 0)
-                if tie:
-                    assert notes[-1][1:] == (now, pitch), "a tie must join the same pitch"
+                if tie or volume == 0:
+                    assert notes[-1][1:] == (now, pitch), "a tie or v0 note must continue the same pitch"
                     notes[-1] = (notes[-1][0], now + ticks, pitch)
                 else:
                     notes.append((now, now + ticks, pitch))
@@ -82,7 +87,7 @@ def test_scale_is_spelled_compactly(tmp_path):
     r = convert(src)
     assert r["mml"] == "MML@cdefgab>c,,;"
     assert r["chars"] == {"melody": 9, "chord1": 0, "chord2": 0}
-    assert (r["min_rank"], r["changes"], r["duration_s"]) == ("F", [], 4.0)
+    assert (r["min_rank"], r["changes"], r["duration_s"]) == ("Practice", [], 4.0)
 
 
 def test_chords_mode_splits_melody_inner_voice_and_bass(tmp_path):
@@ -113,10 +118,20 @@ def test_out_of_range_notes_fold_by_octaves(tmp_path):
     assert r["changes"] == ["Moved 2 notes by octaves into the playable range, o1c to o8c."]
 
 
-def test_tempo_change_inside_a_note_moves_to_its_start(tmp_path):
+def test_tempo_change_inside_a_note_goes_in_a_free_part(tmp_path):
     r = convert(write_midi(tmp_path / "t.mid", [(0, 1, 60), (1, 2, 62)], tempos=[(0, 100), (2, 150)]))
-    assert r["mml"] == "MML@t100ct150d2,,;"
-    assert r["changes"] == ["Moved 1 tempo change to the start of the melody note playing then."]
+    assert (r["mml"], r["changes"]) == ("MML@t100cd2,r2t150,;", [])  # any part's t sets the tempo for all
+    mmi = (tmp_path / "t.mmi").read_text(encoding="utf-8").splitlines()
+    assert "tempo=0T100,192T150" in mmi and "mml-track=MML@t100cdt150&d,,,;" in mmi  # tied, as MabiIcco saves
+
+
+def test_tempo_change_every_part_holds_a_note_across_splits_the_melody(tmp_path):
+    held = [[(0, 4, 72), (4, 4, 74)], [(0, 4, 64), (4, 4, 65)], [(0, 4, 48), (4, 4, 50)]]
+    src = write_midi(tmp_path / "h.mid", *held, tempos=[(0, 90), (2, 140), (3, 60), (6, 200)])
+    r = convert(src, mode="chords")
+    assert parts(r)[0] == "t90>c2t140v0ct60cv8d2t200v0d2"
+    assert r["changes"] == ["Shortened 2 melody notes to end at a tempo change that every part "
+                            "holds a note across, as MabiIcco does."]
 
 
 def test_tempo_is_clamped_to_the_game_range(tmp_path):
@@ -151,15 +166,28 @@ def test_rank_sets_limits_and_bad_ranks_fail(tmp_path):
     src = write_midi(tmp_path / "r.mid", [(0, 1, 60)])
     assert convert(src, rank="f")["limits"] == [400, 200, 100]
     assert convert(src, rank=3)["limits"] == [1100, 600, 350]
+    assert convert(src, rank="practice")["limits"] == [200, 100, 0]
+    assert convert(src, rank=1, exclude_song=True)["limits"] == [1600, 1200, 900]
     with pytest.raises(ValueError):
         convert(src, rank="Z")
     with pytest.raises(ValueError):
         convert(src, rank=1, limits=[10])
+    with pytest.raises(ValueError):
+        convert(src, tmp_path / "r.txt")
+
+
+def test_mmi_file_matches_the_editor_layout(tmp_path):
+    src = write_midi(tmp_path / "m.mid", [(0, 1, 60), (1, 1, 64)], [(0, 2, 48)], tempos=[(0, 100)])
+    r = convert(src, mode="chords", title="My  Song\n", exclude_song=True)
+    assert r["output_path"] == str(tmp_path / "m.mmi")
+    assert (tmp_path / "m.mmi").read_text(encoding="utf-8") == (
+        "[mml-score]\nversion=1\ntitle=My Song\nauthor=\ntime=4/4\ntempo=0T100\n"
+        "mml-track=MML@t100ce,,<c2,;\nname=Track1\nprogram=21\nsongProgram=-2\npanpot=64\nvisible=true\n")
 
 
 def test_mne_file_matches_the_editor_layout(tmp_path):
     src = write_midi(tmp_path / "m.mid", [(i / 2, 0.5, 48 + i * 5 % 36) for i in range(64)])
-    r = convert(src, mode="chords", title="My  Song\n")
+    r = convert(src, tmp_path / "m.mne", mode="chords", title="My  Song\n")
     text = (tmp_path / "m.mne").read_text(encoding="utf-8")
     lines = text.split("\n")
     assert lines[:3] == ["// FORMAT: MNE", "// MODE: mabinogi", "// TITLE: My Song"]
@@ -190,16 +218,20 @@ def test_random_music_plays_back_exactly(tmp_path, seed):
     rnd = random.Random(seed)
     tracks = [[(rnd.randrange(64) / rnd.choice([2, 3, 4]), rnd.choice([0.25, 1 / 3, 0.5, 1.5, 4]),
                 rnd.randrange(10, 125)) for _ in range(60)] for _ in range(3)]
-    src = write_midi(tmp_path / "r.mid", *tracks, tempos=[(0, 90), (rnd.randrange(64), rnd.randrange(20, 300))])
+    changes = sorted((rnd.randrange(256) / 4, rnd.randrange(20, 300)) for _ in range(8))
+    src = write_midi(tmp_path / "r.mid", *tracks, tempos=[(0, 90)] + changes)
     notes, tempos, beat, _ = read_midi(src)
     arranged, tempos, _ = arrange(notes, tempos, "chords", grid=8)
-    texts, _ = encode(arranged, tempos)
-    for part, text in zip(arranged, texts):
-        assert decode(text)[0] == [(n.start, n.end, n.pitch) for n in part]
+    for game in (True, False):
+        texts, _ = encode(arranged, tempos, game)
+        played = [decode(text) for text in texts]
+        for part, (got, _) in zip(arranged, played):
+            assert got == [(n.start, n.end, n.pitch) for n in part]
+        assert sorted(t for _, ts in played for t in ts) == tempos  # each change exactly once
 
 
 @pytest.mark.parametrize("mode", ["melody", "chords"])
 def test_examples_match_their_saved_output(tmp_path, mode):
-    out = tmp_path / "twinkle.mne"
-    convert(EXAMPLES / "twinkle.mid", out, mode=mode)
-    assert out.read_text(encoding="utf-8") == (EXAMPLES / f"twinkle-{mode}.mne").read_text(encoding="utf-8")
+    out = tmp_path / "twinkle.mmi"
+    convert(EXAMPLES / "twinkle.mid", out, mode=mode, title="Twinkle Twinkle Little Star")
+    assert out.read_text(encoding="utf-8") == (EXAMPLES / f"twinkle-{mode}.mmi").read_text(encoding="utf-8")

@@ -1,8 +1,10 @@
 # mabiscribe
 
 Turn a MIDI file into Mabinogi MML you can play in game. mabiscribe writes a
-[Musical Nexus Editor](https://musicalnexus.net/software/mne) project (`.mne`), so you can listen to
-the result, tweak it and copy the MML from there.
+[MabiIcco](https://fourthline.jp/mabiicco/) score (`.mmi`), so you can listen to the result, tweak it
+and copy the MML from there. MabiIcco itself is for Windows;
+[mmlTools-EN](https://github.com/zurgace/mmlTools-EN) is an English build of it that also runs on Linux.
+For [Musical Nexus Editor](https://musicalnexus.net/software/mne), write a `.mne` file instead.
 
 **Status:** MIDI input works. Audio input (mp3, wav, flac) and ready-made hooks for LLM agents
 (MCP server, OpenAI-style tool schema, local HTTP endpoint) come next.
@@ -25,7 +27,8 @@ virtual environment above, or `pipx install .`.
 ## Use
 
 ```sh
-mabiscribe song.mid                        # melody only, writes song.mne
+mabiscribe song.mid                        # melody only, writes song.mmi
+mabiscribe song.mid -o song.mne            # a Musical Nexus Editor file instead
 mabiscribe song.mid --mode chords          # melody, chord 1 (inner voice) and chord 2 (bass)
 mabiscribe song.mid --rank 5               # cut at a bar line to fit rank 5's character limits
 mabiscribe song.mid --limits 1200,800,500  # or give the limits yourself
@@ -44,21 +47,26 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 | Option | Default | What it does |
 |---|---|---|
 | `--mode melody` or `chords` | `melody` | One part, or the melody plus two chord parts (inner voice and bass). |
-| `--rank R` | off | Cut the song at a bar line so it fits a Composing rank: F to A, then 9 to 1. |
+| `--rank R` | off | Cut the song at a bar line so it fits a Composing rank: Practice, F to A, then 9 to 1. |
 | `--limits M,C1,C2` | off | The same, with character limits you give for melody, chord 1 and chord 2. |
+| `--exclude-song` | off | For a score without the song part, which gives each part a third of the melody limit more. Changes `--rank` and the rank reported, and marks the `.mmi` file. |
 | `--grid N` | `16` | Snap notes to 1/N notes. Use 48 for music with triplets. |
 | `--melody-track N` | none | Take the melody from this MIDI track. `--json` lists the tracks. |
-| `--title T` | file name | Title stored in the `.mne` file. |
-| `-o PATH` | next to the input | Where to write the `.mne` file. |
+| `--title T` | file name | Title stored in the file. |
+| `-o PATH` | next to the input | Where to write: a `.mmi` file, or a `.mne` file for Musical Nexus Editor. |
 
 Nothing is cut unless you pass `--rank` or `--limits`. The report always gives each part's
 character count and the lowest rank it fits, and lists everything that was changed or left out.
 
 ## Getting it into the game
 
-1. Open the `.mne` file in Musical Nexus Editor and listen to it.
-2. Copy the part as Mabinogi `MML@` text, or take `mml` from the `--json` report.
+1. Open the `.mmi` file in MabiIcco (or the `.mne` file in Musical Nexus Editor) and listen to it.
+2. Copy the MML from the editor, or take `mml` from the `--json` report.
 3. In game, compose a score scroll and click **Read from the Clipboard**.
+
+MabiIcco writes its own game MML when it opens a file, so its character counts can differ from
+mabiscribe's by a few percent either way. Close to a rank's limit, go by the rank MabiIcco shows,
+or paste mabiscribe's `mml` text, which is what its counts are for.
 
 `examples/` has a public-domain tune with both outputs, to check by ear.
 
@@ -70,23 +78,30 @@ character count and the lowest rank it fits, and lists everything that was chang
    moment. In chords mode, chord 2 is the lowest of what is left and chord 1 the highest of the rest.
 4. Spell each part in as few characters as possible: the best default length (`l`), ties (`&`) for
    odd lengths, and `<`, `>`, `b+` or `c-` for octave moves.
-5. Put tempo changes in the melody only: the game applies them to all parts.
+5. Place tempo changes the way MabiIcco does. A `t` in any part sets the tempo for all three, so each
+   change goes in the one part where it needs the fewest extra rests. Only when every part holds a
+   note across a change is the melody note split there, and the rest of it is silent (`v0`). The
+   saved file keeps every change in the melody, tied across notes, the way MabiIcco saves files.
 
 ## Game rules it relies on
 
-These come from community sources and from real `.mne` files, not from Nexon.
+These come from community sources, real `.mne` files and MabiIcco's source code, not from Nexon.
 
 - The game reads `MML@melody,chord1,chord2;` from the clipboard. Each part plays one note at a time.
-- Tempo `t32` to `t255` (default 120) applies to the whole song. Lengths `l1` to `l64`, with dots.
-  The default octave is 4.
+- Tempo `t32` to `t255` (default 120) applies to all parts, whichever part it is in. Lengths `l1` to
+  `l64`, with dots. The default octave is 4.
 - Nothing above `n96` (o8c) plays, and octave 0 needs the `n` command, so mabiscribe stays in o1c to o8c.
-- Character limits by rank are in `RANK_LIMITS` in `src/mabiscribe/mml.py`, matching the
-  [MabiIcco](https://fourthline.jp/mabiicco/) editor. They count the song part as included; ticking
-  "exclude song part" in game gives the other parts more room.
+- Character limits by rank are in `RANK_LIMITS` in `src/mabiscribe/mml.py`, matching MabiIcco.
+  They count the song part as included. Leaving the song part out gives each part a third of the
+  melody limit more.
 
 Sources: [MML](https://wiki.mabinogiworld.com/view/MML) on the Mabinogi World Wiki,
 [Opalthira's MML Guide](https://musicalnexus.net/games/mabinogi/guides/opalthiras-mml-guide-g2),
 [NamuWiki: Composer](https://en.namu.wiki/w/%EC%9E%91%EA%B3%A1(%EB%A7%88%EB%B9%84%EB%85%B8%EA%B8%B0)).
+
+`tests/test_mabiicco.py` checks that MabiIcco's own parser reads mabiscribe's `.mmi` files and `MML@`
+text back note for note. It is skipped unless you point `MABIICCO_SRC` at a MabiIcco checkout and
+have a JDK 17 or newer; no MabiIcco code is part of mabiscribe.
 
 ## Known limits
 

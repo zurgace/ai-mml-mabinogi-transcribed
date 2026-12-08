@@ -9,14 +9,17 @@ from . import convert
 def main(argv=None):
     p = argparse.ArgumentParser(
         prog="mabiscribe",
-        description="Turn a MIDI file into Mabinogi MML, saved as a Musical Nexus Editor (.mne) file.")
+        description="Turn a MIDI file into Mabinogi MML, saved as a MabiIcco (.mmi) score.")
     p.add_argument("input", help="MIDI file (.mid)")
-    p.add_argument("-o", "--output", help="where to write the .mne file (default: next to the input)")
+    p.add_argument("-o", "--output", help="where to write the .mmi file (default: next to the input); "
+                                          "a name ending in .mne writes a Musical Nexus Editor file")
     p.add_argument("--mode", choices=("melody", "chords"), default="melody",
                    help="melody only (default), or melody plus two chord parts (inner voice and bass)")
     fit = p.add_mutually_exclusive_group()
-    fit.add_argument("--rank", help="cut the song to fit this Composing rank's limits (F..A, 9..1)")
+    fit.add_argument("--rank", help="cut the song to fit this Composing rank's limits (Practice, F..A, 9..1)")
     fit.add_argument("--limits", help="cut the song to fit these character limits: MELODY,CHORD1,CHORD2")
+    p.add_argument("--exclude-song", action="store_true",
+                   help="for a score without the song part: each part gets a third of the melody limit more")
     p.add_argument("--grid", type=int, default=16, help="snap notes to 1/N notes (default 16; 48 keeps triplets)")
     p.add_argument("--melody-track", type=int, help="MIDI track that holds the melody (listed by --json)")
     p.add_argument("--title", help="song title to store in the file (default: the file name)")
@@ -24,7 +27,8 @@ def main(argv=None):
     a = p.parse_args(argv)
     try:
         limits = a.limits.split(",") if a.limits else None
-        report = convert(a.input, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title)
+        report = convert(a.input, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title,
+                         a.exclude_song)
     except (OSError, EOFError, ValueError) as e:  # mido raises these for unreadable MIDI files
         if a.json:
             print(json.dumps({"error": str(e)}))
