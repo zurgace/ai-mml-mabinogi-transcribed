@@ -70,10 +70,17 @@ pip install .
 Arch-based systems such as CachyOS refuse `pip install` into the system Python, so use the
 virtual environment above, or `pipx install .`.
 
-To build the release downloads yourself, build MabiIcco in an mmlTools-EN checkout with
-`ant app-image`, then run `MMLTOOLS=<that checkout> packaging/build.sh`. It makes the download for the
+To build the release downloads yourself, run `ant app-image` in `mabiicco/` (needs a JDK 17 or newer
+and Apache Ant), then `packaging/build.sh`. It makes the download for the
 system it runs on, in `dist/`. Pushing a tag such as `v0.1` makes GitHub Actions build both and
 publish them as a release.
+
+`mabiicco/` is a copy of [mmlTools-EN](https://github.com/zurgace/mmlTools-EN). To bring in its newer
+changes:
+
+```bash
+git subtree pull --prefix=mabiicco https://github.com/zurgace/mmlTools-EN master --squash
+```
 
 ## Use
 

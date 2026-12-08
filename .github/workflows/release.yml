@@ -1,4 +1,4 @@
-# Builds mabiscribe bundled with MabiIcco (from zurgace/mmlTools-EN) for Windows and Linux.
+# Builds mabiscribe bundled with MabiIcco (from mabiicco/) for Windows and Linux.
 # Push a tag such as v0.1 to publish both as a GitHub release (v0.x tags are marked as beta pre-releases).
 # "Run workflow" on the Actions tab builds them without a release (download them from the run's page).
 name: Release
@@ -20,10 +20,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: zurgace/mmlTools-EN
-          path: mmlTools-EN
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -32,7 +28,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: ant -q app-image
-        working-directory: mmlTools-EN
+        working-directory: mabiicco
       - run: packaging/build.sh
         shell: bash
       - uses: actions/upload-artifact@v7

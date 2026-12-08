@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 # Builds the release bundle for the system it runs on: dist/mabiscribe-windows.zip or dist/mabiscribe-linux.tar.gz.
 # It holds MabiIcco with its own Java runtime and a standalone mabiscribe, so users need neither Java nor Python.
-# Build MabiIcco first, in an mmlTools-EN checkout (MMLTOOLS, default ./mmlTools-EN): ant app-image
+# Build MabiIcco first: cd mabiicco && ant app-image
 # Needs Python 3.9 or newer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-MMLTOOLS="${MMLTOOLS:-mmlTools-EN}"
 OUT=dist/mabiscribe
 rm -rf build dist
 mkdir -p build "$OUT"
 
-cp -r "$MMLTOOLS/dist/MabiIcco" "$OUT/"
+cp -r mabiicco/dist/MabiIcco "$OUT/"
 
 python3 -m venv build/venv 2>/dev/null || python -m venv build/venv
 PY=build/venv/bin/python
