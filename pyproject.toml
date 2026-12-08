@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mabiscribe"
 version = "0.1.0"
-description = "Turn MIDI into Mabinogi MML, saved as MabiIcco (.mmi) scores."
+description = "Turn MIDI or audio into Mabinogi MML, saved as MabiIcco (.mmi) scores."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
@@ -13,6 +13,10 @@ dependencies = ["mido>=1.3"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+# Basic Pitch's own runtime needs. Install basic-pitch itself with --no-deps: its pins pull in
+# TensorFlow, which has no builds for new Pythons and breaks with numpy 2.
+audio = ["librosa", "mir-eval", "pretty-midi", "resampy", "scipy", "onnxruntime"]
+separate = ["demucs>=4.1"]
 
 [project.scripts]
 mabiscribe = "mabiscribe.cli:main"

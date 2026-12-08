@@ -1,13 +1,13 @@
 # mabiscribe
 
-Turn a MIDI file into Mabinogi MML you can play in game. mabiscribe writes a
-[MabiIcco](https://fourthline.jp/mabiicco/) score (`.mmi`), so you can listen to the result, tweak it
-and copy the MML from there. MabiIcco itself is for Windows;
+Turn a MIDI file or a recording (mp3, wav, flac, ogg) into Mabinogi MML you can play in game.
+mabiscribe writes a [MabiIcco](https://fourthline.jp/mabiicco/) score (`.mmi`), so you can listen to
+the result, tweak it and copy the MML from there. MabiIcco itself is for Windows;
 [mmlTools-EN](https://github.com/zurgace/mmlTools-EN) is an English build of it that also runs on Linux.
 For [Musical Nexus Editor](https://musicalnexus.net/software/mne), write a `.mne` file instead.
 
-**Status:** MIDI input works. Audio input (mp3, wav, flac) and ready-made hooks for LLM agents
-(MCP server, OpenAI-style tool schema, local HTTP endpoint) come next.
+**Status:** MIDI and audio input work. Ready-made hooks for LLM agents (MCP server, OpenAI-style
+tool schema, local HTTP endpoint) come next.
 
 ## Install
 
@@ -24,6 +24,31 @@ pip install .
 Arch-based systems such as CachyOS refuse `pip install` into the system Python, so use the
 virtual environment above, or `pipx install .`.
 
+### For audio input
+
+[Basic Pitch](https://github.com/spotify/basic-pitch) hears the notes. Install what it runs on, then
+Basic Pitch itself without its own requirements: those pull in TensorFlow, which has no builds for
+new Pythons and breaks with numpy 2. mabiscribe runs the ONNX model that ships with Basic Pitch instead.
+
+```sh
+pip install ".[audio]"
+pip install --no-deps basic-pitch==0.4.0
+```
+
+Tested on Linux with Python 3.9, 3.13 and 3.14.
+
+`--separate` also needs [Demucs](https://github.com/adefossez/demucs), which splits a song into
+vocals, bass and other instruments first. It brings PyTorch, and downloads its model (80 MB) the
+first time it runs:
+
+```sh
+pip install ".[separate]"
+```
+
+On Linux, pip's PyTorch comes with NVIDIA's CUDA libraries, about 5 GB. Demucs runs fine on the CPU;
+to skip CUDA, install the CPU build first:
+`pip install torch --index-url https://download.pytorch.org/whl/cpu`
+
 ## Use
 
 ```sh
@@ -33,6 +58,8 @@ mabiscribe song.mid --mode chords          # melody, chord 1 (inner voice) and c
 mabiscribe song.mid --rank 5               # cut at a bar line to fit rank 5's character limits
 mabiscribe song.mid --limits 1200,800,500  # or give the limits yourself
 mabiscribe song.mid --json                 # the report as JSON, with the MML@ text
+mabiscribe song.mp3                        # a recording: Basic Pitch hears the notes
+mabiscribe song.mp3 --separate             # split the stems first; the singer gets the melody
 ```
 
 From Python:
@@ -51,7 +78,8 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 | `--limits M,C1,C2` | off | The same, with character limits you give for melody, chord 1 and chord 2. |
 | `--exclude-song` | off | For a score without the song part, which gives each part a third of the melody limit more. Changes `--rank` and the rank reported, and marks the `.mmi` file. |
 | `--grid N` | `16` | Snap notes to 1/N notes. Use 48 for music with triplets. |
-| `--melody-track N` | none | Take the melody from this MIDI track. `--json` lists the tracks. |
+| `--separate` | off | Audio only: split the song with Demucs first (see [How it works](#how-it-works)). |
+| `--melody-track N` | none | Take the melody from this MIDI track, or with `--separate` this stem: 1 vocals, 2 other, 3 bass. `--json` lists them. |
 | `--title T` | file name | Title stored in the file. |
 | `-o PATH` | next to the input | Where to write: a `.mmi` file, or a `.mne` file for Musical Nexus Editor. |
 
@@ -83,6 +111,18 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
    note across a change is the melody note split there, and the rest of it is silent (`v0`). The
    saved file keeps every change in the melody, tied across notes, the way MabiIcco saves files.
 
+A recording is turned into notes like this, then goes through steps 2 to 5:
+
+- librosa finds the beats. Each beat becomes a quarter note, so notes keep to the music's own timing
+  even where it drifts. The score gets one tempo, the average beat.
+- Basic Pitch lists the notes it hears. mabiscribe leaves out overtones (a note struck together with
+  a much stronger one an octave or other overtone below it), then notes heard far less surely than
+  the rest.
+- With `--separate`, Demucs first splits the song into vocals, bass and other instruments; drums are
+  left out. Basic Pitch hears each stem on its own. Since it also hears notes in a stem that is
+  nearly silent, a stem's notes count only where that stem is clearly heard in the mix. When the
+  singer sings for a tenth of the song or more, the melody comes from the vocals.
+
 ## Game rules it relies on
 
 These come from community sources, real `.mne` files and MabiIcco's source code, not from Nexon.
@@ -110,6 +150,11 @@ have a JDK 17 or newer; no MabiIcco code is part of mabiscribe.
 - A song over the limits is cut short, not split across several scrolls.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
 - Instruments have their own ranges in game; check very low or high notes on yours.
+- Audio is transcribed, not read: expect wrong and missing notes, and fix them in MabiIcco by ear.
+- Basic Pitch breaks some held notes into repeats of the same note: a sung note with vibrato, or a
+  note held while another instrument strikes its octave.
+- From audio, the tempo can come out at half or double speed, and where the bar starts is a guess, so
+  bar lines can be off. Audio always gets one tempo and 4/4 time.
 
 ## Copyright
 

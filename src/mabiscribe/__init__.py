@@ -1,6 +1,7 @@
-"""mabiscribe: turn MIDI into Mabinogi MML, saved as a MabiIcco (.mmi) score."""
+"""mabiscribe: turn MIDI or audio into Mabinogi MML, saved as a MabiIcco (.mmi) score."""
 from pathlib import Path
 
+from .audio import EXTENSIONS, read_audio
 from .midi import TPQN, Note, arrange, read_midi
 from .mml import LENGTHS, RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits, write_mmi, write_mne
 
@@ -9,8 +10,10 @@ __all__ = ["convert"]
 
 
 def convert(input_path, output_path=None, mode="melody", rank=None, limits=None, grid=16,
-            melody_track=None, title=None, exclude_song=False):
-    """Convert a MIDI file into a MabiIcco score (.mmi) and return a JSON-ready report.
+            melody_track=None, title=None, exclude_song=False, separate=False):
+    """Convert a MIDI or audio file into a MabiIcco score (.mmi) and return a JSON-ready report.
+
+    Audio (.wav, .mp3, .flac, .ogg) needs the audio extra; see AUDIO_INSTALL in audio.py.
 
     output_path: default is the input with .mmi; a path ending in .mne writes a Musical Nexus
     Editor file instead.
@@ -18,14 +21,20 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     rank or limits: optional. Cut the song at a bar line so each part fits a Composing rank's
     character limits, or explicit (melody, chord 1, chord 2) counts. Without them nothing is cut.
     grid: snap notes to 1/grid notes (16 = sixteenths; 48 keeps triplets).
-    melody_track: the MIDI track to take the melody from (see "tracks" in the report).
+    melody_track: the MIDI track, or stem with separate, to take the melody from (see "tracks" in
+    the report).
     exclude_song: for a score without the song part, which the game gives a third of the melody
     limit more per part (MabiIcco's "exclude song part"). Changes rank limits and min_rank.
+    separate: audio only. Split vocals, other and bass with Demucs first (drums are left out).
+    When the singer sings for a tenth of the song or more, the melody comes from the vocals.
     """
     src = Path(input_path)
     out = Path(output_path) if output_path else src.with_suffix(".mmi")
-    if src.suffix.lower() not in (".mid", ".midi"):
-        raise ValueError("only MIDI input (.mid, .midi) is supported so far")
+    audio = src.suffix.lower() in EXTENSIONS
+    if not audio and src.suffix.lower() not in (".mid", ".midi"):
+        raise ValueError(f"the input must be MIDI (.mid, .midi) or audio ({', '.join(EXTENSIONS)})")
+    if separate and not audio:
+        raise ValueError("separate works on audio input only")
     if out.suffix.lower() not in (".mmi", ".mne"):
         raise ValueError("the output file must end in .mmi (MabiIcco) or .mne (Musical Nexus Editor)")
     if grid not in LENGTHS:
@@ -42,7 +51,21 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
             raise ValueError(f"rank must be one of {', '.join(RANK_LIMITS)}")
         limits = list(rank_limits(key, exclude_song))
 
-    notes, tempos, beat, tracks = read_midi(src)
+    heard = None
+    if audio:
+        notes, tempos, beat, tracks = read_audio(src, separate)
+        how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
+        why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
+        faint = sum(t["faint"] for t in tracks)
+        heard = count(len(notes), "note", f"{how} {{}} with Basic Pitch, on a beat of {round(tempos[0][1])} BPM"
+                                          f", leaving out {faint} faint ones ({why}).")
+        vocals = tracks[0]["index"]
+        sung = sum(n.end - n.start for n in notes if n.track == vocals) if separate else 0
+        if melody_track is None and sung and sung * 10 >= max(n.end for n in notes):
+            melody_track = vocals  # the singer carries the tune, unless they sing only a few notes
+            heard += " Took the melody from the vocals."
+    else:
+        notes, tempos, beat, tracks = read_midi(src)
     parts, tempos, log = arrange(notes, tempos, mode, TPQN * 4 // grid, melody_track, beat)
     texts, splits = encode(parts, tempos)
 
@@ -72,6 +95,7 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         write_mmi(out, files, tempos, name, beat, exclude_song)
     chars = [len(t) for t in texts]
     changes = [
+        heard,
         count(log["empty_bars"], "empty bar", "Removed {} at the start."),
         count(log["too_short"], "note", f"Dropped {{}} shorter than the 1/{grid}-note grid."),
         count(log["folded"], "note", "Moved {} by octaves into the playable range, o1c to o8c."),
