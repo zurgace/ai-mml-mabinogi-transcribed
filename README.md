@@ -6,10 +6,56 @@ and copy the MML from there. MabiIcco itself is for Windows;
 [mmlTools-EN](https://github.com/zurgace/mmlTools-EN) is an English build of it that also runs on Linux.
 For [Musical Nexus Editor](https://musicalnexus.net/software/mne), write a `.mne` file instead.
 
-**Status:** MIDI input works. Audio input (mp3, wav, flac) and ready-made hooks for LLM agents
+**Status:** beta, released as v0.x. MIDI input works. Audio input (mp3, wav, flac) and ready-made hooks for LLM agents
 (MCP server, OpenAI-style tool schema, local HTTP endpoint) come next.
 
-## Install
+## Download
+
+Each [release](https://github.com/zurgace/ai-mml-mabinogi-transcribed/releases) comes with MabiIcco
+(the English build from mmlTools-EN), so you can open what mabiscribe writes straight away. Neither
+needs Java or Python installed. While in beta, releases are marked **Pre-release**.
+
+MabiIcco is made by Fourthline (たんらる); mmlTools-EN only translates it and adds Linux support.
+Japanese players: please use the original MabiIcco from https://fourthline.jp/mabiicco/.
+日本語版は本家をご利用ください。
+
+### Windows
+
+1. Download `mabiscribe-windows.zip` from the newest release.
+2. Right-click it, choose **Extract All...**, and extract it to a folder you own, such as `Documents`
+   (not `Program Files`).
+3. In the extracted `mabiscribe` folder, drag a `.mid` file onto `mabiscribe.exe`. It writes a `.mmi`
+   file next to the MIDI file. For the options under [Use](#use), run it from Command Prompt instead,
+   for example `mabiscribe.exe song.mid --mode chords`.
+4. Open `MabiIcco\MabiIcco.exe`, then open the `.mmi` file in it. On first start MabiIcco asks for the
+   game's instrument files; see
+   [Instruments](https://github.com/zurgace/mmlTools-EN#instruments-dls-files).
+5. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. This appears
+   because the programs aren't code-signed.
+
+To update, delete the old `mabiscribe` folder and extract the new zip.
+
+### Linux (Ubuntu, Arch and others)
+
+Download `mabiscribe-linux.tar.gz` from the newest release, then, in the folder you downloaded it to:
+
+```bash
+tar xzf mabiscribe-linux.tar.gz
+```
+
+```bash
+./mabiscribe/install.sh
+```
+
+This installs both for your user only, with no root needed. Start MabiIcco from your app menu, and run
+`~/.local/bin/mabiscribe song.mid` in a terminal (plain `mabiscribe` once `~/.local/bin` is on your
+`PATH`). To update, do the same with a newer download. To remove both:
+
+```bash
+./mabiscribe/install.sh --uninstall
+```
+
+## Install from source
 
 You need Python 3.9 or newer.
 
@@ -23,6 +69,11 @@ pip install .
 
 Arch-based systems such as CachyOS refuse `pip install` into the system Python, so use the
 virtual environment above, or `pipx install .`.
+
+To build the release downloads yourself, build MabiIcco in an mmlTools-EN checkout with
+`ant app-image`, then run `MMLTOOLS=<that checkout> packaging/build.sh`. It makes the download for the
+system it runs on, in `dist/`. Pushing a tag such as `v0.1` makes GitHub Actions build both and
+publish them as a release.
 
 ## Use
 
