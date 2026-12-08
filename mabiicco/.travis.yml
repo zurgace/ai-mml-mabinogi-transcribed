@@ -1,0 +1,9 @@
+language: java
+install: ant
+sudo: false
+
+jdk:
+  - oraclejdk8
+
+
+

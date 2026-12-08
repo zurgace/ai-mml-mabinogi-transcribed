@@ -1,0 +1,26 @@
+[Settings]
+Encoding=shift_jis
+Title=test2
+Source=tester
+Memo=
+[Channel1]
+/* 
+ * track1 
+ */
+c
+/* 
+ * comment
+ */
+de
+[Channel2]
+// track2
+rrr
+fga
+
+[Channel3]
+aba
+[3MLE EXTENSION]
+/* DO NOT EDIT!! DATA VOID IF "3MLE EXTENSION" IS EDITED. */
+c=2085205972
+d=/QAAACEpXnEBAAAAQlpoOTFBWSZTWYY3Wd8AAEd/y/700gQCQHkAABAEAG4KEABAAEAAQIBACgAEoACSiEjJoDQANAAzKDEp6p6ZJiZA9CNBoA/CN1Nt0BKIle4oQplJ
+d=2Z3yYner0SBwREbWJo4sSJqxETWNYYaIVIumEGAy24zLwQE0BqKFSAajOUWsc55gRAaTIXiy1kChN4pSpZCtJmMePmiAgiNCA2uv+LuSKcKEhDG6zvg=

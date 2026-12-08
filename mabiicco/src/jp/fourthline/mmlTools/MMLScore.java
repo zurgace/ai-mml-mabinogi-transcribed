@@ -1,0 +1,489 @@
+/*
+ * Copyright (C) 2013-2025 たんらる
+ */
+
+package jp.fourthline.mmlTools;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Vector;
+
+import jp.fourthline.mmlTools.core.MMLTicks;
+import jp.fourthline.mmlTools.core.MMLException;
+import jp.fourthline.mmlTools.parser.MMSFile;
+
+
+/**
+ * Score
+ */
+public final class MMLScore implements Cloneable {
+	private final LinkedList<MMLTrack> trackList = new LinkedList<>();
+	private final List<MMLTempoEvent> globalTempoList = new ArrayList<>();
+	private final List<Marker> markerList = new ArrayList<>();
+	private final List<TimeSignature> timeSignatureList = new ArrayList<>();
+	private final Map<Integer, BarLineType> barLineTypeMap = new LinkedHashMap<>();
+
+	public static final int MAX_TRACK = 24;
+
+	/** mabi64 ensemble gap correction */
+	private static boolean fix64Tempo = false;
+	public static void setMMLFix64(boolean b) {
+		fix64Tempo = b;
+	}
+
+	private String title = "";
+	private String author = "";
+	private int numTime = 4;
+	private int baseTime = 4;
+
+	private final Vector<MMLVerifyException> verifyErrStack = new Vector<>();
+	private final Vector<MMLExceptionList.Entry> mmlErrStack = new Vector<>();
+
+	public static final int MAX_USER_VIEW_MEASURE = 200;
+	private int userViewMeasure;
+
+	/**
+	 * Adds a new track.
+	 * @param track
+	 * @return -1 if the track limit is exceeded and it cannot be added. Otherwise the index of the added track (0 or more).
+	 */
+	public synchronized int addTrack(MMLTrack track) {
+		if (trackList.size() >= MAX_TRACK) {
+			return -1;
+		}
+
+		// If tracks already exist, match their StartOffset
+		if (trackList.size() > 0) {
+			int initialStartOffset = trackList.getFirst().getCommonStartOffset();
+			track.setStartOffset(initialStartOffset, globalTempoList);
+		}
+
+		// Append to the end of the track list
+		trackList.add(track);
+		int trackIndex = trackList.size() - 1;
+
+		// Merge the global tempo list.
+		MMLTempoEvent.mergeTempoList(track.getGlobalTempoList(), globalTempoList);
+		track.setGlobalTempoList(globalTempoList);
+
+		return trackIndex;
+	}
+
+	/**
+	 * Removes the track at the given index.
+	 * @param index
+	 */
+	public synchronized void removeTrack(int index) {
+		trackList.remove(index);
+	}
+
+	public synchronized void moveTrack(int fromIndex, int toIndex) {
+		MMLTrack mmlTrack = getTrack(fromIndex);
+		removeTrack(fromIndex);
+		trackList.add(toIndex, mmlTrack);
+	}
+
+	/**
+	 * Returns the number of tracks held.
+	 * @return
+	 */
+	public int getTrackCount() {
+		return trackList.size();
+	}
+
+	/**
+	 * Returns the list of tracks held.
+	 * @return the MMLTrack list
+	 */
+	public synchronized List<MMLTrack> getTrackList() {
+		return trackList;
+	}
+
+	/**
+	 * Returns the track at the given index.
+	 * @param index
+	 * @return
+	 */
+	public MMLTrack getTrack(int index) {
+		if ((index >= 0) && (index < trackList.size())) {
+			return trackList.get(index);
+		}
+		return null;
+	}
+
+	/**
+	 * Sets the track at the given index.
+	 * @param index
+	 * @param track
+	 */
+	public void setTrack(int index, MMLTrack track) {
+		trackList.set(index, track);
+		int startOffset = trackList.getFirst().getCommonStartOffset();
+		track.setStartOffset(startOffset, globalTempoList);
+
+		// Merge the global tempo list.
+		MMLTempoEvent.mergeTempoList(track.getGlobalTempoList(), globalTempoList);
+		track.setGlobalTempoList(globalTempoList);
+	}
+
+	public int getTempoOnTick(long tickOffset) {
+		return MMLTempoEvent.searchOnTick(globalTempoList, tickOffset);
+	}
+
+	public List<MMLTempoEvent> getTempoEventList() {
+		return globalTempoList;
+	}
+
+	public List<Marker> getMarkerList() {
+		return markerList;
+	}
+
+	public List<TimeSignature> getTimeSignatureList() {
+		return timeSignatureList;
+	}
+
+	public Map<Integer, BarLineType> getBarLineTypeMap() {
+		return barLineTypeMap;
+	}
+
+	public void setBarLineType(int measure, BarLineType type) {
+		if ((type == null) || (type == BarLineType.NORMAL)) {
+			barLineTypeMap.remove(measure);
+		} else {
+			barLineTypeMap.put(measure, type);
+		}
+	}
+
+	public void setTitle(String title) {
+		this.title = title;
+	}
+
+	public String getTitle() {
+		return this.title;
+	}
+
+	public void setAuthor(String author) {
+		this.author = author;
+	}
+
+	public String getAuthor() {
+		return this.author;
+	}
+
+	public void setBaseTime(String baseTime) {
+		String[] s = baseTime.split("/");
+		this.numTime = Integer.parseInt(s[0]);
+		this.baseTime = Integer.parseInt(s[1]);
+		TimeSignature.recalcTimeSignatureList(this);
+	}
+
+	public String getBaseTime() {
+		return numTime + "/" + baseTime;
+	}
+
+	public void setBaseOnly(int base) {
+		baseTime = base;
+		TimeSignature.recalcTimeSignatureList(this);
+	}
+
+	public int getTimeCountOnly() {
+		return numTime;
+	}
+
+	public void setTimeCountOnly(int value) {
+		numTime = value;
+		TimeSignature.recalcTimeSignatureList(this);
+	}
+
+	public int getMeasureTick() {
+		return (getTimeCountOnly() * getBeatTick());
+	}
+
+	public int getBeatTick() {
+		try {
+			return MMLTicks.getTick(String.valueOf(baseTime));
+		} catch (MMLException e) {
+			throw new AssertionError();
+		}
+	}
+
+	public void setUserViewMeasure(int measure) {
+		if (measure > MAX_USER_VIEW_MEASURE) measure = MAX_USER_VIEW_MEASURE;
+		this.userViewMeasure = measure;
+	}
+
+	public int getUserViewMeasure() {
+		return this.userViewMeasure;
+	}
+
+	public void addTicks(int tickPosition, boolean isMeasure) {
+		var measure = new Measure(this, tickPosition);
+		int tick = measure.getBeatTick();
+		if (isMeasure) {
+			tick *= measure.getNumTime();
+		}
+		for (MMLTrack track : getTrackList()) {
+			for (MMLEventList eventList : track.getMMLEventList()) {
+				MMLEvent.insertTick(eventList.getMMLNoteEventList(), tickPosition, tick);
+			}
+		}
+
+		// Tempo
+		MMLEvent.insertTick(globalTempoList, tickPosition, tick);
+
+		// Markers
+		MMLEvent.insertTick(markerList, tickPosition, tick);
+
+		// Time signatures
+		if (isMeasure) {
+			int measurePosition = Measure.tickToMeasure(this, tickPosition);
+			TimeSignature.addMeasure(this, measurePosition);
+			MMLEvent.updateMapByAddMeasure(barLineTypeMap, measurePosition);
+		}
+	}
+
+	public void removeTicks(int tickPosition, boolean isMeasure) {
+		var measure = new Measure(this, tickPosition);
+		int tick = measure.getBeatTick();
+		if (isMeasure) {
+			tick *= measure.getNumTime();
+		}
+		for (MMLTrack track : getTrackList()) {
+			for (MMLEventList eventList : track.getMMLEventList()) {
+				MMLEvent.removeTick(eventList.getMMLNoteEventList(), tickPosition, tick);
+			}
+		}
+
+		// Tempo
+		MMLEvent.removeTick(globalTempoList, tickPosition, tick);
+
+		// Markers
+		MMLEvent.removeTick(markerList, tickPosition, tick);
+
+		// Time signatures
+		if (isMeasure) {
+			int measurePosition = Measure.tickToMeasure(this, tickPosition);
+			TimeSignature.removeMeasure(this, measurePosition);
+			MMLEvent.updateMapByRemoveMeasure(barLineTypeMap, measurePosition);
+		}
+	}
+
+	/**
+	 * Gets the tick length of the notes only.
+	 * @return
+	 */
+	public int getTotalTickLength() {
+		long tick = 0;
+		for (MMLTrack track : trackList) {
+			long currentTick = track.getMaxTickLength();
+			if (tick < currentTick) {
+				tick = currentTick;
+			}
+		}
+
+		return (int)tick;
+	}
+
+	private int maxTickMMLEvent(int tick, List<? extends MMLEvent> list) {
+		int ret = tick;
+		if (list != null) {
+			for (MMLEvent e : list) {
+				int v = e.getTickOffset();
+				if (ret < v) {
+					ret = v;
+				}
+			}
+		}
+		return ret;
+	}
+
+	/**
+	 * Gets the tick length including tempos and markers.
+	 * @return
+	 */
+	public int getTotalTickLengthWithAll() {
+		return maxTickMMLEvent(maxTickMMLEvent(getTotalTickLength(), globalTempoList), markerList);
+	}
+
+	/**
+	 * @return (ms)
+	 */
+	public long getTotalTime() {
+		int totalTick = getTotalTickLength();
+		return Math.round(MMLTempoConverter.getTimeOnTickOffset(globalTempoList, totalTick));
+	}
+
+	public byte[] getObjectState() {
+		ByteArrayOutputStream ostream = new ByteArrayOutputStream();
+		new MMLScoreSerializer(this).writeToOutputStream(ostream);
+		return ostream.toByteArray();
+	}
+
+	public void putObjectState(byte[] objState) {
+		try {
+			ByteArrayInputStream bis = new ByteArrayInputStream(objState);
+			new MMLScoreSerializer(this).parse(bis);
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+	}
+
+	public List<MMLNoteEvent[]> getNoteListOnTickOffset(long tick) {
+		ArrayList<MMLNoteEvent[]> noteListArray = new ArrayList<>();
+		for (MMLTrack track : this.getTrackList()) {
+			int partIndex = 0;
+			MMLNoteEvent[] noteList = new MMLNoteEvent[4];
+			for (MMLEventList eventList : track.getMMLEventList()) {
+				noteList[partIndex++] = eventList.searchOnTickOffset(tick);
+			}
+			noteListArray.add(noteList);
+		}
+
+		return noteListArray;
+	}
+
+	/**
+	 * If the generated result is the same, turns this into the generated MMLScore.
+	 * @param force  if true, skips the comparison with the old data
+	 * @return
+	 */
+	public MMLScore toGeneratedScore(boolean force) {
+		try {
+			MMLScore score = new MMLScore();
+			score.putObjectState( this.getObjectState() );
+			score.generateAll();
+			if ( force || Arrays.equals(this.getObjectState(), score.getObjectState()) ) {
+				return score;
+			}
+		} catch (MMLExceptionList | MMLVerifyException e) {}
+		return this;
+	}
+
+	public MMLScore generateAll() throws MMLExceptionList, MMLVerifyException {
+		verifyErrStack.clear();
+		mmlErrStack.clear();
+		trackList.parallelStream().forEach(t -> {
+			try {
+				t.setFix64(fix64Tempo);
+				t.generate();
+			} catch (MMLVerifyException e) {
+				verifyErrStack.add(e);
+			} catch (MMLExceptionList e) {
+				mmlErrStack.addAll(e.getErr());
+			}
+		});
+		if (!verifyErrStack.isEmpty()) {
+			throw verifyErrStack.firstElement();
+		}
+		if (!mmlErrStack.isEmpty()) {
+			throw new MMLExceptionList(mmlErrStack);
+		}
+		return this;
+	}
+
+	/**
+	 * Sets the start position
+	 * Not applied if it would make any offset negative
+	 * @param startOffset
+	 * @return
+	 */
+	public boolean setStartOffsetAll(int startOffset) {
+		if (startOffset < 0) {
+			throw new IllegalArgumentException();
+		}
+		if (startOffset % 6 != 0) {
+			throw new IllegalArgumentException();
+		}
+		if (trackList.isEmpty()) {
+			return false;
+		}
+		MMLTrack firstTrack = trackList.getFirst();
+		int oldStartOffset = firstTrack.getCommonStartOffset();
+		for (MMLTrack t : trackList) {
+			if (t.getCommonStartOffset() != oldStartOffset) {
+				throw new IllegalStateException();
+			}
+			if ( (startOffset + t.getStartDelta() < 0) || (startOffset + t.getStartSongDelta() < 0) ) {
+				return false;
+			}
+		}
+
+		int delta = startOffset - oldStartOffset;
+		// Check that every tempo can be moved
+		for (var t : globalTempoList) {
+			if (t.getTickOffset() + delta < 0) {
+				return false;
+			}
+		}
+		// Check that every marker can be moved
+		for (var t : markerList) {
+			if (t.getTickOffset() + delta < 0) {
+				return false;
+			}
+		}
+		// Apply
+		trackList.forEach(t -> t.setStartOffset(startOffset, globalTempoList));
+		globalTempoList.forEach(t -> t.setTickOffset(t.getTickOffset() + delta));
+		markerList.forEach(t -> t.setTickOffset(t.getTickOffset() + delta));
+		return true;
+	}
+
+	/**
+	 * Gets the measure notation for a tick
+	 * @param tick
+	 * @return
+	 */
+	public String getBarTextTick(int tick) {
+		return new Measure(this, tick).toString();
+	}
+
+	public void addTimeSignature(TimeSignature ts) {
+		var offset = ts.getMeasureOffset();
+		timeSignatureList.removeIf(t -> t.getMeasureOffset() == offset);
+		timeSignatureList.add(ts);
+		TimeSignature.recalcTimeSignatureList(this);
+	}
+
+	public void removeTimeSignature(TimeSignature ts) {
+		timeSignatureList.remove(ts);
+		TimeSignature.recalcTimeSignatureList(this);
+	}
+
+	public List<MMLVerifyException> getVerifyErr() {
+		return verifyErrStack;
+	}
+
+	public List<MMLExceptionList.Entry> getMMLErr() {
+		return mmlErrStack;
+	}
+
+	@Override
+	public MMLScore clone() {
+		var obj = this.getObjectState();
+		var score = new MMLScore();
+		score.putObjectState(obj);
+		return score;
+	}
+
+	public static void main(String[] args) {
+		try {
+			System.out.println(" --- parse sample.mms ---");
+			MMSFile mms = new MMSFile();
+			MMLScore score = mms.parse(new FileInputStream("sample.mms"));
+			new MMLScoreSerializer(score).writeToOutputStream(System.out);
+
+			System.out.println(" --- parse sample-version1.mmi ---");
+			score = new MMLScore();
+			new MMLScoreSerializer(score).parse(new FileInputStream("sample-version1.mmi"));
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+	}
+}
