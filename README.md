@@ -65,8 +65,8 @@ character count and the lowest rank it fits, and lists everything that was chang
 3. In game, compose a score scroll and click **Read from the Clipboard**.
 
 MabiIcco writes its own game MML when it opens a file, so its character counts can differ from
-mabiscribe's by a few percent either way. Close to a rank's limit, go by the rank MabiIcco shows,
-or paste mabiscribe's `mml` text, which is what its counts are for.
+mabiscribe's, by up to about a tenth either way in tests. Close to a rank's limit, go by the rank
+MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are for.
 
 `examples/` has a public-domain tune with both outputs, to check by ear.
 
