@@ -87,6 +87,15 @@ def test_finds_the_game_on_linux(home, where):
     assert ins.find_game_sounds() == dls
 
 
+def test_finds_the_game_where_lutris_installed_it(home, tmp_path):
+    games = home / ".config/lutris/games"
+    games.mkdir(parents=True)
+    prefix = tmp_path / "somewhere else/mabinogi"
+    (games / "mabinogi-1700000000.yml").write_text(f"game:\n  exe: x.exe\n  prefix: '{prefix}'\n")
+    dls = make_dls(prefix / "drive_c/Nexon/Library/mabinogi/appdata/MP3/MSXSpirits.DLS", [(0, 0, "Lute")])
+    assert ins.find_game_sounds() == dls
+
+
 def test_finds_the_game_in_another_steam_library(home, tmp_path):
     library = tmp_path / "games"
     steam = home / ".local/share/Steam/steamapps"

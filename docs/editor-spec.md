@@ -244,7 +244,8 @@ holds, so the score has one instrument number for all three parts (`program=` in
   posts are years old. **Open:** check on a current install.
 - **Finding it.** mabiscribe looks in each Steam library's `steamapps/common` (any folder with
   "mabinogi" in its name, other libraries from `libraryfolders.vdf`), in Steam's Proton prefixes
-  (`steamapps/compatdata/*/pfx`), in `~/.wine` or `$WINEPREFIX`, in Lutris (`~/Games/*`) and
+  (`steamapps/compatdata/*/pfx`), in `~/.wine` or `$WINEPREFIX`, in Lutris (each `prefix:` in its game settings,
+  `~/.config/lutris/games/*.yml` or `~/.local/share/lutris/games/*.yml`, then `~/Games/*`) and
   Bottles prefixes, and on Windows in `C:\Nexon\Mabinogi`, `C:\Nexon\Library\mabinogi\appdata`,
   `Program Files` and Steam. Inside a prefix it tries the same Nexon and Steam folders under
   `drive_c`. Folder and file names match in any case. The player can also choose the file; the

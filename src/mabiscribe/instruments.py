@@ -168,7 +168,8 @@ def game_folders():
         folders += [g for lib in [steam, *_steam_libraries(steam)] for g in _steam_games(lib)]
     # Wine prefixes: the default one, Lutris' (~/Games/<game>), Bottles' and Steam's Proton prefixes.
     prefixes = [Path(os.environ["WINEPREFIX"])] if os.environ.get("WINEPREFIX") else []
-    prefixes += [home / ".wine", *_children(home / "Games"), *_children(data / "lutris/prefixes"),
+    prefixes += [home / ".wine", *_lutris_prefixes(home, data), *_children(home / "Games"),
+                 *_children(data / "lutris/prefixes"),
                  *_children(data / "bottles/bottles"),
                  *_children(home / ".var/app/com.usebottles.bottles/data/bottles/bottles")]
     for steam in steams:
@@ -187,6 +188,23 @@ def _children(folder):
         return [p for p in Path(folder).iterdir() if p.is_dir()]
     except OSError:
         return []
+
+
+def _lutris_prefixes(home, data):
+    """Wine prefixes named in Lutris' game settings ("prefix: /path"), wherever the player installed."""
+    prefixes = []
+    for folder in (home / ".config/lutris/games", data / "lutris/games"):
+        try:
+            files = sorted(folder.glob("*.yml"))
+        except OSError:
+            continue
+        for f in files:
+            try:
+                text = f.read_text(errors="replace")
+            except OSError:
+                continue
+            prefixes += [Path(m.strip().strip("'\"")).expanduser() for m in re.findall(r"^\s*prefix:\s*(.+)$", text, re.M)]
+    return prefixes
 
 
 def _steam_games(library):
