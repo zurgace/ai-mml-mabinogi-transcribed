@@ -35,7 +35,8 @@ change in any part sets the tempo for the whole score scroll (confirmed by Opalt
 
 **Version 1 does this:**
 
-1. Opens `.mmi`, `.mne` and MIDI files, and audio through mabiscribe's transcription.
+1. Opens `.mmi`, `.mne` and MIDI files, and audio and video files through mabiscribe's
+   transcription, from **Open** or dropped onto the window.
 2. Shows one score scroll (melody, chord 1, chord 2) as a piano roll and as MML text, kept in sync.
 3. Edits notes, rests and tempo changes.
 4. Plays the score.
@@ -175,6 +176,8 @@ there are more blocks, and ignores the rest. (`TPQN` does not matter: MML length
 
 These come through mabiscribe's existing `read_midi`, `arrange` and audio code, with the options the
 command line has.
+Audio and video files are the types in `EXTENSIONS` in `src/mabiscribe/audio.py`. Opus, m4a, webm,
+mkv and mp4 go through ffmpeg (`to_wav`) into a temporary WAV file first.
 
 ### 6.4 Our own format
 
@@ -204,6 +207,11 @@ None. `.mmi` is the save format, so files keep working in other editors.
 ### 7.3 Playback
 
 - Play from the cursor, stop, and loop a selection. The cursor follows playback.
+- Built so far: Play (▶, turns into Pause ⏸ while music plays), Stop (■) and Space to play and
+  pause, with the time played and the song's length. Pause keeps the spot, and Play goes on from
+  there. `Player` in `play.py` does this without Qt: it plays from any tick by writing the rest of the
+  score as a new MIDI file, because FluidSynth 2.3's own pause, resume and seek corrupt its memory
+  (tested on Ubuntu 24.04's FluidSynth 2.3.4: a resume or a seek, then deleting the player).
 - Mute or play each part alone.
 - What you hear follows section 3: one note at a time per part, with tempo changes for the whole
   score scroll.

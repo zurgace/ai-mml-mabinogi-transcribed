@@ -94,3 +94,60 @@ def test_cli_export_and_errors(tmp_path, capsys):
     assert main(["export", str(tmp_path / "s.mid")]) == 1
     err = capsys.readouterr().err
     assert "there is no sound bank at" in err and "must be a .mmi or .mne file" in err
+
+
+def test_tick_at_reverses_seconds():
+    tempos = [(0, 150), (144, 90), (480, 200)]
+    assert play.seconds_at(144, tempos) == 0.6 and play.seconds_at(48, tempos) == 0.2
+    for tick in (0, 50, 144, 300, 480, 1000):
+        assert play.tick_at(play.seconds_at(tick, tempos), tempos) == tick
+    assert play.tick_at(1.0, []) == 192  # 120 beats a minute when the score sets none
+
+
+def test_from_tick_keeps_the_rest_of_the_score():
+    s = score()  # t150 l8 c d, then e held across a change to t90, then l4 f; chord 1 holds c for 3 beats
+    rest = play.from_tick(s, 60)  # a quarter of the way through d
+    assert rest.tempos == [(0, 150), (84, 90)] and rest.beat == s.beat
+    assert [(n.start, n.end, n.pitch) for n in rest.parts[0]] == [(0, 36, 62), (36, 132, 64), (132, 228, 65)]
+    assert [(n.start, n.end) for n in rest.parts[1]] == [(0, 228)]
+    assert play.from_tick(s, 0) == s
+    assert play.from_tick(s, 10_000).parts == [[], [], []]
+
+
+@needs_fluidsynth
+def test_player_plays_pauses_and_goes_on_from_the_same_spot(tmp_path, monkeypatch):
+    import time
+    monkeypatch.chdir(tmp_path)
+    player = play.Player(drivers=("file",))  # FluidSynth's file output stands in for speakers
+    try:
+        s = score("MML@t120l4cdefgab>c,,;")  # 8 beats: 4 seconds
+        player.load(s)
+        assert not player.playing and player.tick == 0 and player.length == 4.0 and player.bar_ticks == 288
+        player.play()
+        time.sleep(0.6)
+        assert player.playing
+        player.pause()
+        here = player.tick
+        assert 90 < here < 200 and not player.playing  # about 0.6 s in: a little more than a beat
+        time.sleep(0.3)
+        assert player.tick == here and round(player.time, 2) == round(here / 192, 2) and player.bar == 1
+        player.play()
+        time.sleep(0.3)
+        assert player.tick > here
+        player.stop()
+        assert player.tick == 0 and not player.playing
+        player.seek(700)  # near the end: the song ends by itself and goes back to the start
+        player.play()
+        time.sleep(0.6)
+        assert not player.playing and player.tick == 0
+        player.load(score())  # a new score stops the music and starts from its beginning
+        assert player.score.tempos == [(0, 150), (144, 90)] and player.tick == 0
+    finally:
+        player.close()
+    assert peak(tmp_path / "fluidsynth.wav") > 1000
+
+
+def test_player_without_pyfluidsynth_says_how_to_install(monkeypatch):
+    monkeypatch.setitem(sys.modules, "fluidsynth", None)
+    with pytest.raises(ImportError, match="apt install libfluidsynth3 fluid-soundfont-gm"):
+        play.Player()

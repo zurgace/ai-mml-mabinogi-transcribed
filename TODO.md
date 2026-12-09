@@ -15,12 +15,16 @@ The items below keep to three rules:
 
 ## Next, in this order
 
-- [ ] **Play, Pause and Stop in the window.** Today a score only plays through `mabiscribe play` in a
+- [x] **Play, Pause and Stop in the window.** Today a score only plays through `mabiscribe play` in a
   terminal. Everything below depends on hearing the result, and Pause gives the passage edits a
   "here". `play()` in `src/mabiscribe/play.py` already plays a score.
   - Play (▶) turns into Pause (⏸) while music plays, and Stop is ■: Qt's standard icons
     (`QStyle.SP_MediaPlay`, `SP_MediaPause`, `SP_MediaStop`), each with a short word. Space plays
     and pauses.
+  - Done on Linux. `Player` in `src/mabiscribe/play.py` keeps the paused spot in time and in bars
+    (`tick`, `time`, `bar`) and can `seek()`, for the passage edits and Compare by ear.
+  - [ ] Try it on Windows: Play, Pause, Stop and Space with the download's own FluidSynth and
+    SoundFont, and its default sound output (`DRIVERS` is empty there).
 - [ ] **Plain words in the window.** Explain or replace "Melody and chords", "Fit rank 5", "Split
   instruments first" and "MML". Ask for the player's Composing rank once and remember it. Errors say
   what to do next.
@@ -47,10 +51,17 @@ The items below keep to three rules:
   - [ ] Windows, after Linux: ship libinstpatch with FluidSynth in `packaging/build.sh` (only
     `libfluidsynth-3.dll` and `sndfile.dll` ship today, so the Windows download can't read DLS yet),
     and test finding the game in the Nexon and Steam folders.
-- [ ] **More file formats.** Read opus, m4a, webm, mkv and mp4 by converting them to a temporary WAV
+- [x] **More file formats.** Read opus, m4a, webm, mkv and mp4 by converting them to a temporary WAV
   with ffmpeg first; nothing after that step changes. `install.sh` installs ffmpeg from the package
   manager, as it does FluidSynth, and the Windows installer ships an LGPL build. Also open a file
-  dropped onto the window.
+  dropped onto the window. Done on Linux: `to_wav()` in `src/mabiscribe/audio.py` does the
+  conversion, for the YouTube links item to call too.
+  - [ ] Windows: ship an LGPL build of ffmpeg (no `--enable-gpl`, `--enable-nonfree` or x264) in
+    the installer, with its notice and source link in `packaging/NOTICE.txt`. `ffmpeg()` in
+    `audio.py` finds it only on the PATH today, so also look beside the program. Then change
+    `ffmpeg_missing()`'s Windows message, which says these files don't open on Windows yet.
+  - [ ] Fedora: check on a real install that `ffmpeg-free` reads m4a. The installer warns when
+    ffmpeg has no AAC decoder, and points to RPM Fusion.
 - [ ] **YouTube links.** A box to paste a link into.
   - The first time, download the official yt-dlp and Deno into mabiscribe's folder. Since yt-dlp
     2025.11.12, YouTube needs a JavaScript runtime, and Deno is the one yt-dlp recommends.

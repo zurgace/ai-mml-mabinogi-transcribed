@@ -136,3 +136,117 @@ def test_instrument_list_comes_from_the_game_file(tmp_path, monkeypatch):
     monkeypatch.setattr("mabiscribe.gui.QFileDialog.getOpenFileName", lambda *a: (str(tmp_path / "bad.dls"), ""))
     window.sounds.click()
     assert window.report.toPlainText().startswith("That file can't be used")
+
+
+class FakePlayer:
+    """Stands in for mabiscribe.play.Player: no sound, and time moves only when the test says."""
+    made = 0
+
+    def __init__(self):
+        FakePlayer.made += 1
+        self.score, self.playing, self.time, self.closed = None, False, 0.0, False
+
+    def load(self, score):
+        self.score, self.playing, self.time = score, False, 0.0
+
+    def play(self):
+        self.playing = True
+
+    def pause(self):
+        self.playing = False
+
+    def stop(self):
+        self.playing, self.time = False, 0.0
+
+    def close(self):
+        self.closed = True
+
+
+def test_play_pause_and_stop(tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    window = Window()
+    assert not window.play.isEnabled() and window.where.text() == ""  # nothing to play yet
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 60), (1, 1, 64), (2, 4, 67)])
+    run(window, song)
+    assert window.play.isEnabled() and window.play.text() == "Play" and window.where.text() == "0:00 / 0:03"
+
+    window.play.click()
+    player = window.player
+    assert player.playing and player.score.parts[0][0].pitch == 60
+    assert window.play.text() == "Pause" and window.ticker.isActive()
+    player.time = 1.6
+    window.show_where()  # as the timer does while music plays
+    assert window.where.text() == "0:01 / 0:03"
+
+    window.play.click()
+    assert not player.playing and window.play.text() == "Play" and window.where.text() == "0:01 / 0:03"
+    window.show()
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window)
+    window.open.setFocus()  # Space plays and pauses, even when another button has the focus
+    QTest.keyClick(window.windowHandle(), Qt.Key_Space)
+    QTest.qWait(250)  # a shortcut presses the button on screen for a moment first
+    assert player.playing
+    window.stop.click()
+    assert not player.playing and window.play.text() == "Play" and window.where.text() == "0:00 / 0:03"
+
+    window.play.click()
+    player.playing = False  # the song reached its end
+    window.show_where()
+    assert window.play.text() == "Play" and not window.ticker.isActive()
+
+    window.play.click()
+    run(window, tmp_path / "song.mmi")  # opening another score stops the music, and Play plays the new one
+    assert not player.playing and player.score is window.heard and FakePlayer.made == 1
+    window.close()
+    assert player.closed and window.player is None
+
+
+def test_play_without_fluidsynth_says_what_to_install(tmp_path, monkeypatch):
+    from mabiscribe.gui import QMessageBox
+    from mabiscribe.play import PLAY_INSTALL
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text: said.append(text))
+    monkeypatch.setitem(__import__("sys").modules, "fluidsynth", None)
+    window = Window()
+    run(window, write_midi(tmp_path / "song.mid", [(0, 1, 60)]))
+    window.play.click()
+    assert len(said) == 1 and said[0].startswith("mabiscribe can't play music on this computer yet.")
+    assert PLAY_INSTALL in said[0] and window.play.text() == "Play" and window.player is None
+
+
+def test_a_file_dropped_on_the_window_opens(tmp_path):
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    def mime(*paths):
+        data = QMimeData()
+        data.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
+        return data
+
+    def enter(data):
+        # QDragEnterEvent's constructor is deprecated; the window reads only what the two share
+        event = QDropEvent(QPointF(10, 10), Qt.CopyAction, data, Qt.LeftButton, Qt.NoModifier)
+        event.ignore()
+        window.dragEnterEvent(event)
+        return event.isAccepted()
+
+    window = Window()
+    assert window.acceptDrops()
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 60), (1, 1, 64)])
+    assert enter(mime(song)) and enter(mime(tmp_path / "clip.webm"))
+    assert not enter(mime(tmp_path / "notes.pdf"))  # not a song or score
+    assert not enter(mime(song, song))  # one at a time
+
+    data = mime(song)  # kept: the event doesn't own it
+    window.dropEvent(QDropEvent(QPointF(10, 10), Qt.CopyAction, data, Qt.LeftButton, Qt.NoModifier))
+    assert not window.open.isEnabled()  # working on it
+    assert not enter(mime(song))  # nothing more is taken while it works
+    deadline = time.monotonic() + 30
+    while not window.open.isEnabled() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert window.report.toPlainText().startswith(f"Wrote {tmp_path / 'song.mmi'}")
+    assert window.mml == "MML@ce,,;"

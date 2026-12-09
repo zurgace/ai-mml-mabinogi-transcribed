@@ -9,8 +9,8 @@ from .mml import LENGTHS, RANK_LIMITS
 
 NAME = "mabiscribe_convert"
 DESCRIPTION = (
-    "Turn a local MIDI (.mid) or audio (.wav, .mp3, .flac, .ogg) file into Mabinogi MML and save it "
-    "as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's "
+    "Turn a local MIDI (.mid) or audio or video (.wav, .mp3, .flac, .ogg, .opus, .m4a, .webm, .mkv, "
+    ".mp4) file into Mabinogi MML and save it as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's "
     "path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing "
     "rank it fits, and a list of everything that was changed or left out.")
 

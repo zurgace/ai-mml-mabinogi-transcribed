@@ -181,3 +181,19 @@ def test_fluidsynth_plays_a_dls_file(tmp_path):
     s = Score(tempos=[(0, 120)], parts=read_mml("MML@l2cg,,;").parts[:3], program=0)
     play.export(s, tmp_path / "s.wav", dls)
     assert peak(tmp_path / "s.wav") > 1000
+
+
+@needs_fluidsynth
+def test_the_window_player_uses_the_game_sounds_when_they_have_the_instrument(home, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    dls = make_dls(home / "Games/mabinogi/drive_c/Nexon/Mabinogi/MP3/MSXSpirits.DLS", [(0, 0, "Lute")])
+    player = play.Player(drivers=("file",))  # FluidSynth's file output stands in for speakers
+    try:
+        player.load(Score(tempos=[(0, 120)], parts=read_mml("MML@c,,;").parts[:3], program=21))
+        assert player._sounds == play.default_sounds()  # no piano in this file: the stand-in sounds
+        player.load(Score(tempos=[(0, 120)], parts=read_mml("MML@c,,;").parts[:3], program=0))
+        assert player._sounds == dls
+        player.play()
+        assert player.playing
+    finally:
+        player.close()

@@ -4,11 +4,12 @@ import sys
 import tempfile
 import time
 import wave
+from dataclasses import replace
 from pathlib import Path
 
 import mido
 
-from . import instruments
+from . import instruments, seconds
 from .midi import TPQN
 from .read import PART_NAMES
 
@@ -91,7 +92,8 @@ def _synth(sounds, **settings):
         raise FileNotFoundError(f"there is no General MIDI SoundFont here. {PLAY_INSTALL} "
                                 "Or choose a sound bank of your own with --sounds FILE.")
     synth = fluidsynth.Synth(gain=0.5, **settings)
-    if synth.sfload(str(sounds)) == -1:
+    synth.sfid = synth.sfload(str(sounds))  # kept, so a Player can change sound banks
+    if synth.sfid == -1:
         synth.delete()
         dls = (" A DLS file needs a FluidSynth built with libinstpatch, as Arch's, Debian's and Ubuntu's are."
                if instruments.is_game_bank(sounds) else "")
@@ -152,3 +154,162 @@ def export(score, path, sounds=None):
             synth.play_midi_stop()
     finally:
         synth.delete()
+
+
+def seconds_at(tick, tempos):
+    """How many seconds into the score this tick is."""
+    return seconds(tick, [t for t in tempos if t[0] <= tick])
+
+
+def tick_at(secs, tempos):
+    """The tick reached after this many seconds: the reverse of seconds_at()."""
+    tick, last, bpm = 0, 0.0, 120
+    for at, new in tempos:
+        took = (at - tick) / TPQN * 60 / bpm
+        if last + took > secs:
+            break
+        tick, last, bpm = at, last + took, new
+    return tick + round((secs - last) * bpm / 60 * TPQN)
+
+
+def from_tick(score, tick):
+    """The score from this tick on, moved to start at 0. A note already sounding at the tick starts there."""
+    tempos = [(0, bpm) for t, bpm in score.tempos if t <= tick][-1:] + [(t - tick, bpm) for t, bpm in score.tempos
+                                                                          if t > tick]
+    parts = [[replace(n, start=max(n.start, tick) - tick, end=n.end - tick) for n in part if n.end > tick]
+             for part in score.parts]
+    return replace(score, tempos=tempos, parts=parts)
+
+
+class Player:
+    """Plays one score at a time and keeps track of where it is, for the window's Play, Pause and Stop.
+
+    It has no Qt in it, so anything that wants to play a score (such as comparing two versions at the
+    same spot) can use it: load() a score, play(), pause(), stop(), seek(); `tick` is where it is.
+    Every call is made from one thread; nothing here blocks while music plays.
+    """
+
+    def __init__(self, sounds=None, drivers=None):
+        # FluidSynth 2.3's own pause, resume and seek corrupt its memory, so a pause forgets FluidSynth's
+        # player, and Play starts a new one on the rest of the score, written from the paused spot.
+        self._asked, self._sounds = sounds, sounds_to_use(sounds)
+        self._fluidsynth, self.synth = _synth(self._sounds)
+        fluidsynth = self._fluidsynth
+        try:
+            for driver in (*(DRIVERS if drivers is None else drivers), self.synth.get_setting("audio.driver")):
+                self.synth.setting("audio.driver", driver)
+                self.synth.audio_driver = fluidsynth.new_fluid_audio_driver(self.synth.settings, self.synth.synth)
+                if self.synth.audio_driver:
+                    break
+            else:
+                raise OSError("FluidSynth found no sound output (tried PipeWire, PulseAudio, ALSA and its default). "
+                              "Check that this computer's sound works, then try again.")
+        except BaseException:
+            self.synth.delete()
+            raise
+        self._folder = tempfile.TemporaryDirectory()
+        self._player = None
+        self.score, self.end, self._tick, self._from = None, 0, 0, 0.0
+
+    def load(self, score):
+        """The score to play from now on, from its start. Any music playing stops."""
+        self.stop()
+        want = sounds_to_use(self._asked, score.program)  # the game's sounds, when they have its instrument
+        if want and want != self._sounds:
+            sfid = self.synth.sfload(str(want))
+            if sfid != -1:
+                self.synth.sfunload(self.synth.sfid)
+                self.synth.sfid, self._sounds = sfid, want
+        self.score = score
+        self.end = max((n.end for part in score.parts for n in part), default=0)
+
+    @property
+    def playing(self):
+        """True while music plays. A song that has reached its end stops, and goes back to the start."""
+        if self._player is not None and self._now() >= self.end:
+            self.stop()
+        return self._player is not None
+
+    @property
+    def tick(self):
+        """Where playback is, in the score's ticks: the paused spot while paused, 0 when stopped."""
+        return min(self._now(), self.end)
+
+    @property
+    def time(self):
+        """Where playback is, in seconds."""
+        return seconds_at(self.tick, self.score.tempos) if self.score else 0.0
+
+    @property
+    def length(self):
+        """How long the score is, in seconds."""
+        return seconds(self.end, self.score.tempos) if self.score else 0.0
+
+    @property
+    def bar(self):
+        """The bar playback is in, counted from 1."""
+        return self.tick // self.bar_ticks + 1
+
+    @property
+    def bar_ticks(self):
+        beat = self.score.beat if self.score else (4, 4)
+        return TPQN * 4 * beat[0] // beat[1]
+
+    def play(self):
+        """Play from where playback is: the start, or the paused spot."""
+        if self.score is None or self._player is not None:
+            return
+        if self._tick >= self.end:
+            self._tick = 0
+        path = os.path.join(self._folder.name, "rest.mid")
+        to_midi(from_tick(self.score, self._tick), instruments.is_game_bank(self._sounds)).save(path)
+        fluidsynth = self._fluidsynth
+        player = fluidsynth.new_fluid_player(self.synth.synth)
+        if not player or fluidsynth.fluid_player_add(player, path.encode()) == fluidsynth.FLUID_FAILED:
+            if player:
+                fluidsynth.delete_fluid_player(player)
+            raise OSError("FluidSynth could not start playing")
+        self._player, self._from = player, time.monotonic()
+        fluidsynth.fluid_player_play(player)
+
+    def pause(self):
+        """Stop the music but keep the spot, so play() goes on from there."""
+        if self._player is not None:
+            self._tick = self._now()
+            self._halt()
+
+    def stop(self):
+        """Stop the music and go back to the start."""
+        self._halt()
+        self._tick = 0
+
+    def seek(self, tick):
+        """Move to this tick; music that is playing goes on from there."""
+        playing = self._player is not None
+        self._halt()
+        self._tick = max(0, min(int(tick), self.end))
+        if playing:
+            self.play()
+
+    def close(self):
+        """Stop, and free the synthesizer and the sound output."""
+        self.stop()
+        if self.synth is not None:
+            self.synth.delete()
+            self.synth = None
+            self._folder.cleanup()
+
+    def _now(self):
+        if self._player is None:
+            return self._tick
+        start = seconds_at(self._tick, self.score.tempos)
+        return tick_at(start + time.monotonic() - self._from, self.score.tempos)
+
+    def _halt(self):
+        if self._player is not None:
+            fluidsynth = self._fluidsynth
+            fluidsynth.fluid_player_stop(self._player)
+            fluidsynth.delete_fluid_player(self._player)
+            self._player = None
+            for channel in range(16):  # the player is gone, so release the keys it was holding
+                self.synth.all_notes_off(channel)

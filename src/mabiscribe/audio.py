@@ -2,14 +2,18 @@
 import contextlib
 import io
 import logging
+import shutil
 import statistics
+import subprocess
+import sys
 import tempfile
 from bisect import bisect_left, bisect_right
 from pathlib import Path
 
 from .midi import TPQN, Note
 
-EXTENSIONS = (".wav", ".mp3", ".flac", ".ogg")
+NATIVE = (".wav", ".mp3", ".flac", ".ogg")  # libsndfile reads these itself
+EXTENSIONS = (*NATIVE, ".opus", ".m4a", ".webm", ".mkv", ".mp4")  # the rest go through ffmpeg first (to_wav)
 STEMS = ("vocals", "other", "bass")  # the Demucs stems that have pitch; drums are left out
 FAINT = 0.6  # notes heard this much less surely than the median are mostly noise
 QUIET = 0.05  # a stem this much quieter than the mix during a note is only other instruments bleeding in
@@ -35,17 +39,19 @@ def read_audio(path, separate=False):
     except ImportError as e:
         raise ImportError(f"audio input needs Basic Pitch ({e}). Install it with: {AUDIO_INSTALL}") from e
 
-    try:
-        y, sr = librosa.load(str(path), sr=22050, mono=True)
-    except Exception as e:  # soundfile and audioread raise many kinds of errors for bad files
-        raise ValueError(f"could not read {path}: {e}") from e
-    # beat_track's own onset measure (a median over frequencies) hears nothing in clean tones
-    onsets = librosa.onset.onset_strength(y=y, sr=sr)
-    beats = librosa.beat.beat_track(onset_envelope=onsets, sr=sr, units="time")[1].tolist()
-
-    mix = librosa.feature.rms(y=y)[0]
-    heard = []
     with tempfile.TemporaryDirectory() as folder:
+        shown = Path(path).name
+        path = readable(path, folder)  # everything below opens the file by its path
+        try:
+            y, sr = librosa.load(str(path), sr=22050, mono=True)
+        except Exception as e:  # soundfile raises many kinds of errors for bad files
+            raise ValueError(f"could not read {shown}: {e}") from e
+        # beat_track's own onset measure (a median over frequencies) hears nothing in clean tones
+        onsets = librosa.onset.onset_strength(y=y, sr=sr)
+        beats = librosa.beat.beat_track(onset_envelope=onsets, sr=sr, units="time")[1].tolist()
+
+        mix = librosa.feature.rms(y=y)[0]
+        heard = []
         for name, file in split_stems(path, folder) if separate else [("audio", path)]:
             with contextlib.redirect_stdout(io.StringIO()):  # Basic Pitch prints its progress
                 events = predict(str(file))[2]
@@ -63,6 +69,76 @@ def read_audio(path, separate=False):
     tracks = [{"index": i, "name": name, "notes": len(events), "faint": total - len(events)}
               for i, (name, events, total) in enumerate(heard, 1)]
     return notes, [(0, bpm)], (4, 4), tracks
+
+
+def readable(path, folder):
+    """A path librosa, Basic Pitch and Demucs can all open: the file itself when libsndfile reads it,
+    or else a WAV copy that to_wav writes in `folder`."""
+    path = Path(path)
+    if path.suffix.lower() in NATIVE:
+        import soundfile
+        try:
+            soundfile.info(str(path))
+            return path
+        except Exception:  # such as an .mp3 that is really something else: let ffmpeg try
+            if not ffmpeg():
+                raise ValueError(f"could not read {path.name}: it may be damaged, or not really "
+                                 f"{path.suffix.lower()[1:]} inside. {ffmpeg_missing(path)}") from None
+    return to_wav(path, Path(folder, "sound.wav"))
+
+
+def to_wav(path, out):
+    """Write the sound of an audio or video file (opus, m4a, webm, mkv, mp4 and more) as a WAV
+    file at `out`, with ffmpeg, and return `out`.
+
+    Only the first sound track is kept, as 16-bit stereo at 44.1 kHz: what Demucs expects, and
+    plenty for Basic Pitch, which listens at 22.05 kHz.
+    """
+    path, out = Path(path).resolve(), Path(out)  # absolute, so a name starting with "-" isn't an option
+    tool = ffmpeg()
+    if not tool:
+        raise FileNotFoundError(ffmpeg_missing(path))
+    if not path.is_file():
+        raise FileNotFoundError(f"could not find {path}")
+    done = subprocess.run([tool, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(path),
+                           "-map", "0:a:0", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", str(out)],
+                          capture_output=True, text=True, errors="replace")
+    if done.returncode:
+        said = done.stderr.strip()
+        if "matches no streams" in said:
+            raise ValueError(f"{path.name} has no sound in it")
+        if "Decoder" in said and "not found" in said:  # e.g. Fedora's ffmpeg-free without a codec
+            raise ValueError(f"your ffmpeg can't read the kind of sound in {path.name}. {FULL_FFMPEG}")
+        last = said.splitlines()[-1] if said else f"ffmpeg stopped with code {done.returncode}"
+        raise ValueError(f"could not read {path.name}: it may be damaged ({last})")
+    return out
+
+
+def ffmpeg():
+    return shutil.which("ffmpeg")
+
+
+# Fedora's own ffmpeg-free may leave out codecs; RPM Fusion's ffmpeg has them all.
+FULL_FFMPEG = ("On Fedora, install the full ffmpeg from RPM Fusion: see "
+               "https://rpmfusion.org/Configuration, then run: sudo dnf swap ffmpeg-free ffmpeg --allowerasing")
+
+
+def ffmpeg_missing(path):
+    """What to tell the player when ffmpeg is needed but not installed, with the command to paste."""
+    kind = Path(path).suffix.lower()[1:] or "this kind of"
+    if sys.platform == "win32":  # until the installer brings ffmpeg (TODO.md)
+        return (f"mabiscribe can't read {kind} files on Windows yet. "
+                "Use an mp3, wav, flac or ogg file instead.")
+    elif shutil.which("pacman"):
+        how = "To install it, paste this into a terminal:\n  sudo pacman -S ffmpeg\n"
+    elif shutil.which("apt-get"):
+        how = "To install it, paste this into a terminal:\n  sudo apt install ffmpeg\n"
+    elif shutil.which("dnf"):
+        how = "To install it, paste this into a terminal:\n  sudo dnf install ffmpeg-free\n"
+    else:
+        how = "Install ffmpeg with your system's package manager. "
+    return (f"To read {kind} files, mabiscribe needs a program called ffmpeg, which isn't installed. "
+            f"{how}Then open the file again.")
 
 
 def clean(events):
