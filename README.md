@@ -88,7 +88,9 @@ updates it, and `pytest` runs the tests. For the window and `mabiscribe play`, a
 
 To build the Windows installer yourself, run `packaging/build.sh` on Windows in Git Bash, with
 Python 3.12 and [Inno Setup 6](https://jrsoftware.org/isinfo.php); it writes `dist/mabiscribe-setup.exe`
-and checks it. Pushing a tag such as `v0.0.1` makes GitHub Actions build it and publish it as a release.
+and checks it. To publish a release, open **Actions > Release > Run workflow** on GitHub, tick
+**Publish a release** and run it on `main`: it tags the version in `pyproject.toml`, builds the
+installer and publishes it. Pushing a tag such as `v0.0.2` does the same.
 
 ### For audio input
 
