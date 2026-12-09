@@ -20,10 +20,15 @@ curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed
 
 Then start **mabiscribe** from your app menu. Open a MIDI or audio file to turn it into MML, or a
 `.mmi` or `.mne` score to check its MML. **Copy MML for the game** puts the result on the clipboard.
+To hear a score, run `mabiscribe play song.mmi` in a terminal.
 
-- It needs only curl: no root, git or Python of your own. It brings its own Python, kept apart from
-  the system's, so system updates don't break it. Everything goes in `~/.local/share/mabiscribe`,
-  plus the app menu entry and a `mabiscribe` command in `~/.local/bin`.
+- It needs only curl: no git or Python of your own. It brings its own Python, kept apart from the
+  system's, so system updates don't break it. Everything goes in `~/.local/share/mabiscribe`, plus
+  the app menu entry and a `mabiscribe` command in `~/.local/bin`.
+- The first time, it asks for your password once: it installs FluidSynth and a General MIDI
+  SoundFont (instrument sounds) with your system's package manager, to play songs with. On Arch that
+  is `sudo pacman -S fluidsynth soundfont-fluid`. If that step fails, the rest still installs, and it
+  shows the command to run yourself.
 - To update, or if anything goes wrong, run the same command again. It starts over each time.
 - To also split instruments before transcribing audio ([Demucs](#for-audio-input), about 5 GB more),
   run it once with `--demucs`; later runs keep it:
@@ -54,6 +59,8 @@ mabiscribe for the command line that needs no Python installed. While in beta, r
 5. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. This appears
    because mabiscribe isn't code-signed.
 
+The Windows download does not play songs yet; `mabiscribe export song.mmi` saves them as MIDI.
+
 To update, delete the old `mabiscribe` folder and extract the new zip.
 
 ## Install from source
@@ -74,8 +81,9 @@ Arch-based systems refuse `pip install` into the system Python, so use the virtu
 above, or `pipx install .`.
 
 To follow mabiscribe's changes, install it with `pip install -e ".[test]"` instead. Then `git pull`
-updates it, and `pytest` runs the tests. For the window, add the `gui` extra (Python 3.10 or newer)
-and run `mabiscribe-gui`.
+updates it, and `pytest` runs the tests. For the window and `mabiscribe play`, add the `gui` extra
+(Python 3.10 or newer), and install FluidSynth and a SoundFont from the system: on Arch,
+`sudo pacman -S fluidsynth soundfont-fluid`. Run the window with `mabiscribe-gui`.
 
 To build the Windows download yourself, run `packaging/build.sh` on Windows (in Git Bash); it
 writes `dist/mabiscribe-windows.zip`. Pushing a tag such as `v0.1` makes GitHub Actions build it and
@@ -122,6 +130,8 @@ mabiscribe song.mid --json                 # the report as JSON, with the MML@ t
 mabiscribe song.mp3                        # a recording: Basic Pitch hears the notes
 mabiscribe song.mp3 --separate             # split the stems first; the singer gets the melody
 mabiscribe check song.mmi                  # check the MML in a file: problems, characters, rank
+mabiscribe play song.mmi                   # hear a .mmi or .mne score; Ctrl+C stops it
+mabiscribe export song.mmi                 # save it as song.mid; -o song.wav saves the sound instead
 ```
 
 `mabiscribe check` reads the MML in a `.mmi` or `.mne` file, or any text file holding `MML@...;`, the
@@ -129,6 +139,10 @@ way the game plays it. It lists what the game would read differently from how it
 unknown character, a value out of range, or a tie (`&`) not followed by the same note, each with the
 part and character it is at, and anything odd about the file itself. It exits with 1 when it finds a
 problem. A `.mmi` file says whether it leaves out the song part; for other files, add `--exclude-song`.
+
+`mabiscribe play` and `mabiscribe export` play the score as the game reads it, through
+[FluidSynth](https://www.fluidsynth.org/), with General MIDI sounds: for now every part is a piano.
+Add `--sounds FILE` to use a sound bank of your own instead (SF2, SF3 or DLS).
 
 From Python:
 
@@ -302,6 +316,7 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 
 - One instrument part (melody and two chords). The song part and ensembles are not written.
 - No volume changes: every part plays at the game's default `v8`.
+- `mabiscribe play` uses General MIDI sounds, not the game's, and plays every part as a piano.
 - A song over the limits is cut short, not split across several scrolls.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
 - Instruments have their own ranges in game; check very low or high notes on yours.

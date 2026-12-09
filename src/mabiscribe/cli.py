@@ -1,16 +1,19 @@
-"""Command line: mabiscribe song.mid [options], or mabiscribe check song.mmi"""
+"""Command line: mabiscribe song.mid [options], or mabiscribe check|play|export song.mmi"""
 import argparse
 import json
 import sys
+from pathlib import Path
 
-from . import convert
-from .score import check_file
+from . import clock, convert, seconds
+from .score import check_file, read_score
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["check"]:
         return check(argv[1:])
+    if argv[:1] in (["play"], ["export"]):
+        return play(argv[0], argv[1:])
     p = argparse.ArgumentParser(
         prog="mabiscribe",
         description="Turn a MIDI or audio file into Mabinogi MML, saved as a MabiIcco (.mmi) score.")
@@ -58,7 +61,6 @@ def summary(report):
             *(f"- {line}" for line in report["changes"])]
 
 
-
 def check(argv):
     p = argparse.ArgumentParser(
         prog="mabiscribe check",
@@ -76,6 +78,39 @@ def check(argv):
         return 1
     print("\n".join(lines))
     return 1 if found else 0
+
+
+def play(command, argv):
+    p = argparse.ArgumentParser(
+        prog=f"mabiscribe {command}",
+        description="Play a score (.mmi or .mne) through FluidSynth." if command == "play" else
+                    "Save a score (.mmi or .mne) as MIDI, or as sound rendered with FluidSynth.")
+    p.add_argument("file")
+    if command == "export":
+        p.add_argument("-o", "--output", help="a .mid or .wav file (default: the score's name, ending in .mid)")
+    p.add_argument("--sounds", help="a sound bank to play with (SF2, SF3 or DLS), such as one made from your own "
+                                    "game; by default a General MIDI SoundFont that your system has")
+    a = p.parse_args(argv)
+    from .play import export, play as play_score  # needs FluidSynth only when it plays
+
+    try:
+        score, _, problems = read_score(a.file)
+        if problems:
+            print(f"{a.file} has problems; mabiscribe check {a.file} lists them.", file=sys.stderr)
+        if command == "export":
+            output = a.output or str(Path(a.file).with_suffix(".mid"))
+            export(score, output, a.sounds)
+            print(f"Wrote {output}")
+            return 0
+        end = max((n.end for part in score.parts for n in part), default=0)
+        print(f"Playing {score.title or a.file} ({clock(seconds(end, score.tempos))}); Ctrl+C stops it.")
+        play_score(score, a.sounds)
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, ValueError, ImportError) as e:
+        print(f"mabiscribe {command}: error: {e}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
