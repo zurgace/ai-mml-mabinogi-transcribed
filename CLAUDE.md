@@ -17,9 +17,9 @@ Build every feature, message and install step for this player:
     the fallback.
   - No music words in the window (chord, octave, tempo, rank) without a plain explanation.
 - **They are new to computers.**
-  - Installing and updating take no technical knowledge: on Windows, a setup file and Next, Install;
-    after that, one button updates. Nothing asks them to install Python, fetch a tool by hand or
-    type a command (Linux's one-line install is the one exception for now).
+  - Installing and updating take no technical knowledge. On Linux, one pasted command installs it;
+    on Windows, a setup file and Next, Install. After that, one button updates. Nothing else asks
+    them to type a command, install Python or fetch a tool by hand.
   - Controls look the way they do in every media player: Play (▶) turns into Pause (⏸) while
     music plays, and Stop is ■. Use Qt's standard icons (`QStyle.SP_MediaPlay`, `SP_MediaPause`,
     `SP_MediaStop`) with a short word next to each.
@@ -31,8 +31,9 @@ Build every feature, message and install step for this player:
 
 - Audio and video files: mp3, wav, flac, ogg, opus, m4a, webm, mkv and mp4. `EXTENSIONS` in
   `src/mabiscribe/audio.py` lists what is read today; the others need ffmpeg.
-- A link to a YouTube video, downloaded with yt-dlp. YouTube breaks yt-dlp every few weeks, so it
-  updates itself, apart from mabiscribe's own releases.
+- A link to a YouTube video, downloaded with yt-dlp. yt-dlp and Deno, the JavaScript runtime it
+  needs for YouTube, are not shipped: mabiscribe downloads them the first time a link is pasted and
+  keeps them up to date apart from its own releases, since YouTube breaks yt-dlp every few weeks.
 - MIDI files, and MML pasted from the clipboard or saved as `.mmi`, `.mne` or text.
 
 ## What comes out: the game's limits
@@ -43,8 +44,17 @@ The result is always something the game plays as written.
   time, so at most three notes sound at once. Arranging means choosing the three that keep the song
   recognisable, and letting the player compare versions by ear.
 - Each part has a character limit set by the player's Composing rank (`RANK_LIMITS` in
-  `src/mabiscribe/mml.py`), so a low rank holds only a short piece.
+  `src/mabiscribe/mml.py`), so a low rank holds only a short piece. A longer song is to be split
+  across several scrolls, played one after another (TODO.md).
 - Details and sources: README.md, "Game rules it relies on", and docs/editor-spec.md section 3.
+
+## Platforms, and what waits
+
+- Linux first, then Windows. No macOS.
+- English only during alpha. Other languages come after it.
+- The Windows download stays unsigned during alpha. The README tells testers to click More info,
+  then Run anyway, when Windows warns about it.
+- Later, not now: the song (singing) part, and ensembles (several players).
 
 ## Rules you must not break
 

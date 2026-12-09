@@ -1,7 +1,8 @@
 # To-do
 
-Follow-ups from planning on 2026-12-09 about what an LLM or SLM could add to mabiscribe, and what
-should come first. Tick items off as you go.
+Follow-ups from planning on 2026-12-09: the scope for alpha, what an LLM or SLM could add to
+mabiscribe, and what should come first. Tick items off as you go. Build each item for Linux first,
+then Windows. There is no macOS version.
 
 The items below keep to three rules:
 
@@ -14,9 +15,44 @@ The items below keep to three rules:
 
 ## Next, in this order
 
-- [ ] **A Play button in the window.** Today a score only plays through `mabiscribe play` in a
+- [ ] **Play, Pause and Stop in the window.** Today a score only plays through `mabiscribe play` in a
   terminal. Everything below depends on hearing the result, and Pause gives the passage edits a
   "here". `play()` in `src/mabiscribe/play.py` already plays a score.
+  - Play (▶) turns into Pause (⏸) while music plays, and Stop is ■: Qt's standard icons
+    (`QStyle.SP_MediaPlay`, `SP_MediaPause`, `SP_MediaStop`), each with a short word. Space plays
+    and pauses.
+- [ ] **Plain words in the window.** Explain or replace "Melody and chords", "Fit rank 5", "Split
+  instruments first" and "MML". Ask for the player's Composing rank once and remember it. Errors say
+  what to do next.
+- [ ] **The game's own instruments.** Today every part plays as a General MIDI piano.
+  - First, on a current install, check what community posts say: every instrument is in one file,
+    `MSXSpirits.DLS`, in the game's `MP3` folder. Check that FluidSynth reads it, on Linux first: its
+    DLS support is an optional build feature.
+  - Find the game by itself: on Linux in Steam's Proton folders or a Wine or Lutris prefix, on
+    Windows in the Nexon folder. Otherwise let the player choose the file, such as one copied from a
+    Windows PC. Read it where it is: mabiscribe never ships or shares it.
+  - Match each game instrument to its place in that file, with the number `.mmi` and `.mne` files
+    use for it and the notes it can play (open question 4 in `docs/editor-spec.md`). Learn these by
+    testing in game or in a running editor, never from MabiIcco's source.
+  - Choose an instrument for each part in the window, and move notes into its range.
+  - Without the game's file, use the nearest General MIDI instrument rather than a piano.
+- [ ] **More file formats.** Read opus, m4a, webm, mkv and mp4 by converting them to a temporary WAV
+  with ffmpeg first; nothing after that step changes. `install.sh` installs ffmpeg from the package
+  manager, as it does FluidSynth, and the Windows installer ships an LGPL build. Also open a file
+  dropped onto the window.
+- [ ] **YouTube links.** A box to paste a link into.
+  - The first time, download the official yt-dlp and Deno into mabiscribe's folder. Since yt-dlp
+    2025.11.12, YouTube needs a JavaScript runtime, and Deno is the one yt-dlp recommends.
+  - Keep yt-dlp up to date with `yt-dlp -U`, since YouTube breaks it every few weeks. If a download
+    fails, update it and try once more.
+  - Let the player choose where the song starts and ends: a video often runs 3 to 4 minutes.
+  - Add to the README's Copyright section that YouTube's terms forbid downloading.
+- [ ] **Split long songs across several scrolls.** Today a song over the rank's limits is cut short.
+  Cut it at bar lines into scrolls that each fit, to play one after another, and copy each scroll's
+  MML in turn.
+- [ ] **Compare by ear.** Play the same spot of the original recording, to compare. Keep the last
+  few versions (melody only, melody and chords) to play one after the other, instead of running
+  again.
 - [ ] **Change the notes of one passage.** In chords mode, `arrange()` in `src/mabiscribe/midi.py`
   uses one rule for the whole song. The highest note is the melody, the lowest of the rest is the
   bass and the highest of what's left is chord 1. The rest are dropped. Let the user change that
@@ -70,6 +106,11 @@ takes the highest instrument notes. The report says in which bars. The code is `
   mix (melody extraction), not an LLM.
 - [ ] `--separate` needs Demucs, which is about 5 GB in the one-command install and not in the
   Windows installer. So Windows users don't get the fix above.
+
+## Later
+
+- [ ] The song (singing) part, and ensembles (several players).
+- [ ] Languages other than English, once mabiscribe is out of alpha.
 
 ## To check
 
