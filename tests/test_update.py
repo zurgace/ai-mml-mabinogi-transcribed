@@ -26,6 +26,7 @@ def test_newer_release(monkeypatch):
     assert update.newer_release("0.0.1") is None
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="install.sh and its sh are Linux's")
 def test_linux_runs_that_releases_install_sh_on_this_copy(tmp_path, monkeypatch):
     app = tmp_path / "share" / "mabiscribe"
     (app / "uv").mkdir(parents=True)
