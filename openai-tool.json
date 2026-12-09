@@ -1,0 +1,121 @@
+{
+  "type": "function",
+  "function": {
+    "name": "mabiscribe_convert",
+    "description": "Turn a local MIDI (.mid) or audio (.wav, .mp3, .flac, .ogg) file into Mabinogi MML and save it as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing rank it fits, and a list of everything that was changed or left out.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "input_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The MIDI or audio file to convert. Use an absolute path."
+        },
+        "output_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Where to write: a .mmi file, or a .mne file for Musical Nexus Editor. Default: the input with .mmi."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "melody",
+            "chords"
+          ],
+          "default": "melody",
+          "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass)."
+        },
+        "rank": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "Practice",
+            "F",
+            "E",
+            "D",
+            "C",
+            "B",
+            "A",
+            "9",
+            "8",
+            "7",
+            "6",
+            "5",
+            "4",
+            "3",
+            "2",
+            "1",
+            null
+          ],
+          "description": "Cut the song at a bar line to fit this Composing rank's character limits. Not with limits. Default: nothing is cut."
+        },
+        "limits": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "description": "Cut the song to fit these character limits: melody, chord 1, chord 2. Not with rank."
+        },
+        "grid": {
+          "type": "integer",
+          "enum": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8,
+            12,
+            16,
+            24,
+            32,
+            48,
+            64
+          ],
+          "default": 16,
+          "description": "Snap notes to 1/grid notes. 48 keeps triplets."
+        },
+        "melody_track": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Take the melody from this MIDI track, or with separate this stem (1 vocals, 2 other, 3 bass). The report lists tracks."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Song title stored in the file. Default: the input file's name."
+        },
+        "exclude_song": {
+          "type": "boolean",
+          "default": false,
+          "description": "For a score without the song part, which gives each part a third of the melody limit more."
+        },
+        "separate": {
+          "type": "boolean",
+          "default": false,
+          "description": "Audio only: split vocals, other and bass with Demucs first."
+        }
+      },
+      "required": [
+        "input_path"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

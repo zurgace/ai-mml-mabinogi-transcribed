@@ -1,13 +1,13 @@
 # mabiscribe
 
-Turn a MIDI file into Mabinogi MML you can play in game. mabiscribe writes a
-[MabiIcco](https://fourthline.jp/mabiicco/) score (`.mmi`), so you can listen to the result, tweak it
-and copy the MML from there. MabiIcco itself is for Windows;
+Turn a MIDI file or a recording (mp3, wav, flac, ogg) into Mabinogi MML you can play in game.
+mabiscribe writes a [MabiIcco](https://fourthline.jp/mabiicco/) score (`.mmi`), so you can listen to
+the result, tweak it and copy the MML from there. MabiIcco itself is for Windows;
 [mmlTools-EN](https://github.com/zurgace/mmlTools-EN) is an English build of it that also runs on Linux.
 For [Musical Nexus Editor](https://musicalnexus.net/software/mne), write a `.mne` file instead.
 
-**Status:** beta, released as v0.x. MIDI input works. Audio input (mp3, wav, flac) and ready-made hooks for LLM agents
-(MCP server, OpenAI-style tool schema, local HTTP endpoint) come next.
+**Status:** beta, released as v0.x. MIDI and audio input work, from the command line, from Python,
+or from an LLM agent through an MCP server, an OpenAI-style tool schema or a local HTTP endpoint.
 
 ## Download
 
@@ -82,6 +82,31 @@ changes:
 git subtree pull --prefix=mabiicco https://github.com/zurgace/mmlTools-EN master --squash
 ```
 
+### For audio input
+
+[Basic Pitch](https://github.com/spotify/basic-pitch) hears the notes. Install what it runs on, then
+Basic Pitch itself without its own requirements: those pull in TensorFlow, which has no builds for
+new Pythons and breaks with numpy 2. mabiscribe runs the ONNX model that ships with Basic Pitch instead.
+
+```sh
+pip install ".[audio]"
+pip install --no-deps basic-pitch==0.4.0
+```
+
+Tested on Linux with Python 3.9, 3.13 and 3.14.
+
+`--separate` also needs [Demucs](https://github.com/adefossez/demucs), which splits a song into
+vocals, bass and other instruments first. It brings PyTorch, and downloads its model (80 MB) the
+first time it runs:
+
+```sh
+pip install ".[separate]"
+```
+
+On Linux, pip's PyTorch comes with NVIDIA's CUDA libraries, about 5 GB. Demucs runs fine on the CPU;
+to skip CUDA, install the CPU build first:
+`pip install torch --index-url https://download.pytorch.org/whl/cpu`
+
 ## Use
 
 ```sh
@@ -91,6 +116,8 @@ mabiscribe song.mid --mode chords          # melody, chord 1 (inner voice) and c
 mabiscribe song.mid --rank 5               # cut at a bar line to fit rank 5's character limits
 mabiscribe song.mid --limits 1200,800,500  # or give the limits yourself
 mabiscribe song.mid --json                 # the report as JSON, with the MML@ text
+mabiscribe song.mp3                        # a recording: Basic Pitch hears the notes
+mabiscribe song.mp3 --separate             # split the stems first; the singer gets the melody
 ```
 
 From Python:
@@ -109,12 +136,87 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 | `--limits M,C1,C2` | off | The same, with character limits you give for melody, chord 1 and chord 2. |
 | `--exclude-song` | off | For a score without the song part, which gives each part a third of the melody limit more. Changes `--rank` and the rank reported, and marks the `.mmi` file. |
 | `--grid N` | `16` | Snap notes to 1/N notes. Use 48 for music with triplets. |
-| `--melody-track N` | none | Take the melody from this MIDI track. `--json` lists the tracks. |
+| `--separate` | off | Audio only: split the song with Demucs first (see [How it works](#how-it-works)). |
+| `--melody-track N` | none | Take the melody from this MIDI track, or with `--separate` this stem: 1 vocals, 2 other, 3 bass. `--json` lists them. |
 | `--title T` | file name | Title stored in the file. |
 | `-o PATH` | next to the input | Where to write: a `.mmi` file, or a `.mne` file for Musical Nexus Editor. |
 
 Nothing is cut unless you pass `--rank` or `--limits`. The report always gives each part's
 character count and the lowest rank it fits, and lists everything that was changed or left out.
+
+## Use from an LLM agent
+
+One JSON contract serves every agent: a request (the input file and `convert`'s options) goes in,
+and the report `convert` returns (what `--json` prints), or `{"error": "..."}`, comes out.
+`REQUEST_SCHEMA` and `REPORT_SCHEMA` in `src/mabiscribe/tool.py` describe both, and
+`mabiscribe.tool.run(request)` checks a request against its schema and converts. The adapters below all go through it. Everything runs on your computer,
+with no API keys. Give absolute paths: a relative path is read from the folder the server runs in.
+
+A request names the input and, if you like, any option from the table above:
+
+```json
+{"input_path": "/home/me/music/song.mid", "mode": "chords", "rank": "5"}
+```
+
+The keys are `input_path`, `output_path`, `mode`, `rank`, `limits` (a list such as `[1200, 800, 500]`),
+`grid`, `melody_track`, `title`, `exclude_song` and `separate`. Unknown keys and wrong types are
+refused with an error.
+
+### MCP server
+
+For Claude Desktop, Claude Code and other MCP clients. The MCP SDK needs Python 3.10 or newer:
+
+```sh
+pip install ".[mcp]"
+```
+
+This installs `mabiscribe-mcp`, which talks MCP over stdio and has one tool, `mabiscribe_convert`.
+Add it to Claude Desktop's `claude_desktop_config.json`, with the full path to the command in your
+virtual environment (`which mabiscribe-mcp`; on Windows, `where mabiscribe-mcp`):
+
+```json
+{
+  "mcpServers": {
+    "mabiscribe": {"command": "/home/me/mabiscribe/.venv/bin/mabiscribe-mcp"}
+  }
+}
+```
+
+Or in Claude Code: `claude mcp add mabiscribe -- /home/me/mabiscribe/.venv/bin/mabiscribe-mcp`
+
+### OpenAI-style function calling
+
+`openai-tool.json` is the function definition, built from the same schema; from Python it is
+`mabiscribe.tool.openai_tool()`. Pass it as a tool, and hand each call's arguments to `run`:
+
+```python
+import json
+from openai import OpenAI
+from mabiscribe.tool import openai_tool, run
+
+client = OpenAI()  # or any OpenAI-compatible local server, with base_url=...
+messages = [{"role": "user", "content": "Make /home/me/music/song.mid fit rank 5, with chords."}]
+reply = client.chat.completions.create(model="...", messages=messages, tools=[openai_tool()])
+message = reply.choices[0].message
+messages.append(message)
+for call in message.tool_calls or []:
+    if call.function.name == "mabiscribe_convert":
+        result = run(json.loads(call.function.arguments))  # the report, or {"error": "..."}
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
+```
+
+### Local HTTP endpoint
+
+```sh
+mabiscribe-http                  # serves http://127.0.0.1:8765/convert; --port to change it
+curl -X POST http://127.0.0.1:8765/convert -H "Content-Type: application/json" \
+     -d '{"input_path": "/home/me/music/song.mid", "mode": "chords"}'
+```
+
+It answers 200 with the report, or 400 with `{"error": "..."}`. It needs only the standard library.
+Since it reads and writes your files, web pages must not be able to use it: it listens on
+127.0.0.1 only, accepts only `Content-Type: application/json` (so a browser must ask first, and it
+always says no), and refuses any `Host` but `localhost` or `127.0.0.1`.
 
 ## Getting it into the game
 
@@ -140,6 +242,18 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
    change goes in the one part where it needs the fewest extra rests. Only when every part holds a
    note across a change is the melody note split there, and the rest of it is silent (`v0`). The
    saved file keeps every change in the melody, tied across notes, the way MabiIcco saves files.
+
+A recording is turned into notes like this, then goes through steps 2 to 5:
+
+- librosa finds the beats. Each beat becomes a quarter note, so notes keep to the music's own timing
+  even where it drifts. The score gets one tempo, the average beat.
+- Basic Pitch lists the notes it hears. mabiscribe leaves out overtones (a note struck together with
+  a much stronger one an octave or other overtone below it), then notes heard far less surely than
+  the rest.
+- With `--separate`, Demucs first splits the song into vocals, bass and other instruments; drums are
+  left out. Basic Pitch hears each stem on its own. Since it also hears notes in a stem that is
+  nearly silent, a stem's notes count only where that stem is clearly heard in the mix. When the
+  singer sings for a tenth of the song or more, the melody comes from the vocals.
 
 ## Game rules it relies on
 
@@ -168,6 +282,11 @@ have a JDK 17 or newer; no MabiIcco code is part of mabiscribe.
 - A song over the limits is cut short, not split across several scrolls.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
 - Instruments have their own ranges in game; check very low or high notes on yours.
+- Audio is transcribed, not read: expect wrong and missing notes, and fix them in MabiIcco by ear.
+- Basic Pitch breaks some held notes into repeats of the same note: a sung note with vibrato, or a
+  note held while another instrument strikes its octave.
+- From audio, the tempo can come out at half or double speed, and where the bar starts is a guess, so
+  bar lines can be off. Audio always gets one tempo and 4/4 time.
 
 ## Copyright
 

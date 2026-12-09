@@ -210,7 +210,9 @@ def test_cli_reports_errors(tmp_path, capsys):
     assert main([str(bad), "--json"]) == 1
     assert "error" in json.loads(capsys.readouterr().out)
     with pytest.raises(ValueError):
-        convert(tmp_path / "song.mp3")
+        convert(tmp_path / "song.txt")
+    with pytest.raises(ValueError):
+        convert(write_midi(tmp_path / "s.mid", [(0, 1, 60)]), separate=True)
 
 
 @pytest.mark.parametrize("seed", range(5))

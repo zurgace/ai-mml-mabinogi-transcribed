@@ -1,0 +1,162 @@
+"""The JSON contract every LLM adapter shares: a request schema, a report schema and `run`.
+
+`run(request)` checks a request dict against REQUEST_SCHEMA, calls `convert` and returns its
+report, or {"error": "..."}. The MCP server, the OpenAI-style tool and the HTTP endpoint all go
+through it. No LLM code lives here.
+"""
+from . import convert
+from .mml import LENGTHS, RANK_LIMITS
+
+NAME = "mabiscribe_convert"
+DESCRIPTION = (
+    "Turn a local MIDI (.mid) or audio (.wav, .mp3, .flac, .ogg) file into Mabinogi MML and save it "
+    "as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's "
+    "path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing "
+    "rank it fits, and a list of everything that was changed or left out.")
+
+REQUEST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "input_path": {"type": "string", "minLength": 1,
+                       "description": "The MIDI or audio file to convert. Use an absolute path."},
+        "output_path": {"type": ["string", "null"], "minLength": 1,
+                        "description": "Where to write: a .mmi file, or a .mne file for Musical Nexus "
+                                       "Editor. Default: the input with .mmi."},
+        "mode": {"type": "string", "enum": ["melody", "chords"], "default": "melody",
+                 "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass)."},
+        "rank": {"type": ["string", "null"], "enum": [*RANK_LIMITS, None],
+                 "description": "Cut the song at a bar line to fit this Composing rank's character "
+                                "limits. Not with limits. Default: nothing is cut."},
+        "limits": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1},
+                   "minItems": 1, "maxItems": 3,
+                   "description": "Cut the song to fit these character limits: melody, chord 1, chord 2. "
+                                  "Not with rank."},
+        "grid": {"type": "integer", "enum": list(LENGTHS), "default": 16,
+                 "description": "Snap notes to 1/grid notes. 48 keeps triplets."},
+        "melody_track": {"type": ["integer", "null"], "minimum": 0,
+                         "description": "Take the melody from this MIDI track, or with separate this "
+                                        "stem (1 vocals, 2 other, 3 bass). The report lists tracks."},
+        "title": {"type": ["string", "null"],
+                  "description": "Song title stored in the file. Default: the input file's name."},
+        "exclude_song": {"type": "boolean", "default": False,
+                         "description": "For a score without the song part, which gives each part a "
+                                        "third of the melody limit more."},
+        "separate": {"type": "boolean", "default": False,
+                     "description": "Audio only: split vocals, other and bass with Demucs first."},
+    },
+    "required": ["input_path"],
+    "additionalProperties": False,
+}
+
+REPORT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "output_path": {"type": "string"},
+        "mml": {"type": "string"},
+        "chars": {
+            "type": "object",
+            "properties": {k: {"type": "integer", "minimum": 0} for k in ("melody", "chord1", "chord2")},
+            "required": ["melody", "chord1", "chord2"],
+            "additionalProperties": False,
+        },
+        "min_rank": {"type": ["string", "null"], "enum": [*RANK_LIMITS, None]},
+        "limits": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1}},
+        "duration_s": {"type": "number"},
+        "tempo_bpm": {"type": "integer"},
+        "changes": {"type": "array", "items": {"type": "string"}},
+        "tracks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"index": {"type": "integer"}, "name": {"type": "string"},
+                               "notes": {"type": "integer"}, "faint": {"type": "integer"}},
+                "required": ["index", "name", "notes"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["output_path", "mml", "chars", "min_rank", "limits", "duration_s", "tempo_bpm",
+                 "changes", "tracks"],
+    "additionalProperties": False,
+}
+
+ERROR_SCHEMA = {
+    "type": "object",
+    "properties": {"error": {"type": "string"}},
+    "required": ["error"],
+    "additionalProperties": False,
+}
+
+
+def run(request):
+    """Validate a request dict, convert, and return the report or {"error": "..."}. Never raises."""
+    problem = check(request, REQUEST_SCHEMA)
+    if problem:
+        return {"error": problem}
+    try:
+        return convert(**request)
+    except Exception as e:  # a trust boundary: never hand a traceback back
+        known = isinstance(e, (OSError, EOFError, ValueError, ImportError))
+        return {"error": (str(e) if known else f"{type(e).__name__}: {e}") or type(e).__name__}
+
+
+def openai_tool():
+    """The OpenAI-style function-calling definition (also saved as openai-tool.json)."""
+    return {"type": "function", "function": {"name": NAME, "description": DESCRIPTION,
+                                             "parameters": REQUEST_SCHEMA}}
+
+
+TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None)}
+
+
+def check(value, schema, where="request"):
+    """The first way `value` breaks `schema`, as a sentence, or None.
+
+    Covers the parts of JSON Schema the schemas above use.
+    """
+    types = schema.get("type")
+    types = [types] if isinstance(types, str) else types or []
+    if types and not any(is_type(value, t) for t in types):
+        return f"{where} must be {' or '.join(types)}, not {json_type(value)}"
+    if "enum" in schema and value not in schema["enum"]:
+        return f"{where} must be one of {', '.join('null' if v is None else str(v) for v in schema['enum'])}"
+    if isinstance(value, str) and len(value) < schema.get("minLength", 0):
+        return f"{where} must not be empty"
+    if is_type(value, "number") and value < schema.get("minimum", value):
+        return f"{where} must be at least {schema['minimum']}"
+    if isinstance(value, list):
+        low, high = schema.get("minItems", 0), schema.get("maxItems", len(value))
+        if not low <= len(value) <= high:
+            return f"{where} must have {low} to {schema.get('maxItems', 'any number of')} items"
+        for i, item in enumerate(value):
+            problem = check(item, schema.get("items", {}), f"{where}[{i}]")
+            if problem:
+                return problem
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        for key in schema.get("required", []):
+            if key not in value:
+                return f"{where} is missing {key}"
+        for key, item in value.items():
+            if key not in props:
+                if schema.get("additionalProperties", True) is False:
+                    return f"{where} has an unknown key {key!r}; known keys: {', '.join(props)}"
+                continue
+            problem = check(item, props[key], f"{where}.{key}" if where != "request" else key)
+            if problem:
+                return problem
+    return None
+
+
+def is_type(value, name):
+    if name in ("integer", "number"):  # bool is an int in Python, but not in JSON
+        kinds = int if name == "integer" else (int, float)
+        return isinstance(value, kinds) and not isinstance(value, bool)
+    return isinstance(value, TYPES[name])
+
+
+def json_type(value):
+    for name in ("null", "boolean", "integer", "number", "string", "array", "object"):
+        if is_type(value, name):
+            return name
+    return type(value).__name__
