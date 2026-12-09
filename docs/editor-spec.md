@@ -204,6 +204,11 @@ None. `.mmi` is the save format, so files keep working in other editors.
 ### 7.3 Playback
 
 - Play from the cursor, stop, and loop a selection. The cursor follows playback.
+- Built so far: Play (▶, turns into Pause ⏸ while music plays), Stop (■) and Space to play and
+  pause, with the time played and the song's length. Pause keeps the spot, and Play goes on from
+  there. `Player` in `play.py` does this without Qt: it plays from any tick by writing the rest of the
+  score as a new MIDI file, because FluidSynth 2.3's own pause, resume and seek corrupt its memory
+  (tested on Ubuntu 24.04's FluidSynth 2.3.4: a resume or a seek, then deleting the player).
 - Mute or play each part alone.
 - What you hear follows section 3: one note at a time per part, with tempo changes for the whole
   score scroll.

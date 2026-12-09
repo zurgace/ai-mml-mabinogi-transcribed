@@ -4,16 +4,16 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QKeySequence
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QMainWindow,
+from PySide6.QtCore import QProcess, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow,
                                QMessageBox, QPlainTextEdit, QPushButton, QStyle, QVBoxLayout, QWidget)
 
-from . import __version__, convert, update
+from . import __version__, clock, convert, seconds, update
 from .audio import EXTENSIONS
 from .cli import summary
 from .mml import RANK_LIMITS
-from .score import TYPES, check_file, save_mml
+from .score import TYPES, check_file, read_score, save_mml
 
 SONGS = (".mid", ".midi", *EXTENSIONS)
 SCORES = (".mmi", ".mne", ".txt")
@@ -29,6 +29,7 @@ class Window(QMainWindow):
         super().__init__()
         self.setWindowTitle("mabiscribe")
         self.path = self.mml = self.release = None
+        self.heard = self.player = None  # the score Play plays, and what plays it (made at the first Play)
         self.upgrade = QPushButton(self.style().standardIcon(QStyle.SP_ArrowUp), "Scan for updates")
         self.upgrade.setToolTip("See whether a newer mabiscribe is out, and install it if you agree")
         self.open = QPushButton("Open a song or score…")
@@ -50,6 +51,15 @@ class Window(QMainWindow):
                                        "a part from Musical Nexus? Paste it to save it as a score.")
         self.copy = QPushButton("Copy MML for the game")
         self.folder = QPushButton("Open folder")
+        self.play = QPushButton()
+        # Space plays and pauses. Not the button's own shortcut: each setText() clears that.
+        QShortcut(QKeySequence(Qt.Key_Space), self, activated=lambda: self.play.animateClick())
+        self.stop = QPushButton(self.style().standardIcon(QStyle.SP_MediaStop), "Stop")
+        self.stop.setToolTip("Stop the music and go back to the start")
+        self.where = QLabel()
+        self.where.setToolTip("How far the music has played, and how long the song is")
+        self.ticker = QTimer(self, interval=200)  # moves the time along while music plays
+        self.show_playing(False)
 
         options, actions, layout = QHBoxLayout(), QHBoxLayout(), QVBoxLayout()
         for w in (self.upgrade, self.open, self.paste, self.again):
@@ -59,7 +69,11 @@ class Window(QMainWindow):
         bottom = QHBoxLayout()
         for w in (self.copy, self.folder):
             bottom.addWidget(w)
-        for row in (actions, options):
+        listen = QHBoxLayout()
+        for w in (self.play, self.stop, self.where):
+            listen.addWidget(w)
+        listen.addStretch()
+        for row in (actions, options, listen):
             layout.addLayout(row)
         layout.addWidget(self.report)
         layout.addLayout(bottom)
@@ -76,6 +90,9 @@ class Window(QMainWindow):
         self.upgrade.clicked.connect(lambda: self.check_for_update(asked=True))
         self.found.connect(self.show_update)
         self.installed.connect(self.restart)
+        self.play.clicked.connect(self.play_or_pause)
+        self.stop.clicked.connect(self.stop_playing)
+        self.ticker.timeout.connect(self.show_where)
         self.busy(False)
 
     def choose(self):
@@ -111,7 +128,8 @@ class Window(QMainWindow):
         self.run(path)  # checks the new score, so its problems and rank show
 
     def run(self, path):
-        self.path, self.mml = path, None
+        self.stop_playing()
+        self.path, self.mml, self.heard = path, None, None
         self.busy(True)
         self.report.setPlainText(f"Working on {path.name}…")
         options = dict(mode=("melody", "chords")[self.mode.currentIndex()],
@@ -124,8 +142,11 @@ class Window(QMainWindow):
         try:
             if path.suffix.lower() in SONGS:
                 report = convert(path, **options)
+                self.heard = read_score(report["output_path"])[0]
                 self.finished.emit(summary(report), report["mml"])
             else:
+                if path.suffix.lower() in TYPES:
+                    self.heard = read_score(path)[0]
                 self.finished.emit(check_file(path)[0], None)
         except Exception as e:  # any failure is shown in the window rather than lost
             self.finished.emit([f"Could not read {path.name}: {e}"], None)
@@ -133,7 +154,61 @@ class Window(QMainWindow):
     def show_report(self, lines, mml):
         self.mml = mml
         self.report.setPlainText("\n".join(lines))
+        if self.player and self.heard:
+            self.player.load(self.heard)
+        self.show_where()
         self.busy(False)
+
+    def play_or_pause(self):
+        """Play the score the window made or opened; while it plays, pause it."""
+        if self.player is None:
+            try:
+                from .play import Player
+                self.player = Player()
+            except (ImportError, OSError, ValueError) as e:  # FluidSynth, its sounds or a sound output missing
+                QMessageBox.warning(self, "mabiscribe", f"mabiscribe can't play music on this computer yet.\n\n{e}")
+                return
+            self.player.load(self.heard)
+        if self.player.playing:
+            self.player.pause()
+        else:
+            try:
+                self.player.play()
+            except OSError as e:
+                QMessageBox.warning(self, "mabiscribe", f"Could not play the song: {e}")
+        self.show_where()
+
+    def stop_playing(self):
+        if self.player:
+            self.player.stop()
+        self.show_where()
+
+    def show_where(self):
+        """The time played and the song's length, such as 0:12 / 0:45, and Play or Pause to match."""
+        ready = self.heard is not None and self.player is not None and self.player.score is self.heard
+        if self.heard is None:
+            self.where.setText("")
+        else:
+            end = max((n.end for part in self.heard.parts for n in part), default=0)
+            played = self.player.time if ready else 0
+            self.where.setText(f"{clock(played)} / {clock(seconds(end, self.heard.tempos))}")
+        self.show_playing(ready and self.player.playing)
+
+    def show_playing(self, playing):
+        icon = QStyle.SP_MediaPause if playing else QStyle.SP_MediaPlay
+        self.play.setIcon(self.style().standardIcon(icon))
+        self.play.setText("Pause" if playing else "Play")
+        self.play.setToolTip("Pause the music (Space)" if playing else "Listen to the song (Space)")
+        if playing:
+            self.ticker.start()
+        else:
+            self.ticker.stop()
+
+    def closeEvent(self, event):
+        if self.player:  # stops the music and frees the sound output
+            self.player.close()
+            self.player = None
+        super().closeEvent(event)
 
     def check_for_update(self, asked=False):
         """Asks GitHub for a newer release, off the window's thread: at start-up, or when the user clicks."""
@@ -199,6 +274,8 @@ class Window(QMainWindow):
         self.again.setEnabled(not busy and self.path is not None)
         self.folder.setEnabled(not busy and self.path is not None)
         self.copy.setEnabled(not busy and self.mml is not None)
+        self.play.setEnabled(not busy and self.heard is not None)
+        self.stop.setEnabled(not busy and self.heard is not None)
 
 
 def main():

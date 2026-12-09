@@ -15,12 +15,16 @@ The items below keep to three rules:
 
 ## Next, in this order
 
-- [ ] **Play, Pause and Stop in the window.** Today a score only plays through `mabiscribe play` in a
+- [x] **Play, Pause and Stop in the window.** Today a score only plays through `mabiscribe play` in a
   terminal. Everything below depends on hearing the result, and Pause gives the passage edits a
   "here". `play()` in `src/mabiscribe/play.py` already plays a score.
   - Play (▶) turns into Pause (⏸) while music plays, and Stop is ■: Qt's standard icons
     (`QStyle.SP_MediaPlay`, `SP_MediaPause`, `SP_MediaStop`), each with a short word. Space plays
     and pauses.
+  - Done on Linux. `Player` in `src/mabiscribe/play.py` keeps the paused spot in time and in bars
+    (`tick`, `time`, `bar`) and can `seek()`, for the passage edits and Compare by ear.
+  - [ ] Try it on Windows: Play, Pause, Stop and Space with the download's own FluidSynth and
+    SoundFont, and its default sound output (`DRIVERS` is empty there).
 - [ ] **Plain words in the window.** Explain or replace "Melody and chords", "Fit rank 5", "Split
   instruments first" and "MML". Ask for the player's Composing rank once and remember it. Errors say
   what to do next.

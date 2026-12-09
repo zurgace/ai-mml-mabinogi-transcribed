@@ -22,7 +22,10 @@ Then start **mabiscribe** from your app menu. Open a MIDI or audio file to turn 
 `.mmi` or `.mne` score to check its MML. **Copy MML for the game** puts the result on the clipboard.
 **Paste MML…** (or Ctrl+V) saves MML you copied as a score, such as a part copied from a song's
 page on [Musical Nexus](https://musicalnexus.net/): one part at a time, kept as written.
-To hear a score, run `mabiscribe play song.mmi` in a terminal.
+**Play** (or the Space bar) lets you hear the song it made, or the score you opened. While it plays,
+Play turns into **Pause**, which stops at that spot; Play goes on from there. **Stop** goes back to
+the start. The time next to them shows how far it has played and how long the song is, such as
+0:12 / 0:45.
 
 - It needs only curl: no git or Python of your own. It brings its own Python, kept apart from the
   system's, so system updates don't break it. Everything goes in `~/.local/share/mabiscribe`, plus
@@ -262,7 +265,8 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 
 - One instrument part (melody and two chords). The song part and ensembles are not written.
 - No volume changes: every part plays at the game's default `v8`.
-- `mabiscribe play` uses General MIDI sounds, not the game's, and plays every part as a piano.
+- Play in the window and `mabiscribe play` use General MIDI sounds, not the game's, and play every part
+  as a piano.
 - A song over the limits is cut short, not split across several scrolls.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
 - Instruments have their own ranges in game; check very low or high notes on yours.
