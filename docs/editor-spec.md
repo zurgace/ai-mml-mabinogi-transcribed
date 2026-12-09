@@ -242,8 +242,8 @@ directly, keeps one language, and ships in the same release.
 
 Each one is usable on its own and comes with tests.
 
-1. **Read MML** (section 5): `mabiscribe.read`, plus a command `mabiscribe check song.mmi` that
-   lists problems, characters and rank.
+1. **Read MML** (section 5), done: `mabiscribe.read`, plus a command `mabiscribe check song.mmi`
+   that lists problems, characters and rank.
 2. **Files** (section 6): read `.mmi` and `.mne`; `encode` writes volumes.
 3. **Play** (section 8): `mabiscribe play song.mmi` from the command line, and MIDI export.
 4. **Editor** (section 7), in PySide6.

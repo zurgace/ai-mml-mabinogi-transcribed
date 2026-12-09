@@ -1,6 +1,5 @@
 import json
 import random
-import re
 from pathlib import Path
 
 import mido
@@ -10,10 +9,9 @@ from mabiscribe import convert
 from mabiscribe.cli import main
 from mabiscribe.midi import arrange, read_midi
 from mabiscribe.mml import encode
+from mabiscribe.read import read_part
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
-PC = dict(c=0, d=2, e=4, f=5, g=7, a=9, b=11)
-TOKEN = re.compile(r"([a-gr])([+#-]?)(\d*)(\.?)|([lotv])(\d+)(\.?)|([<>&])")
 
 
 def decode(mml):
@@ -21,39 +19,16 @@ def decode(mml):
 
     A tied note, or a silent (v0) one right after the same pitch, continues the note before it.
     """
-    notes, tempos, now, octave, default, tie, pos, volume = [], [], 0, 4, 96, False, 0, 8
-    for m in TOKEN.finditer(mml):
-        assert m.start() == pos, f"unexpected text: {mml[pos:pos + 10]!r}"
-        pos = m.end()
-        letter, acc, num, dot, cmd, val, cdot, sym = m.groups()
-        if sym == "<":
-            octave -= 1
-        elif sym == ">":
-            octave += 1
-        elif sym == "&":
-            tie = True
-        elif cmd == "l":
-            default = 384 // int(val) * (3 if cdot else 2) // 2
-        elif cmd == "o":
-            octave = int(val)
-        elif cmd == "t":
-            tempos.append((now, int(val)))
-        elif cmd == "v":
-            volume = int(val)
+    notes, tempos, problems = read_part(mml)
+    assert not problems, problems
+    out = []
+    for n in notes:
+        if n.volume == 0:
+            assert out and out[-1][1:] == (n.start, n.pitch), "a v0 note must continue the same pitch"
+            out[-1] = (out[-1][0], n.end, n.pitch)
         else:
-            ticks = 384 // int(num) if num else default
-            ticks = ticks * 3 // 2 if dot else ticks
-            if letter != "r":
-                pitch = (octave + 1) * 12 + PC[letter] + {"+": 1, "#": 1, "-": -1}.get(acc, 0)
-                if tie or volume == 0:
-                    assert notes[-1][1:] == (now, pitch), "a tie or v0 note must continue the same pitch"
-                    notes[-1] = (notes[-1][0], now + ticks, pitch)
-                else:
-                    notes.append((now, now + ticks, pitch))
-            tie = False
-            now += ticks
-    assert pos == len(mml) and not tie
-    return notes, tempos
+            out.append((n.start, n.end, n.pitch))
+    return out, tempos
 
 
 def parts(report):

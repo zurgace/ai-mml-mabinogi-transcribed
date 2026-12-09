@@ -14,6 +14,7 @@ class Note:
     end: int
     pitch: int
     track: int = 0
+    volume: int = 8  # v0 to v15, as MML sets it
 
 
 def read_midi(path):

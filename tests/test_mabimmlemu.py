@@ -13,6 +13,7 @@ import pytest
 
 from mabiscribe import convert
 from mabiscribe.midi import TPQN, arrange, read_midi
+from mabiscribe.read import read_mml
 from test_mabiscribe import EXAMPLES, write_midi
 
 HERE = Path(__file__).parent
@@ -87,3 +88,16 @@ def test_mabimmlemu_reads_back_every_note_and_tempo(tmp_path, mode):
 
         got_tempos, got = reader("game", report["mml"])  # the MML@ text, as the game reads it
         assert got_tempos == tempos and [heard(p) for p in got[:3]] == want
+
+
+@pytest.mark.parametrize("text", [
+    "MML@t150l8cde4.&e16r8>c<b+c-n60,o3v12a2&a8g+f#,l16.ff+g-&g-v0r4dv8e;",
+    "MML@o2l64cdefgab>c&c32.r1t60c1,,t200;",
+    "MML@O5L3C<B-r12.N40,,;",
+])
+def test_reader_agrees_with_mabimmlemu(text):
+    """Hand-written cases within docs/editor-spec.md section 3, where both readers follow it."""
+    mml = read_mml(text)
+    tempos, notes = reader("game", text)
+    assert not mml.problems and tempos == mml.tempos
+    assert notes[:len(mml.parts)] == [[(n.start, n.end, n.pitch, n.volume) for n in p] for p in mml.parts]
