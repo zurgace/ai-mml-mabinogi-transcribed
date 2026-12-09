@@ -5,7 +5,7 @@ mabiscribe writes a score (`.mmi`) or a Musical Nexus Editor file (`.mne`) that 
 editor to listen to the result, tweak it and copy the MML from there. No editor comes with mabiscribe;
 see [Editors](#editors) for free ones.
 
-**Status:** beta, released as v0.x. MIDI and audio input work, from the command line, from Python,
+**Status:** alpha, released as v0.0.x: expect bugs and changes. MIDI and audio input work, from the command line, from Python,
 or from an LLM agent through an MCP server, an OpenAI-style tool schema or a local HTTP endpoint.
 
 ## Install
@@ -45,21 +45,22 @@ To hear a score, run `mabiscribe play song.mmi` in a terminal.
 
 ### Windows
 
-Each [release](https://github.com/zurgace/ai-mml-mabinogi-transcribed/releases) has a standalone
-mabiscribe for the command line that needs no Python installed. While in beta, releases are marked
-**Pre-release**.
+For Windows 10 and 11 (64-bit). Each [release](https://github.com/zurgace/ai-mml-mabinogi-transcribed/releases)
+has an installer that brings everything mabiscribe needs. While in alpha, releases are marked **Pre-release**.
 
-1. Download `mabiscribe-windows.zip` from the newest release.
-2. Right-click it, choose **Extract All...**, and extract it to a folder you own, such as `Documents`
-   (not `Program Files`).
-3. In the extracted `mabiscribe` folder, drag a `.mid` file onto `mabiscribe.exe`. It writes a `.mmi`
-   file next to the MIDI file. For the options under [Use](#use), run it from Command Prompt instead,
-   for example `mabiscribe.exe song.mid --mode chords`.
-4. Open the `.mmi` file in an [editor](#editors) to listen to it.
-5. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. This appears
+1. Download `mabiscribe-setup.exe` from the newest release and open it.
+2. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. This appears
    because mabiscribe isn't code-signed.
+3. Choose where to install it, then click **Install**. The folder it suggests is fine, and needs no
+   administrator rights. If you pick one it can't use, it says so before installing anything.
+4. Start **mabiscribe** from the Start menu.
 
-The Windows download does not play songs yet; `mabiscribe export song.mmi` saves them as MIDI.
+- It also adds the `mabiscribe` command for Command Prompt and PowerShell windows opened after
+  installing, such as `mabiscribe play song.mmi` to hear a score.
+- To update, or if anything goes wrong, run the newest `mabiscribe-setup.exe` again. It replaces the
+  installed files.
+- To remove it, use **Settings > Apps**.
+- Splitting instruments with Demucs (`--separate`) is not in the Windows download.
 
 To update, delete the old `mabiscribe` folder and extract the new zip.
 
@@ -85,9 +86,9 @@ updates it, and `pytest` runs the tests. For the window and `mabiscribe play`, a
 (Python 3.10 or newer), and install FluidSynth and a SoundFont from the system: on Arch,
 `sudo pacman -S fluidsynth soundfont-fluid`. Run the window with `mabiscribe-gui`.
 
-To build the Windows download yourself, run `packaging/build.sh` on Windows (in Git Bash); it
-writes `dist/mabiscribe-windows.zip`. Pushing a tag such as `v0.1` makes GitHub Actions build it and
-publish it as a release.
+To build the Windows installer yourself, run `packaging/build.sh` on Windows in Git Bash, with
+Python 3.12 and [Inno Setup 6](https://jrsoftware.org/isinfo.php); it writes `dist/mabiscribe-setup.exe`
+and checks it. Pushing a tag such as `v0.0.1` makes GitHub Actions build it and publish it as a release.
 
 ### For audio input
 
