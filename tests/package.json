@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Only for tests/test_mabimmlemu.py: MabiMmlEmu's MML reader.",
+  "dependencies": {
+    "@logue/smfplayer": "0.8.0"
+  }
+}

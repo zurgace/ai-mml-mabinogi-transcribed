@@ -1,23 +1,17 @@
 # mabiscribe
 
 Turn a MIDI file or a recording (mp3, wav, flac, ogg) into Mabinogi MML you can play in game.
-mabiscribe writes a [MabiIcco](https://fourthline.jp/mabiicco/) score (`.mmi`), so you can listen to
-the result, tweak it and copy the MML from there. MabiIcco itself is for Windows;
-[mmlTools-EN](https://github.com/zurgace/mmlTools-EN) is an English build of it that also runs on Linux.
-For [Musical Nexus Editor](https://musicalnexus.net/software/mne), write a `.mne` file instead.
+mabiscribe writes a score (`.mmi`) or a Musical Nexus Editor file (`.mne`) that you open in an MML
+editor to listen to the result, tweak it and copy the MML from there. No editor comes with mabiscribe;
+see [Editors](#editors) for free ones.
 
 **Status:** beta, released as v0.x. MIDI and audio input work, from the command line, from Python,
 or from an LLM agent through an MCP server, an OpenAI-style tool schema or a local HTTP endpoint.
 
 ## Download
 
-Each [release](https://github.com/zurgace/ai-mml-mabinogi-transcribed/releases) comes with MabiIcco
-(the English build from mmlTools-EN), so you can open what mabiscribe writes straight away. Neither
-needs Java or Python installed. While in beta, releases are marked **Pre-release**.
-
-MabiIcco is made by Fourthline (たんらる); mmlTools-EN only translates it and adds Linux support.
-Japanese players: please use the original MabiIcco from https://fourthline.jp/mabiicco/.
-日本語版は本家をご利用ください。
+Each [release](https://github.com/zurgace/ai-mml-mabinogi-transcribed/releases) has a standalone
+mabiscribe that needs no Python installed. While in beta, releases are marked **Pre-release**.
 
 ### Windows
 
@@ -27,11 +21,9 @@ Japanese players: please use the original MabiIcco from https://fourthline.jp/ma
 3. In the extracted `mabiscribe` folder, drag a `.mid` file onto `mabiscribe.exe`. It writes a `.mmi`
    file next to the MIDI file. For the options under [Use](#use), run it from Command Prompt instead,
    for example `mabiscribe.exe song.mid --mode chords`.
-4. Open `MabiIcco\MabiIcco.exe`, then open the `.mmi` file in it. On first start MabiIcco asks for the
-   game's instrument files; see
-   [Instruments](https://github.com/zurgace/mmlTools-EN#instruments-dls-files).
+4. Open the `.mmi` file in an [editor](#editors) to listen to it.
 5. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. This appears
-   because the programs aren't code-signed.
+   because mabiscribe isn't code-signed.
 
 To update, delete the old `mabiscribe` folder and extract the new zip.
 
@@ -47,9 +39,9 @@ tar xzf mabiscribe-linux.tar.gz
 ./mabiscribe/install.sh
 ```
 
-This installs both for your user only, with no root needed. Start MabiIcco from your app menu, and run
-`~/.local/bin/mabiscribe song.mid` in a terminal (plain `mabiscribe` once `~/.local/bin` is on your
-`PATH`). To update, do the same with a newer download. To remove both:
+This installs mabiscribe for your user only, with no root needed. Run `~/.local/bin/mabiscribe song.mid`
+in a terminal (plain `mabiscribe` once `~/.local/bin` is on your `PATH`). To update, do the same with a
+newer download. To remove it:
 
 ```bash
 ./mabiscribe/install.sh --uninstall
@@ -70,17 +62,9 @@ pip install .
 Arch-based systems such as CachyOS refuse `pip install` into the system Python, so use the
 virtual environment above, or `pipx install .`.
 
-To build the release downloads yourself, run `ant app-image` in `mabiicco/` (needs a JDK 17 or newer
-and Apache Ant), then `packaging/build.sh`. It makes the download for the
+To build the release downloads yourself, run `packaging/build.sh`. It makes the download for the
 system it runs on, in `dist/`. Pushing a tag such as `v0.1` makes GitHub Actions build both and
 publish them as a release.
-
-`mabiicco/` is a copy of [mmlTools-EN](https://github.com/zurgace/mmlTools-EN). To bring in its newer
-changes:
-
-```bash
-git subtree pull --prefix=mabiicco https://github.com/zurgace/mmlTools-EN master --squash
-```
 
 ### For audio input
 
@@ -218,9 +202,21 @@ Since it reads and writes your files, web pages must not be able to use it: it l
 127.0.0.1 only, accepts only `Content-Type: application/json` (so a browser must ask first, and it
 always says no), and refuses any `Host` but `localhost` or `127.0.0.1`.
 
+## Editors
+
+Free editors that open what mabiscribe writes. None of them is part of mabiscribe or made by its authors.
+
+- [MabiIcco](https://fourthline.jp/mabiicco/), by Fourthline (たんらる), for Windows: opens `.mmi` files.
+  On first start it asks for the game's instrument files.
+- [Musical Nexus Editor](https://musicalnexus.net/software/mne), for Windows: opens `.mne` files
+  (`mabiscribe song.mid -o song.mne`).
+- [MabiMmlEmu](https://github.com/logue/MabiMmlEmu), open source (MIT), plays `.mmi` files in a web
+  browser with sounds close to the game's. There is no public copy to use: you run it yourself with
+  Node.js, as its README explains. It plays a melody note held across a tempo change as two notes.
+
 ## Getting it into the game
 
-1. Open the `.mmi` file in MabiIcco (or the `.mne` file in Musical Nexus Editor) and listen to it.
+1. Open the `.mmi` or `.mne` file in an [editor](#editors) and listen to it.
 2. Copy the MML from the editor, or take `mml` from the `--json` report.
 3. In game, compose a score scroll and click **Read from the Clipboard**.
 
@@ -271,9 +267,10 @@ Sources: [MML](https://wiki.mabinogiworld.com/view/MML) on the Mabinogi World Wi
 [Opalthira's MML Guide](https://musicalnexus.net/games/mabinogi/guides/opalthiras-mml-guide-g2),
 [NamuWiki: Composer](https://en.namu.wiki/w/%EC%9E%91%EA%B3%A1(%EB%A7%88%EB%B9%84%EB%85%B8%EA%B8%B0)).
 
-`tests/test_mabiicco.py` checks that MabiIcco's own parser reads mabiscribe's `.mmi` files and `MML@`
-text back note for note. It is skipped unless you point `MABIICCO_SRC` at a MabiIcco checkout and
-have a JDK 17 or newer; no MabiIcco code is part of mabiscribe.
+`tests/test_mabimmlemu.py` checks that MabiMmlEmu's reader
+([@logue/smfplayer](https://www.npmjs.com/package/@logue/smfplayer), MIT) reads mabiscribe's `.mmi`
+files and `MML@` text back note for note. It is skipped unless Node.js is installed and you have run
+`npm install --prefix tests`. No MabiIcco code is part of mabiscribe.
 
 ## Known limits
 
@@ -282,7 +279,7 @@ have a JDK 17 or newer; no MabiIcco code is part of mabiscribe.
 - A song over the limits is cut short, not split across several scrolls.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
 - Instruments have their own ranges in game; check very low or high notes on yours.
-- Audio is transcribed, not read: expect wrong and missing notes, and fix them in MabiIcco by ear.
+- Audio is transcribed, not read: expect wrong and missing notes, and fix them in an editor by ear.
 - Basic Pitch breaks some held notes into repeats of the same note: a sung note with vibrato, or a
   note held while another instrument strikes its octave.
 - From audio, the tempo can come out at half or double speed, and where the bar starts is a guess, so
