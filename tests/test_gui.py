@@ -60,3 +60,26 @@ def test_paste_saves_the_clipboard_as_a_score(tmp_path, monkeypatch):
     QApplication.clipboard().setText("no mml here")
     window.paste.click()
     assert window.report.toPlainText().startswith("The clipboard holds no MML@")
+
+
+def test_a_newer_release_shows_an_update_button(monkeypatch):
+    from mabiscribe import update
+    release = {"tag_name": "v9.9.9", "html_url": "https://example.invalid/v9.9.9", "assets": []}
+    monkeypatch.setattr(update, "newer_release", lambda: release)
+    window = Window()
+    assert window.upgrade.isHidden()
+    window.check_for_update()
+    deadline = time.monotonic() + 10
+    while window.upgrade.isHidden() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert window.upgrade.text() == "mabiscribe v9.9.9 is out. Update now"
+
+    opened = []  # this test's copy was not installed by an installer, so the button opens the release page
+    monkeypatch.setattr("mabiscribe.gui.QDesktopServices.openUrl", opened.append)
+    window.upgrade.click()
+    assert [u.toString() for u in opened] == ["https://example.invalid/v9.9.9"]
+
+    window.restart("no network")  # an update that failed leaves the window usable and says why
+    assert window.report.toPlainText().startswith("Could not update mabiscribe:\nno network")
+    assert window.open.isEnabled()

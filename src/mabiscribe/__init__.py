@@ -6,7 +6,7 @@ from .audio import EXTENSIONS, read_audio
 from .midi import TPQN, arrange, read_midi
 from .mml import LENGTHS, RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits, write_mmi, write_mne
 
-__version__ = "0.1.0"
+__version__ = "0.0.1"  # the same as pyproject.toml's; the window compares it with releases
 __all__ = ["convert"]
 
 
