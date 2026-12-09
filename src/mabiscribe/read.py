@@ -10,8 +10,8 @@ LOWEST, HIGHEST = 12, 108  # n0 and n96 as MIDI notes: the game plays nothing ou
 STEPS = dict(c=0, d=2, e=4, f=5, g=7, a=9, b=11)
 SHIFT = {"+": 1, "#": 1, "-": -1, "": 0}
 PART_NAMES = ("melody", "chord 1", "chord 2", "song")
-# One token: spaces, a note, a command and its number, a tie, an octave step, or anything else.
-TOKEN = re.compile(r"(\s+)|([a-g])([+#-]?)(\d*)(\.?)|([nrlotv])(\d*)(\.?)|(&)|([<>])|(\d+|.)", re.I | re.S)
+# One token: a note, a command and its number, a tie, an octave step, or anything else.
+TOKEN = re.compile(r"([a-g])([+#-]?)(\d*)(\.?)|([nrlotv])(\d*)(\.?)|(&)|([<>])|(\d+|.)", re.I | re.S)
 
 
 class MML(NamedTuple):
@@ -30,6 +30,9 @@ def read_part(text):
     notes, tempos, problems = [], [], []
     now, octave, default, volume = 0, 4, WHOLE // 4, 8
     tie = None  # (index of the '&', the note it holds)
+    # Spaces and line breaks are dropped before reading, since .mne files wrap lines anywhere, even
+    # inside a command; `keep` maps each remaining character back to its index in `text`.
+    keep = [i for i, ch in enumerate(text) if not ch.isspace()]
 
     def ticks(digits, dot, at):
         n = default
@@ -51,12 +54,10 @@ def read_part(text):
             problems.append((at, "octave 0 may not play in game"))
         return new
 
-    for m in TOKEN.finditer(text):
-        at, token = m.start(), m.group()
-        space, name, acc, digits, dot, cmd, value, cdot, amp, step, other = m.groups()
+    for m in TOKEN.finditer("".join(text[i] for i in keep)):
+        at, token = keep[m.start()], m.group()
+        name, acc, digits, dot, cmd, value, cdot, amp, step, other = m.groups()
         cmd = cmd and cmd.lower()
-        if space:
-            continue
         if other:
             problems.append((at, f"{other!r} is not MML, so it is skipped"))
         elif amp:
@@ -104,7 +105,7 @@ def read_part(text):
             tie = None
             now += length
         if cmd in ("n", "o", "t", "v") and cdot:
-            problems.append((m.end() - 1, "a dot only follows a length, so it is skipped"))
+            problems.append((keep[m.end() - 1], "a dot only follows a length, so it is skipped"))
     if tie:
         problems.append((tie[0], "& is not followed by a note, so it is skipped"))
     return notes, tempos, problems
@@ -137,19 +138,27 @@ def read_mml(text):
     return MML(texts, parts, sorted(tempos, key=lambda t: t[0]), problems)
 
 
+def report_lines(texts, problems, exclude_song=False, label=""):
+    """Each part's characters, the lowest rank they fit, and the problems, as lines of text."""
+    chars = [len("".join(t.split())) for t in texts[:3]] + [0] * (3 - len(texts))  # .mne wraps lines
+    rank = lowest_rank(chars, exclude_song)
+    lines = [f"{label}Characters: melody {chars[0]}, chord 1 {chars[1]}, chord 2 {chars[2]}, "
+             f"{f'fits rank {rank}' if rank else 'over rank 1 limits'}"]
+    for part, at, message in problems:
+        where = (f"{PART_NAMES[part]}, character {at + 1}: " if part is not None
+                 else "MML@...;: " if at is not None else "")
+        lines.append(f"- {where}{message}")
+    return lines
+
+
 def check(text, exclude_song=False):
-    """Check every MML@...; in a file's text: (report lines, whether there were problems)."""
+    """Check every MML@...; in a text: (report lines, whether there were problems)."""
     blocks = re.findall(r"MML@[^;]*;?", text, re.I)
     if not blocks:
         raise ValueError("there is no MML@ text in it")
     lines, found = [], False
     for i, block in enumerate(blocks, 1):
         mml = read_mml(block)
-        chars = [len("".join(t.split())) for t in mml.texts[:3]] + [0] * (3 - len(mml.texts))  # .mne wraps lines
-        rank = lowest_rank(chars, exclude_song)
-        lines.append(f"{f'Track {i}: ' if len(blocks) > 1 else ''}Characters: melody {chars[0]}, chord 1 {chars[1]}, "
-                     f"chord 2 {chars[2]}, {f'fits rank {rank}' if rank else 'over rank 1 limits'}")
-        for part, at, message in mml.problems:
-            lines.append(f"- {'MML@...;' if part is None else f'{PART_NAMES[part]}, character {at + 1}'}: {message}")
+        lines += report_lines(mml.texts, mml.problems, exclude_song, f"Track {i}: " if len(blocks) > 1 else "")
         found = found or bool(mml.problems)
     return lines + ([] if found else ["No problems found."]), found

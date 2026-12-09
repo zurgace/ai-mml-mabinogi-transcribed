@@ -24,6 +24,7 @@ def notes(text):
     ("c4&c8&c16", [(0, 168, 60, 8)]),  # a tie makes one note
     ("v15cv0c", [(0, 96, 60, 15), (96, 192, 60, 0)]),
     ("r4 c\nr2.c", [(96, 192, 60, 8), (480, 576, 60, 8)]),  # spaces and line breaks are ignored
+    ("c v1\n5 d1\n6", [(0, 96, 60, 8), (96, 120, 62, 15)]),  # even inside a command, as .mne files wrap
 ])
 def test_reads_notes(text, want):
     assert notes(text) == want
@@ -36,6 +37,7 @@ def test_tempo_inside_a_tie_keeps_one_note():
 
 @pytest.mark.parametrize("text, at, message, want", [
     ("cxd", 1, "'x' is not MML, so it is skipped", [60, 62]),
+    ("c \n x", 4, "'x' is not MML, so it is skipped", [60]),  # positions count the spaces
     ("c99", 0, "length 99 is outside 1 to 64, so 64 is used", [60]),
     ("l5c", 0, "a 1/5 note is not a whole number of ticks", [60]),
     ("v20c", 0, "volume 20 is above 15, so 15 is used", [60]),

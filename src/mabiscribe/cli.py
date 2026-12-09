@@ -2,10 +2,9 @@
 import argparse
 import json
 import sys
-from pathlib import Path
 
 from . import convert
-from .read import check as check_text
+from .score import check_file
 
 
 def main(argv=None):
@@ -67,11 +66,12 @@ def check(argv):
                     "each part's characters and the lowest rank it fits. Exits with 1 if it finds problems.")
     p.add_argument("file")
     p.add_argument("--exclude-song", action="store_true",
-                   help="for a score without the song part: each part gets a third of the melody limit more")
+                   help="for a score without the song part: each part gets a third of the melody limit more "
+                        "(a .mmi file says so itself)")
     a = p.parse_args(argv)
     try:
-        lines, found = check_text(Path(a.file).read_text(encoding="utf-8", errors="replace"), a.exclude_song)
-    except (OSError, ValueError) as e:  # the MML itself is plain ASCII, so other text may be garbled
+        lines, found = check_file(a.file, a.exclude_song)
+    except (OSError, ValueError) as e:
         print(f"mabiscribe check: error: {a.file}: {e}", file=sys.stderr)
         return 1
     print("\n".join(lines))

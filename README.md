@@ -127,8 +127,8 @@ mabiscribe check song.mmi                  # check the MML in a file: problems, 
 `mabiscribe check` reads the MML in a `.mmi` or `.mne` file, or any text file holding `MML@...;`, the
 way the game plays it. It lists what the game would read differently from how it looks, such as an
 unknown character, a value out of range, or a tie (`&`) not followed by the same note, each with the
-part and character it is at. It exits with 1 when it finds a problem. Add `--exclude-song` for a score
-without the song part.
+part and character it is at, and anything odd about the file itself. It exits with 1 when it finds a
+problem. A `.mmi` file says whether it leaves out the song part; for other files, add `--exclude-song`.
 
 From Python:
 

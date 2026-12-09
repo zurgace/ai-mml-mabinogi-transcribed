@@ -13,7 +13,7 @@ from . import convert
 from .audio import EXTENSIONS
 from .cli import summary
 from .mml import RANK_LIMITS
-from .read import check
+from .score import check_file
 
 SONGS = (".mid", ".midi", *EXTENSIONS)
 SCORES = (".mmi", ".mne", ".txt")
@@ -89,7 +89,7 @@ class Window(QMainWindow):
                 report = convert(path, **options)
                 self.finished.emit(summary(report), report["mml"])
             else:
-                self.finished.emit(check(path.read_text(encoding="utf-8", errors="replace"))[0], None)
+                self.finished.emit(check_file(path)[0], None)
         except Exception as e:  # any failure is shown in the window rather than lost
             self.finished.emit([f"Could not read {path.name}: {e}"], None)
 

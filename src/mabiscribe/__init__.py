@@ -1,8 +1,9 @@
 """mabiscribe: turn MIDI or audio into Mabinogi MML, saved as a MabiIcco (.mmi) score."""
+from dataclasses import replace
 from pathlib import Path
 
 from .audio import EXTENSIONS, read_audio
-from .midi import TPQN, Note, arrange, read_midi
+from .midi import TPQN, arrange, read_midi
 from .mml import LENGTHS, RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits, write_mmi, write_mne
 
 __version__ = "0.1.0"
@@ -126,7 +127,7 @@ def fits(texts, limits):
 
 def cut(parts, tempos, tick):
     """The song up to `tick`: later notes dropped, notes that cross it shortened."""
-    parts = [[Note(n.start, min(n.end, tick), n.pitch, n.track) for n in p if n.start < tick] for p in parts]
+    parts = [[replace(n, end=min(n.end, tick)) for n in p if n.start < tick] for p in parts]
     end = max((n.end for p in parts for n in p), default=0)
     return parts, [(t, b) for t, b in tempos if t < end]
 
