@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import instruments
 from .mml import encode, write_mmi, write_mne
 from .read import check, read_mml, report_lines
 
@@ -170,4 +171,6 @@ def check_file(path, exclude_song=False):
         return check(read_text(path), exclude_song)
     score, texts, problems = read_score(path)
     lines = report_lines(texts, problems, exclude_song or score.exclude_song)
+    inst = instruments.instrument(score.program)
+    lines += [f"Instrument: {inst.name} (number {inst.number})", *instruments.report(score.parts, inst)]
     return lines + ([] if problems else ["No problems found."]), bool(problems)

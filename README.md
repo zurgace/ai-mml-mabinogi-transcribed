@@ -140,6 +140,8 @@ mabiscribe song.mid --json                 # the report as JSON, with the MML@ t
 mabiscribe song.mp3                        # a recording: Basic Pitch hears the notes
 mabiscribe song.mp3 --separate             # split the stems first; the singer gets the melody
 mabiscribe check song.mmi                  # check the MML in a file: problems, characters, rank
+mabiscribe song.mid --instrument Lute      # for the lute: notes it can't play move by octaves
+mabiscribe instruments                     # the game's instruments, with their numbers and notes
 mabiscribe play song.mmi                   # hear a .mmi or .mne score; Ctrl+C stops it
 mabiscribe export song.mmi                 # save it as song.mid; -o song.wav saves the sound instead
 ```
@@ -151,8 +153,25 @@ part and character it is at, and anything odd about the file itself. It exits wi
 problem. A `.mmi` file says whether it leaves out the song part; for other files, add `--exclude-song`.
 
 `mabiscribe play` and `mabiscribe export` play the score as the game reads it, through
-[FluidSynth](https://www.fluidsynth.org/), with General MIDI sounds: for now every part is a piano.
-Add `--sounds FILE` to use a sound bank of your own instead (SF2, SF3 or DLS).
+[FluidSynth](https://www.fluidsynth.org/), on the instrument the score is for. Add `--sounds FILE` to
+use a sound bank of your own instead (SF2, SF3 or DLS).
+
+### The game's own sounds
+
+A score scroll plays on one instrument, the one you hold in game. Choose it in the window (the list
+next to **Game sounds…**) or with `--instrument`; the score saves it. Notes it can't play move up or
+down by octaves, and the report says how many.
+
+To sound like the game, mabiscribe plays your game's own instruments. They are all in one file,
+`MSXSpirits.DLS`, in the `MP3` folder of the game's install folder. mabiscribe looks for it by
+itself: on Linux in Steam (and its Proton folders), and in Wine, Lutris and Bottles folders; on
+Windows in the Nexon and Steam folders. If it doesn't find it, click **Game sounds…** and choose the
+file, such as one copied from a Windows PC, or run
+`mabiscribe instruments --sounds FILE --remember`. mabiscribe remembers where it is and reads it
+there. It never copies or shares it.
+
+Without that file, each instrument plays its nearest General MIDI sound, such as a nylon guitar for
+the lute. `mabiscribe instruments` lists the instruments, and says whether it found the game's file.
 
 From Python:
 
@@ -262,10 +281,11 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 
 - One instrument part (melody and two chords). The song part and ensembles are not written.
 - No volume changes: every part plays at the game's default `v8`.
-- `mabiscribe play` uses General MIDI sounds, not the game's, and plays every part as a piano.
+- The instrument numbers and ranges come from community posts, and most are not yet checked
+  against the game: `mabiscribe instruments` marks those. Which instruments play only the melody is
+  not known yet.
 - A song over the limits is cut short, not split across several scrolls.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
-- Instruments have their own ranges in game; check very low or high notes on yours.
 - Audio is transcribed, not read: expect wrong and missing notes, and fix them in an editor by ear.
 - Basic Pitch breaks some held notes into repeats of the same note: a sung note with vibrato, or a
   note held while another instrument strikes its octave.

@@ -36,7 +36,8 @@ def test_run_returns_the_same_report_as_convert(song, tmp_path):
 def test_report_schema_covers_audio_tracks():
     report = {"output_path": "a.mmi", "mml": "MML@;", "chars": {"melody": 0, "chord1": 0, "chord2": 0},
               "min_rank": "Practice", "limits": [200, 100], "duration_s": 1.5, "tempo_bpm": 96,
-              "changes": [], "tracks": [{"index": 1, "name": "vocals", "notes": 3, "faint": 2}]}
+              "changes": [], "tracks": [{"index": 1, "name": "vocals", "notes": 3, "faint": 2}],
+              "instrument": {"number": 21, "name": "Piano"}}
     assert check(report, REPORT_SCHEMA) is None
     assert check({**report, "extra": 1}, REPORT_SCHEMA)
 

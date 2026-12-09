@@ -38,7 +38,8 @@ A request names the input file and, if you like, any of the
 ```
 
 The keys are `input_path`, `output_path`, `mode`, `rank`, `limits` (a list such as `[1200, 800, 500]`),
-`grid`, `melody_track`, `title`, `exclude_song` and `separate`. Unknown keys and wrong types are
+`grid`, `melody_track`, `title`, `exclude_song`, `separate` and `instrument` (the game
+instrument's number, such as 21 for Piano). Unknown keys and wrong types are
 refused with an error that says what is wrong, so a model can correct its call.
 
 The report is what `mabiscribe song.mid --json` prints: the written file (`output_path`), the

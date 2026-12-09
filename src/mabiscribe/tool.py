@@ -43,6 +43,10 @@ REQUEST_SCHEMA = {
                                         "third of the melody limit more."},
         "separate": {"type": "boolean", "default": False,
                      "description": "Audio only: split vocals, other and bass with Demucs first."},
+        "instrument": {"type": ["integer", "null"], "minimum": 0,
+                       "description": "The game instrument the score is for, by the number .mmi files "
+                                      "use (21 Piano; `mabiscribe instruments` lists them). Notes it "
+                                      "can't play move by octaves. Default: Piano, notes kept as they are."},
     },
     "required": ["input_path"],
     "additionalProperties": False,
@@ -74,9 +78,15 @@ REPORT_SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "instrument": {
+            "type": "object",
+            "properties": {"number": {"type": "integer"}, "name": {"type": "string"}},
+            "required": ["number", "name"],
+            "additionalProperties": False,
+        },
     },
     "required": ["output_path", "mml", "chars", "min_rank", "limits", "duration_s", "tempo_bpm",
-                 "changes", "tracks"],
+                 "changes", "tracks", "instrument"],
     "additionalProperties": False,
 }
 

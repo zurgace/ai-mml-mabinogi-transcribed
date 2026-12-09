@@ -2,6 +2,7 @@
 from dataclasses import replace
 from pathlib import Path
 
+from . import instruments
 from .audio import EXTENSIONS, read_audio
 from .midi import TPQN, arrange, read_midi
 from .mml import LENGTHS, RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits, write_mmi, write_mne
@@ -11,7 +12,7 @@ __all__ = ["convert"]
 
 
 def convert(input_path, output_path=None, mode="melody", rank=None, limits=None, grid=16,
-            melody_track=None, title=None, exclude_song=False, separate=False):
+            melody_track=None, title=None, exclude_song=False, separate=False, instrument=None):
     """Convert a MIDI or audio file into a MabiIcco score (.mmi) and return a JSON-ready report.
 
     Audio (.wav, .mp3, .flac, .ogg) needs the audio extra; see AUDIO_INSTALL in audio.py.
@@ -29,6 +30,9 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     separate: audio only. Split vocals, other and bass with Demucs first (drums are left out).
     When the singer sings for a tenth of the song or more, the melody comes from the vocals, and
     from the other stems wherever the singer is silent for a bar or more.
+    instrument: the game instrument's number (21 is Piano; see instruments.py). The score saves it,
+    and notes the instrument can't play move by octaves into its range. Default: Piano, with notes
+    kept anywhere the game plays (o1c to o8c).
     """
     src = Path(input_path)
     out = Path(output_path) if output_path else src.with_suffix(".mmi")
@@ -69,6 +73,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     else:
         notes, tempos, beat, tracks = read_midi(src)
     parts, tempos, log = arrange(notes, tempos, mode, TPQN * 4 // grid, melody_track, beat, fill)
+    inst = instruments.instrument(21 if instrument is None else instrument)
+    parts, moved = instruments.fit(parts, inst) if instrument is not None else (parts, 0)
     texts, splits = encode(parts, tempos)
 
     bar = TPQN * 4 * beat[0] // beat[1]
@@ -92,9 +98,9 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     files, _ = encode(parts, tempos, game=False)
     name = src.stem if title is None else title
     if out.suffix.lower() == ".mne":
-        write_mne(out, files, name, beat)
+        write_mne(out, files, name, beat, instrument=inst.number)
     else:
-        write_mmi(out, files, tempos, name, beat, exclude_song)
+        write_mmi(out, files, tempos, name, beat, exclude_song, program=inst.number)
     chars = [len(t) for t in texts]
     end = max((n.end for p in parts for n in p), default=0)
     silent = [span(s, min(e, end), bar, tempos) for s, e in log.get("filled", ()) if s < end]
@@ -104,6 +110,9 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         count(log["empty_bars"], "empty bar", "Removed {} at the start."),
         count(log["too_short"], "note", f"Dropped {{}} shorter than the 1/{grid}-note grid."),
         count(log["folded"], "note", "Moved {} by octaves into the playable range, o1c to o8c."),
+        count(moved, "note", f"Moved {{}} by octaves into what the {inst.name} can play, "
+                             f"{instruments.note_name(inst.low)} to {instruments.note_name(inst.high)}."),
+        *(instruments.report(parts, inst) if instrument is not None else ()),
         count(log["dropped"], "note", f"Left out {{}} that did not fit {len(parts)} "
                                       f"one-note-at-a-time part{'s' * (len(parts) > 1)}."),
         count(log["tempo_clamped"], "tempo", "Clamped {} to the game's 32-255 BPM."),
@@ -121,6 +130,7 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         "tempo_bpm": tempos[0][1] if tempos and tempos[0][0] == 0 else 120,
         "changes": [c for c in changes if c],
         "tracks": tracks,
+        "instrument": {"number": inst.number, "name": inst.name},
     }
 
 

@@ -24,20 +24,29 @@ The items below keep to three rules:
 - [ ] **Plain words in the window.** Explain or replace "Melody and chords", "Fit rank 5", "Split
   instruments first" and "MML". Ask for the player's Composing rank once and remember it. Errors say
   what to do next.
-- [ ] **The game's own instruments.** Today every part plays as a General MIDI piano.
-  - First, on a current install, check what community posts say: every instrument is in one file,
-    `MSXSpirits.DLS`, in the game's `MP3` folder. Check that FluidSynth reads it, on Linux first: its
-    DLS support is an optional build feature.
-  - Find the game by itself: on Linux in Steam's Proton folders or a Wine or Lutris prefix, on
-    Windows in the Nexon folder. Otherwise let the player choose the file, such as one copied from a
-    Windows PC. Read it where it is: mabiscribe never ships or shares it.
-  - Match each game instrument to its place in that file, with the number `.mmi` and `.mne` files
-    use for it and the notes it can play (open question 4 in `docs/editor-spec.md`). Learn these by
-    testing in game or in a running editor, never from MabiIcco's source.
-  - Choose the instrument in the window. A score scroll plays on one instrument, the one the player
-    holds, so it's one choice for all three parts (`Score.program`). Check which instruments play
-    only the melody, and move notes into the instrument's range.
-  - Without the game's file, use the nearest General MIDI instrument rather than a piano.
+- [ ] **The game's own instruments.** Built on Linux (`src/mabiscribe/instruments.py`,
+  docs/editor-spec.md section 8.1); what's left needs the game's own file.
+  - [ ] On a current install, check what community posts say: every instrument is in one file,
+    `MSXSpirits.DLS`, in the game's `MP3` folder. Run `mabiscribe instruments` and see whether it
+    finds the file.
+  - [x] FluidSynth reads DLS on Linux: Debian's, Ubuntu's and Arch's builds come with libinstpatch,
+    and a test plays a small DLS file. Still to check: Fedora's build.
+  - [x] Find the game by itself on Linux (Steam and its Proton folders, Wine, Lutris and Bottles
+    prefixes), or let the player choose the file and remember it. Read it where it is: mabiscribe
+    never ships or shares it.
+  - [ ] Match each game instrument to its place in that file, with the number `.mmi` and `.mne`
+    files use for it and the notes it can play (open question 4 in `docs/editor-spec.md`). The window
+    already lists the instruments the file names. Check that its numbers are the game's, and fill in
+    mabiscribe's own list (drums, harp, music bottles, festival instruments). Learn these by testing
+    in game or in a running editor, never from MabiIcco's source.
+  - [x] Choose the instrument in the window, once for all three parts (`Score.program`), and move
+    notes into its range by octaves.
+  - [ ] Check which instruments play only the melody, and mark them (`Instrument.melody_only`): the
+    report then says the chord parts will be silent.
+  - [x] Without the game's file, use the nearest General MIDI instrument rather than a piano.
+  - [ ] Windows, after Linux: ship libinstpatch with FluidSynth in `packaging/build.sh` (only
+    `libfluidsynth-3.dll` and `sndfile.dll` ship today, so the Windows download can't read DLS yet),
+    and test finding the game in the Nexon and Steam folders.
 - [ ] **More file formats.** Read opus, m4a, webm, mkv and mp4 by converting them to a temporary WAV
   with ffmpeg first; nothing after that step changes. `install.sh` installs ffmpeg from the package
   manager, as it does FluidSynth, and the Windows installer ships an LGPL build. Also open a file

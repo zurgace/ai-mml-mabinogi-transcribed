@@ -9,7 +9,7 @@ from PySide6.QtGui import QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QMainWindow,
                                QMessageBox, QPlainTextEdit, QPushButton, QStyle, QVBoxLayout, QWidget)
 
-from . import __version__, convert, update
+from . import __version__, convert, instruments, update
 from .audio import EXTENSIONS
 from .cli import summary
 from .mml import RANK_LIMITS
@@ -44,6 +44,12 @@ class Window(QMainWindow):
         self.split = QCheckBox("Split instruments first (audio only)")
         self.split.setToolTip("Uses Demucs; slow" if HAS_DEMUCS else
                               "Demucs is not installed: run the installer again with --demucs")
+        self.instrument = QComboBox()
+        self.instrument.setToolTip("The instrument you will play the song on in game. Notes it can't reach "
+                                   "move up or down to ones it can.")
+        self.sounds = QPushButton("Game sounds…")
+        self.sounds.setToolTip("Find your game's MSXSpirits.DLS (in its MP3 folder), so songs sound as in game")
+        self.load_instruments()
         self.report = QPlainTextEdit(readOnly=True)
         self.report.setPlaceholderText("Open a MIDI or audio file to turn it into Mabinogi MML, "
                                        "or a .mmi or .mne score to check its MML. Copied MML, such as "
@@ -54,7 +60,7 @@ class Window(QMainWindow):
         options, actions, layout = QHBoxLayout(), QHBoxLayout(), QVBoxLayout()
         for w in (self.upgrade, self.open, self.paste, self.again):
             actions.addWidget(w)
-        for w in (self.mode, self.rank, self.split):
+        for w in (self.mode, self.rank, self.split, self.instrument, self.sounds):
             options.addWidget(w)
         bottom = QHBoxLayout()
         for w in (self.copy, self.folder):
@@ -69,6 +75,9 @@ class Window(QMainWindow):
 
         self.open.clicked.connect(self.choose)
         self.paste.clicked.connect(self.paste_mml)
+        self.sounds.clicked.connect(self.choose_sounds)
+        self.instrument.activated.connect(
+            lambda: instruments.save_setting("instrument", self.instrument.currentData()))
         self.again.clicked.connect(lambda: self.run(self.path))
         self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.mml))
         self.folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path.parent))))
@@ -110,13 +119,50 @@ class Window(QMainWindow):
             return
         self.run(path)  # checks the new score, so its problems and rank show
 
+    def load_instruments(self):
+        """Fill the instrument list: from the game's own file when it is found, else mabiscribe's list."""
+        game = instruments.game_sounds()
+        try:
+            found = instruments.read_dls(game) if game else None
+        except (OSError, ValueError):
+            found = None
+        chosen = self.instrument.currentData()
+        if chosen is None:
+            chosen = instruments.load_settings().get("instrument", 21)
+        self.instrument.clear()
+        for i in instruments.choices(found):
+            self.instrument.addItem(i.name, i.number)
+        self.instrument.setCurrentIndex(max(self.instrument.findData(chosen), 0))
+        self.sounds.setText("Game sounds ✓" if found else "Game sounds…")
+        self.sounds.setToolTip(f"Songs play with your game's own sounds, from {game}" if found else
+                               "Your game's sounds were not found, so songs play with stand-in sounds. "
+                               "Click to find MSXSpirits.DLS, in the game's MP3 folder.")
+
+    def choose_sounds(self):
+        game = instruments.game_sounds()
+        path, _ = QFileDialog.getOpenFileName(self, "Find your game's MSXSpirits.DLS (in its MP3 folder)",
+                                              str(game.parent if game else Path.home()),
+                                              "Game sounds (*.dls *.DLS);;All files (*)")
+        if not path:
+            return
+        try:
+            count = len(instruments.read_dls(path))
+        except (OSError, ValueError) as e:
+            self.report.setPlainText(f"That file can't be used: {e}. Choose MSXSpirits.DLS, in the MP3 folder "
+                                     "of the folder Mabinogi is installed in.")
+            return
+        instruments.save_setting("game_sounds", path)  # only where it is: the file is never copied
+        self.load_instruments()
+        self.report.setPlainText(f"Found {count} instruments in your game's sounds. Songs now play with them.")
+
     def run(self, path):
         self.path, self.mml = path, None
         self.busy(True)
         self.report.setPlainText(f"Working on {path.name}…")
         options = dict(mode=("melody", "chords")[self.mode.currentIndex()],
                        rank=list(RANK_LIMITS)[self.rank.currentIndex() - 1] if self.rank.currentIndex() else None,
-                       separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS)
+                       separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS,
+                       instrument=self.instrument.currentData())
         threading.Thread(target=self.work, args=(path, options), daemon=True).start()
 
     def work(self, path, options):
@@ -193,7 +239,7 @@ class Window(QMainWindow):
         QApplication.quit()
 
     def busy(self, busy):
-        for w in (self.open, self.paste, self.upgrade, self.mode, self.rank):
+        for w in (self.open, self.paste, self.upgrade, self.mode, self.rank, self.instrument, self.sounds):
             w.setEnabled(not busy)
         self.split.setEnabled(not busy and HAS_DEMUCS)
         self.again.setEnabled(not busy and self.path is not None)

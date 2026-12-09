@@ -84,7 +84,8 @@ def test_check_reads_files_mabiscribe_writes(tmp_path, capsys):
         r = convert(src, tmp_path / out)
         assert main(["check", str(tmp_path / out)]) == 0
         assert capsys.readouterr().out == (f"Characters: melody {r['chars']['melody']}, chord 1 0, chord 2 0, "
-                                           f"fits rank {r['min_rank']}\nNo problems found.\n")
+                                           f"fits rank {r['min_rank']}\nInstrument: Piano (number 21)\n"
+                                           "No problems found.\n")
 
 
 def test_check_lists_problems(tmp_path, capsys):

@@ -1,4 +1,4 @@
-"""Command line: mabiscribe song.mid [options], or mabiscribe check|play|export song.mmi"""
+"""Command line: mabiscribe song.mid [options], mabiscribe check|play|export song.mmi, or mabiscribe instruments"""
 import argparse
 import json
 import sys
@@ -19,6 +19,8 @@ def main(argv=None):
         return check(argv[1:])
     if argv[:1] in (["play"], ["export"]):
         return play(argv[0], argv[1:])
+    if argv[:1] == ["instruments"]:
+        return list_instruments(argv[1:])
     p = argparse.ArgumentParser(
         prog="mabiscribe",
         description="Turn a MIDI or audio file into Mabinogi MML, saved as a MabiIcco (.mmi) score.")
@@ -38,12 +40,21 @@ def main(argv=None):
     p.add_argument("--melody-track", type=int, help="take the melody from this MIDI track, or with --separate "
                                                     "this stem: 1 vocals, 2 other, 3 bass (listed by --json)")
     p.add_argument("--title", help="song title to store in the file (default: the file name)")
+    p.add_argument("--instrument", help="the game instrument it is for, by name or number, such as Lute or 0 "
+                                        "(listed by mabiscribe instruments); notes it can't play move by octaves")
     p.add_argument("--json", action="store_true", help="print the report as JSON, including the MML@ text")
     a = p.parse_args(argv)
     try:
         limits = a.limits.split(",") if a.limits else None
+        number = None
+        if a.instrument is not None:
+            from . import instruments
+            found = instruments.find(a.instrument, _game_list())
+            if not found:
+                raise ValueError(f"there is no instrument {a.instrument!r}; mabiscribe instruments lists them")
+            number = found.number
         report = convert(a.input, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title,
-                         a.exclude_song, a.separate)
+                         a.exclude_song, a.separate, number)
     except (OSError, EOFError, ValueError, ImportError) as e:  # mido raises the first three for bad MIDI
         if a.json:
             print(json.dumps({"error": str(e)}))
@@ -115,6 +126,50 @@ def play(command, argv):
     except (OSError, ValueError, ImportError) as e:
         print(f"mabiscribe {command}: error: {e}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _game_list(sounds=None):
+    """{number: name} from the game's sound file, or None when it is not found or can't be read."""
+    from . import instruments
+    sounds = sounds or instruments.game_sounds()
+    try:
+        return instruments.read_dls(sounds) if sounds else None
+    except (OSError, ValueError):
+        return None
+
+
+def list_instruments(argv):
+    from . import instruments
+    p = argparse.ArgumentParser(
+        prog="mabiscribe instruments",
+        description="List the game's instruments, with the numbers .mmi and .mne files use and the notes each "
+                    "plays. Reads the game's own sound file (MSXSpirits.DLS in its MP3 folder) when it finds one.")
+    p.add_argument("--sounds", help="the game's MSXSpirits.DLS, if mabiscribe does not find it by itself")
+    p.add_argument("--remember", action="store_true", help="use this file from now on, in the window too")
+    a = p.parse_args(argv)
+    sounds = Path(a.sounds) if a.sounds else instruments.game_sounds()
+    try:
+        found = instruments.read_dls(sounds) if sounds else None
+    except (OSError, ValueError) as e:
+        print(f"mabiscribe instruments: error: {e}", file=sys.stderr)
+        return 1
+    if a.remember and sounds:
+        instruments.save_setting("game_sounds", str(Path(sounds).resolve()))
+    if found:
+        print(f"The game's sounds: {sounds} (read where it is; never copied)")
+    else:
+        print("The game's sound file was not found, so songs play with stand-in General MIDI sounds. "
+              "Give its place with --sounds FILE --remember: MSXSpirits.DLS, in the game's MP3 folder.")
+    for i in instruments.choices(found):
+        known = instruments.BY_NUMBER.get(i.number)
+        notes = f"{instruments.note_name(i.low)} to {instruments.note_name(i.high)}"
+        extra = [] if not found or known else ["not in mabiscribe's list yet"]
+        if found and known and known.name.lower() != i.name.lower():
+            extra.append(f"mabiscribe calls it {known.name}")
+        if not i.confirmed:
+            extra.append("number not yet checked")
+        print(f"{i.number:4}  {i.name:24} {notes:12} {'; '.join(extra)}".rstrip())
     return 0
 
 

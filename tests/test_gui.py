@@ -112,3 +112,27 @@ def test_the_start_up_check_names_a_newer_release_quietly(monkeypatch):
         app.processEvents()
         time.sleep(0.01)
     assert window.upgrade.text() == "Update to v9.9.9"
+
+
+def test_instrument_list_comes_from_the_game_file(tmp_path, monkeypatch):
+    from test_instruments import make_dls
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.delenv("WINEPREFIX", raising=False)
+    window = Window()
+    assert window.instrument.currentText() == "Piano" and window.sounds.text() == "Game sounds…"
+    dls = make_dls(tmp_path / "copy/MSXSpirits.DLS", [(0, 0, "Lute"), (0, 21, "Piano")])
+    monkeypatch.setattr("mabiscribe.gui.QFileDialog.getOpenFileName", lambda *a: (str(dls), ""))
+    window.sounds.click()
+    assert [window.instrument.itemText(i) for i in range(window.instrument.count())] == ["Lute", "Piano"]
+    assert window.sounds.text() == "Game sounds ✓"
+    window.instrument.setCurrentIndex(0)
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 24)])  # o1c: below what the lute plays
+    assert "Moved 1 note by octaves into what the Lute can play" in run(window, song)
+    assert "program=0" in (tmp_path / "song.mmi").read_text()
+
+    (tmp_path / "bad.dls").write_text("not a sound bank")
+    monkeypatch.setattr("mabiscribe.gui.QFileDialog.getOpenFileName", lambda *a: (str(tmp_path / "bad.dls"), ""))
+    window.sounds.click()
+    assert window.report.toPlainText().startswith("That file can't be used")

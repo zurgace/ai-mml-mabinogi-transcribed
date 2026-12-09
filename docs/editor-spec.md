@@ -218,8 +218,9 @@ None. `.mmi` is the save format, so files keep working in other editors.
 
 Playback needs instrument sounds that we may ship, or that the user supplies.
 
-- The user may choose a sound bank file (SF2 or DLS) of their own, such as one made from their own
-  game install. The editor remembers the choice and never redistributes the file.
+- The game's own sounds are read from the player's install (8.1). The player may also choose a
+  sound bank file (SF2 or DLS) of their own. mabiscribe remembers the choice and never redistributes
+  the file.
 - Without one, the editor uses a General MIDI SoundFont whose license allows redistribution. Check
   the license of the chosen file before shipping it.
 - No game samples ship with mabiscribe, including the community sound banks bundled in other
@@ -230,8 +231,74 @@ On Linux the General MIDI SoundFont comes from the system's package manager, as 
 (MIT). So mabiscribe ships no sounds there. The Windows download ships Fluid (R3) Mono GM (MIT,
 24 MB), the SF3 version MuseScore made, taken with its copyright file from the Debian package.
 
-**Open:** the game's instruments, their numbers in `.mmi` and `.mne` files, and each one's playable
-range. Until then every part plays as General MIDI program 0, a piano.
+### 8.1 The game's own sounds
+
+Built in `src/mabiscribe/instruments.py`. A score scroll plays on one instrument, the one the player
+holds, so the score has one instrument number for all three parts (`program=` in `.mmi`,
+`PART 1 INSTRUMENT` in `.mne`; `Score.program`).
+
+- **Where the sounds are.** Every instrument is in one file, `MSXSpirits.DLS`, in the game's `MP3`
+  folder. Sources: the 3MLE thread on Mabinogi World Wiki
+  ([3MLE Information and the In-Game MML Engine](https://wiki.mabinogiworld.com/view/Thread:Talk:MML/3MLE_Information_and_the_In-Game_MML_Engine_(2)),
+  default path `C:/nexon/mabinogi/mp3/msxspirits.dls`) and the MML 101 Guide on the same wiki. These
+  posts are years old. **Open:** check on a current install.
+- **Finding it.** mabiscribe looks in each Steam library's `steamapps/common` (any folder with
+  "mabinogi" in its name, other libraries from `libraryfolders.vdf`), in Steam's Proton prefixes
+  (`steamapps/compatdata/*/pfx`), in `~/.wine` or `$WINEPREFIX`, in Lutris (`~/Games/*`) and
+  Bottles prefixes, and on Windows in `C:\Nexon\Mabinogi`, `C:\Nexon\Library\mabinogi\appdata`,
+  `Program Files` and Steam. Inside a prefix it tries the same Nexon and Steam folders under
+  `drive_c`. Folder and file names match in any case. The player can also choose the file; the
+  choice is saved as a path in `~/.config/mabiscribe/settings.json` (`%APPDATA%\mabiscribe` on
+  Windows). The file is read where it is and never copied.
+- **Reading it.** FluidSynth reads DLS only when built with libinstpatch. Debian's and Ubuntu's
+  `libfluidsynth3` depend on `libinstpatch-1.0-2` (checked on Ubuntu 24.04, FluidSynth 2.3.4), and
+  Arch's `fluidsynth` has depended on `libinstpatch` since 2.1.1
+  ([arch-commits, February 2020](https://lists.archlinux.org/pipermail/arch-commits/2020-February/705381.html)).
+  `tests/test_instruments.py` builds a small DLS file and checks that FluidSynth plays it.
+  **Open:** Fedora's build, and the Windows build mabiscribe ships.
+- **The instrument list.** mabiscribe reads the names and numbers of the instruments in bank 0 of the
+  DLS file itself, without loading the sounds, and offers those. A DLS instrument's number is taken
+  to be the number `.mmi` and `.mne` files use. **Open:** check that with the game's file. The 3MLE
+  thread says 3MLE's numbers are slots in whatever DLS is loaded (it puts the tuba at 19), and
+  Musical Nexus Editor's notes say 3MLE's numbers were remapped in 2021.
+- **Without the file,** each instrument plays its nearest General MIDI program (`Instrument.gm`), and
+  the list in the window is mabiscribe's own (below). A DLS file is played with the game's numbers;
+  an SF2 or SF3 file with General MIDI ones.
+
+| # | Instrument | Range | General MIDI stand-in | Number from |
+|---|---|---|---|---|
+| 0 | Lute | o1e to o7e | 24 nylon guitar | community posts, unchecked |
+| 1 | Ukulele | o1e to o7e | 24 nylon guitar | community posts, unchecked |
+| 2 | Mandolin | o1e to o7e | 25 steel guitar | community posts, unchecked |
+| 3 | Whistle | o1c to o7e | 78 whistle | community posts, unchecked |
+| 4 | Roncadora | o1c to o7e | 74 recorder | community posts, unchecked |
+| 5 | Flute | o1d+ to o7e | 73 flute | community posts, unchecked |
+| 6 | Chalumeau | o1d+ to o7e | 71 clarinet | MNE release notes ("Program 6 … Chalumeau") |
+| 18 | Tuba | o1c to o7b | 58 tuba | community posts, unchecked |
+| 19 | Lyre | o0a to o6g+ | 46 harp | community posts, unchecked |
+| 20 | Electric guitar | o0e to o8c | 29 overdriven guitar | community posts, unchecked |
+| 21 | Piano | o0c to o7c | 0 piano | saved `.mmi` and `.mne` files |
+| 22 | Violin | o1e to o4b | 40 violin | community posts, unchecked |
+| 23 | Cello | o0c to o3a+ | 42 cello | community posts, unchecked |
+| 28 | Gayageum | not known | 107 koto | [MNE release notes](https://musicalnexus.net/software/mne), v0.6.1 |
+| 29 | Bass | not known | 33 electric bass | MNE release notes, v0.6.1 |
+
+Ranges are from Mabinogi World Wiki's
+[Instrument Types](https://wiki.mabinogiworld.com/view/Instrument_Types) page, as search results
+quote it (the wiki refuses automated reading), and are not checked in game. That page gives tuned
+and festival versions narrower ranges (tuned whistle and flute stop at o6b), and the electric guitar
+two ranges. MNE's notes also say the 10th Anniversary instruments are 30 to 34 and their Festival
+counterparts 50 to 54; their names are not known yet. Drums, the harp and the music bottles are not
+in the list yet.
+
+**Fitting a score.** When the player chooses an instrument, `convert` moves notes outside its range
+by octaves (`instruments.fit`) and says how many. `mabiscribe check` says how many notes are outside
+the range of the score's instrument. Without a chosen instrument, `convert` saves Piano (21) and keeps
+notes anywhere from o1c to o8c, as before.
+
+**Open:** which instruments play only the melody. Community guides say some wind instruments do. The
+code (`Instrument.melody_only`) reports that the chord parts will be silent, but no instrument is
+marked yet.
 
 ## 9. Platform
 
@@ -278,5 +345,5 @@ Each one is usable on its own and comes with tests.
 | 1 | Song part: clipboard form, limits, `songProgram` values | Test in game |
 | 2 | Is `t` before `&` safe in game text? | Test in game |
 | 3 | Lengths that are not whole ticks, `&` between different pitches, `o0` | Test in game |
-| 4 | Instrument list, numbers and ranges | Community guides, test in game |
+| 4 | Instrument list, numbers and ranges. Partly answered (8.1): check the numbers against `mabiscribe instruments` with the game's file, and the ranges and melody-only instruments in game | The game's `MSXSpirits.DLS`, test in game |
 | 5 | Is there a better General MIDI SoundFont to ship on Windows than Fluid (R3) Mono GM? | Listen; MuseScore_General is also MIT |

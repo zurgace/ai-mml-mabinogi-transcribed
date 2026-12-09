@@ -110,6 +110,14 @@
           "type": "boolean",
           "default": false,
           "description": "Audio only: split vocals, other and bass with Demucs first."
+        },
+        "instrument": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The game instrument the score is for, by the number .mmi files use (21 Piano; `mabiscribe instruments` lists them). Notes it can't play move by octaves. Default: Piano, notes kept as they are."
         }
       },
       "required": [
