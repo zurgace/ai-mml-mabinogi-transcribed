@@ -233,7 +233,9 @@ A recording is turned into notes like this, then goes through steps 2 to 5:
 - With `--separate`, Demucs first splits the song into vocals, bass and other instruments; drums are
   left out. Basic Pitch hears each stem on its own. Since it also hears notes in a stem that is
   nearly silent, a stem's notes count only where that stem is clearly heard in the mix. When the
-  singer sings for a tenth of the song or more, the melody comes from the vocals.
+  singer sings for a tenth of the song or more, the melody comes from the vocals. Where the singer
+  is silent for a bar or more, such as in an intro or a solo, the melody follows the other
+  instruments, and the report says in which bars.
 
 ## Game rules it relies on
 

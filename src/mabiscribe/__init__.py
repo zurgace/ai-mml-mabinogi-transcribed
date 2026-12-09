@@ -27,7 +27,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     exclude_song: for a score without the song part, which the game gives a third of the melody
     limit more per part (MabiIcco's "exclude song part"). Changes rank limits and min_rank.
     separate: audio only. Split vocals, other and bass with Demucs first (drums are left out).
-    When the singer sings for a tenth of the song or more, the melody comes from the vocals.
+    When the singer sings for a tenth of the song or more, the melody comes from the vocals, and
+    from the other stems wherever the singer is silent for a bar or more.
     """
     src = Path(input_path)
     out = Path(output_path) if output_path else src.with_suffix(".mmi")
@@ -52,7 +53,7 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
             raise ValueError(f"rank must be one of {', '.join(RANK_LIMITS)}")
         limits = list(rank_limits(key, exclude_song))
 
-    heard = None
+    heard, fill = None, False
     if audio:
         notes, tempos, beat, tracks = read_audio(src, separate)
         how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
@@ -63,11 +64,11 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         vocals = tracks[0]["index"]
         sung = sum(n.end - n.start for n in notes if n.track == vocals) if separate else 0
         if melody_track is None and sung and sung * 10 >= max(n.end for n in notes):
-            melody_track = vocals  # the singer carries the tune, unless they sing only a few notes
+            melody_track, fill = vocals, True  # the singer carries the tune, unless they sing only a few notes
             heard += " Took the melody from the vocals."
     else:
         notes, tempos, beat, tracks = read_midi(src)
-    parts, tempos, log = arrange(notes, tempos, mode, TPQN * 4 // grid, melody_track, beat)
+    parts, tempos, log = arrange(notes, tempos, mode, TPQN * 4 // grid, melody_track, beat, fill)
     texts, splits = encode(parts, tempos)
 
     bar = TPQN * 4 * beat[0] // beat[1]
@@ -95,8 +96,11 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     else:
         write_mmi(out, files, tempos, name, beat, exclude_song)
     chars = [len(t) for t in texts]
+    end = max((n.end for p in parts for n in p), default=0)
+    silent = [span(s, min(e, end), bar, tempos) for s, e in log.get("filled", ()) if s < end]
     changes = [
         heard,
+        f"No singing in {', '.join(silent)}, so the melody follows the instruments there." if silent else None,
         count(log["empty_bars"], "empty bar", "Removed {} at the start."),
         count(log["too_short"], "note", f"Dropped {{}} shorter than the 1/{grid}-note grid."),
         count(log["folded"], "note", "Moved {} by octaves into the playable range, o1c to o8c."),
@@ -107,7 +111,6 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
                                      "holds a note across, as MabiIcco does."),
         cut_note,
     ]
-    end = max((n.end for p in parts for n in p), default=0)
     return {
         "output_path": str(out),
         "mml": clipboard(texts),
@@ -142,6 +145,13 @@ def seconds(end, tempos):
 
 def clock(s):
     return f"{int(s // 60)}:{int(s % 60):02d}"
+
+
+def span(start, end, bar, tempos):
+    """Ticks start to end as bars and times, such as "bars 3-4 (0:04-0:09)"."""
+    first, last = start // bar + 1, (end - 1) // bar + 1
+    where = f"bar {first}" if first == last else f"bars {first}-{last}"
+    return f"{where} ({clock(seconds(start, tempos))}-{clock(seconds(end, tempos))})"
 
 
 def count(n, word, template):

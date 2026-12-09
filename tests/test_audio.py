@@ -85,6 +85,16 @@ def test_separate_takes_the_melody_from_the_vocals_when_they_sing(tmp_path, monk
     assert {p for _, _, p in decode(parts(r)[0])[0]} == {84}
 
 
+def test_the_melody_follows_the_instruments_where_the_singer_stops(tmp_path, monkeypatch):
+    sung = [Note(b * 96, b * 96 + 96, 67, 1) for b in (*range(8), *range(16, 24))]  # bars 1-2 and 5-6
+    solo = [Note(b * 96, b * 96 + 96, 72, 2) for b in range(8, 16)]  # bars 3-4
+    tracks = [{"index": i, "name": n, "notes": 0, "faint": 0} for i, n in enumerate(("vocals", "other", "bass"), 1)]
+    monkeypatch.setattr("mabiscribe.read_audio", lambda path, separate: (sung + solo, [(0, 100)], (4, 4), tracks))
+    r = convert(tmp_path / "song.wav", separate=True)
+    assert [p for _, _, p in decode(parts(r)[0])[0]] == [67] * 8 + [72] * 8 + [67] * 8
+    assert "No singing in bars 3-4 (0:04-0:09), so the melody follows the instruments there." in r["changes"]
+
+
 @pytest.mark.skipif(has_basic_pitch, reason="the audio extra is installed")
 def test_audio_without_the_extra_says_how_to_install_it(tmp_path):
     with pytest.raises(ImportError, match="--no-deps basic-pitch"):

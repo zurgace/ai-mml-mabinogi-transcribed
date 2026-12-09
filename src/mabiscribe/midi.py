@@ -61,12 +61,38 @@ def skyline(notes, top=True):
     return line, rest
 
 
-def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4)):
+def fill_gaps(lead, other, bar, end):
+    """Move the other notes that start where lead is silent for a bar or more into lead.
+
+    end is the song's end, so a silence at the end counts too. A moved note stops where lead comes
+    back in. Returns (lead, other, filled), filled being the (start, end) ticks of each silence
+    that got notes.
+    """
+    silences, last = [], 0
+    for start, stop in sorted((n.start, n.end) for n in lead) + [(end, end)]:
+        if start - last >= bar:
+            silences.append((last, start))
+        last = max(last, stop)
+    moved, kept, filled = [], [], set()
+    for n in other:
+        gap = next((g for g in silences if g[0] <= n.start < g[1]), None)
+        if gap:
+            n.end = min(n.end, gap[1])
+            moved.append(n)
+            filled.add(gap)
+        else:
+            kept.append(n)
+    return lead + moved, kept, sorted(filled)
+
+
+def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4), fill=False):
     """Snap to the grid, fold into range and split into parts.
 
     Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
     non-overlapping Notes; chord1 is the inner voice and chord2 the bass. tempos is
     [(tick, bpm)] with game-legal values; log counts what had to change.
+    With fill, wherever melody_track is silent for a bar or more the melody comes from the other
+    tracks, and log["filled"] lists those (start, end) ticks.
     """
     if mode not in ("melody", "chords"):
         raise ValueError("mode must be 'melody' or 'chords'")
@@ -115,6 +141,8 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
         other = [n for n in pool if n.track != melody_track]
         if not lead:
             raise ValueError(f"track {melody_track} has no notes")
+        if fill:
+            lead, other, log["filled"] = fill_gaps(lead, other, bar, end)
     melody, rest = skyline(lead)
     parts = [melody]
     if mode == "chords":
