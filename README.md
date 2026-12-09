@@ -102,7 +102,14 @@ mabiscribe song.mid --limits 1200,800,500  # or give the limits yourself
 mabiscribe song.mid --json                 # the report as JSON, with the MML@ text
 mabiscribe song.mp3                        # a recording: Basic Pitch hears the notes
 mabiscribe song.mp3 --separate             # split the stems first; the singer gets the melody
+mabiscribe check song.mmi                  # check the MML in a file: problems, characters, rank
 ```
+
+`mabiscribe check` reads the MML in a `.mmi` or `.mne` file, or any text file holding `MML@...;`, the
+way the game plays it. It lists what the game would read differently from how it looks, such as an
+unknown character, a value out of range, or a tie (`&`) not followed by the same note, each with the
+part and character it is at. It exits with 1 when it finds a problem. Add `--exclude-song` for a score
+without the song part.
 
 From Python:
 

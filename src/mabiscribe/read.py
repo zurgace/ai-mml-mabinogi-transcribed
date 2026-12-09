@@ -1,0 +1,136 @@
+"""Read Mabinogi MML back into notes, the way the game plays it (docs/editor-spec.md, sections 3 and 5)."""
+import re
+from typing import NamedTuple
+
+from .midi import TPQN, Note
+
+WHOLE = TPQN * 4
+LOWEST, HIGHEST = 12, 108  # n0 and n96 as MIDI notes: the game plays nothing outside them
+STEPS = dict(c=0, d=2, e=4, f=5, g=7, a=9, b=11)
+SHIFT = {"+": 1, "#": 1, "-": -1, "": 0}
+PART_NAMES = ("melody", "chord 1", "chord 2", "song")
+# One token: spaces, a note, a command and its number, a tie, an octave step, or anything else.
+TOKEN = re.compile(r"(\s+)|([a-g])([+#-]?)(\d*)(\.?)|([nrlotv])(\d*)(\.?)|(&)|([<>])|(\d+|.)", re.I | re.S)
+
+
+class MML(NamedTuple):
+    texts: list  # each part's text, as written
+    parts: list  # each part's notes
+    tempos: list  # (tick, bpm) from every part, in time order
+    problems: list  # (part index, or None for the MML@...; around the parts; index in that text; message)
+
+
+def read_part(text):
+    """One part's MML: (notes, tempos, problems).
+
+    Notes are Note(start, end, MIDI note, volume=...) in ticks; a tied note is one long note.
+    Tempos are (tick, bpm), problems (index in text, message). A problem never stops the reading.
+    """
+    notes, tempos, problems = [], [], []
+    now, octave, default, volume = 0, 4, WHOLE // 4, 8
+    tie = None  # (index of the '&', the note it holds)
+
+    def ticks(digits, dot, at):
+        n = default
+        if digits:
+            k = int(digits)
+            if not 1 <= k <= 64:
+                problems.append((at, f"length {k} is outside 1 to 64, so {min(max(k, 1), 64)} is used"))
+                k = min(max(k, 1), 64)
+            if WHOLE % k:
+                problems.append((at, f"a 1/{k} note is not a whole number of ticks, so it is rounded down"))
+            n = WHOLE // k
+        return n * 3 // 2 if dot else n
+
+    def octave_to(new, at):
+        if not 0 <= new <= 8:
+            problems.append((at, f"octave {new} is outside 0 to 8, so {min(max(new, 0), 8)} is used"))
+            return min(max(new, 0), 8)
+        if new == 0:
+            problems.append((at, "octave 0 may not play in game"))
+        return new
+
+    for m in TOKEN.finditer(text):
+        at, token = m.start(), m.group()
+        space, name, acc, digits, dot, cmd, value, cdot, amp, step, other = m.groups()
+        cmd = cmd and cmd.lower()
+        if space:
+            continue
+        if other:
+            problems.append((at, f"{other!r} is not MML, so it is skipped"))
+        elif amp:
+            if tie or not notes or notes[-1].end != now:
+                problems.append((at, "& does not follow a note, so it is skipped"))
+            else:
+                tie = (at, notes[-1])
+        elif step:
+            octave = octave_to(octave + (1 if step == ">" else -1), at)
+        elif cmd in ("n", "l", "o", "t", "v") and not value:
+            problems.append((at, f"{token!r} needs a number, so it is skipped"))
+        elif cmd == "l":
+            default = ticks(value, cdot, at)
+        elif cmd == "o":
+            octave = octave_to(int(value), at)
+        elif cmd == "v":
+            volume = int(value)
+            if volume > 15:
+                problems.append((at, f"volume {volume} is above 15, so 15 is used"))
+                volume = 15
+        elif cmd == "t":
+            bpm = int(value)
+            if not 32 <= bpm <= 255:
+                problems.append((at, f"tempo {bpm} is outside 32 to 255, so the game plays 120"))
+                bpm = 120
+            tempos.append((now, bpm))
+        elif cmd == "r":
+            if tie:
+                problems.append((tie[0], "& is not followed by a note, so it is skipped"))
+                tie = None
+            now += ticks(value, cdot, at)
+        else:  # a note: a letter, or n and a number at the default length
+            if name:
+                pitch, length = 12 * (octave + 1) + STEPS[name.lower()] + SHIFT[acc], ticks(digits, dot, at)
+            else:
+                pitch, length = int(value) + 12, default
+            if not LOWEST <= pitch <= HIGHEST:
+                problems.append((at, f"{token!r} is outside n0 to n96, which the game does not play"))
+            if tie and tie[1].pitch == pitch:
+                tie[1].end += length
+            else:
+                if tie:
+                    problems.append((tie[0], "& is followed by a different note, so the notes play separately"))
+                notes.append(Note(now, now + length, pitch, volume=volume))
+            tie = None
+            now += length
+        if cmd in ("n", "o", "t", "v") and cdot:
+            problems.append((m.end() - 1, "a dot only follows a length, so it is skipped"))
+    if tie:
+        problems.append((tie[0], "& is not followed by a note, so it is skipped"))
+    return notes, tempos, problems
+
+
+def read_mml(text):
+    """A whole MML@melody,chord1,chord2; text, as the game's clipboard holds it (up to 4 parts, as in .mmi)."""
+    problems = []
+    start = len(text) - len(text.lstrip())
+    if text[start:start + 4].upper() == "MML@":
+        start += 4
+    else:
+        problems.append((None, start, "the text does not start with MML@"))
+    end = text.find(";", start)
+    if end < 0:
+        problems.append((None, len(text), "the text does not end with ;"))
+        end = len(text)
+    elif text[end + 1:].strip():
+        problems.append((None, end + 1, "text after ; is ignored"))
+    texts = text[start:end].split(",")
+    if len(texts) > 4:
+        problems.append((None, start + len(",".join(texts[:4])), "more than 4 parts; the rest are ignored"))
+        texts = texts[:4]
+    parts, tempos = [], []
+    for i, part in enumerate(texts):
+        notes, changes, found = read_part(part)
+        parts.append(notes)
+        tempos += changes
+        problems += [(i, at, message) for at, message in found]
+    return MML(texts, parts, sorted(tempos, key=lambda t: t[0]), problems)

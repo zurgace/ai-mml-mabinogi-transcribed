@@ -1,12 +1,19 @@
-"""Command line: mabiscribe song.mid [options]"""
+"""Command line: mabiscribe song.mid [options], or mabiscribe check song.mmi"""
 import argparse
 import json
+import re
 import sys
+from pathlib import Path
 
 from . import convert
+from .mml import lowest_rank
+from .read import PART_NAMES, read_mml
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["check"]:
+        return check(argv[1:])
     p = argparse.ArgumentParser(
         prog="mabiscribe",
         description="Turn a MIDI or audio file into Mabinogi MML, saved as a MabiIcco (.mmi) score.")
@@ -48,6 +55,41 @@ def main(argv=None):
     for line in report["changes"]:
         print(f"- {line}")
     return 0
+
+
+
+def check(argv):
+    p = argparse.ArgumentParser(
+        prog="mabiscribe check",
+        description="Read the MML in a file (.mmi, .mne, or any text holding MML@...;) and list its problems, "
+                    "each part's characters and the lowest rank it fits. Exits with 1 if it finds problems.")
+    p.add_argument("file")
+    p.add_argument("--exclude-song", action="store_true",
+                   help="for a score without the song part: each part gets a third of the melody limit more")
+    a = p.parse_args(argv)
+    try:
+        text = Path(a.file).read_text(encoding="utf-8", errors="replace")  # the MML itself is plain ASCII
+    except OSError as e:
+        print(f"mabiscribe check: error: {e}", file=sys.stderr)
+        return 1
+    blocks = re.findall(r"MML@[^;]*;?", text, re.I)
+    if not blocks:
+        print(f"mabiscribe check: error: no MML@ text in {a.file}", file=sys.stderr)
+        return 1
+    found = False
+    for i, block in enumerate(blocks, 1):
+        mml = read_mml(block)
+        chars = [len("".join(t.split())) for t in mml.texts[:3]] + [0] * (3 - len(mml.texts))  # .mne wraps lines
+        rank = lowest_rank(chars, a.exclude_song)
+        print(f"{f'Track {i}: ' if len(blocks) > 1 else ''}Characters: melody {chars[0]}, chord 1 {chars[1]}, "
+              f"chord 2 {chars[2]}, {f'fits rank {rank}' if rank else 'over rank 1 limits'}")
+        for part, at, message in mml.problems:
+            where = "MML@...;" if part is None else f"{PART_NAMES[part]}, character {at + 1}"
+            print(f"- {where}: {message}")
+        found = found or bool(mml.problems)
+    if not found:
+        print("No problems found.")
+    return 1 if found else 0
 
 
 if __name__ == "__main__":
