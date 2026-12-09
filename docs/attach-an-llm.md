@@ -87,7 +87,8 @@ opencode runs any model you set up in it, including one on your own computer. Ad
 }
 ```
 
-`opencode mcp list` should then show `mabiscribe  connected`.
+Then `opencode mcp list`, run in that project's folder if you used a project's file, should show
+`mabiscribe  connected`.
 
 ### Other MCP clients
 
