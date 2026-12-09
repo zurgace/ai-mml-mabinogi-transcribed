@@ -7,7 +7,7 @@ from mabiscribe.cli import main
 from mabiscribe.midi import Note, arrange, read_midi
 from mabiscribe.mml import encode
 from mabiscribe.read import read_mml
-from mabiscribe.score import Score, read_score, save_score
+from mabiscribe.score import Score, read_score, save_mml, save_score
 from test_mabiscribe import EXAMPLES, write_midi
 
 
@@ -121,3 +121,23 @@ def test_check_takes_the_song_part_setting_from_the_file(tmp_path, capsys):
         path.write_text(f"[mml-score]\nmml-track=MML@{'c' * 220},,,;\nsongProgram={program}\n", encoding="utf-8")
         assert main(["check", str(path)]) == 0
         assert f"fits rank {rank}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("kind", [".mmi", ".mne"])
+def test_pasted_mml_is_saved_as_written(tmp_path, kind):
+    # Musical Nexus copies one part as game MML: here with a tempo in chord 1 and a line break.
+    pasted = "MML@t130v12l8cde\n>c,r2t90v10e2,o2c1;\n"
+    path = tmp_path / f"pasted{kind}"
+    save_mml(pasted, path)
+    score, texts, problems = read_score(path)
+    assert texts == ["t130v12l8cde>c", "r2t90v10e2", "o2c1"] and not problems
+    assert score.tempos == [(0, 130), (192, 90)]  # r2 is two quarter notes of 96 ticks
+    assert score.title == "pasted"
+    assert read_mml(pasted).parts == score.parts
+
+    with pytest.raises(ValueError, match="no MML@"):
+        save_mml("just some text", tmp_path / "x.mmi")
+    with pytest.raises(ValueError, match="one part at a time"):
+        save_mml("MML@c,,; MML@d,,;", tmp_path / "x.mmi")
+    with pytest.raises(ValueError, match=".mmi or .mne"):
+        save_mml(pasted, tmp_path / "x.txt")
