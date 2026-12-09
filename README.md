@@ -49,18 +49,23 @@ newer download. To remove it:
 
 ## Install from source
 
-You need Python 3.9 or newer.
+You need Python 3.9 or newer, and git. On Arch-based systems such as CachyOS:
+`sudo pacman -S --needed git python`.
 
 ```sh
-git clone <this repository>
-cd <its folder>
+git clone https://github.com/zurgace/ai-mml-mabinogi-transcribed.git
+cd ai-mml-mabinogi-transcribed
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install .
+source .venv/bin/activate        # fish, CachyOS's default shell: source .venv/bin/activate.fish
+pip install .                    # Windows: .venv\Scripts\activate, then pip install .
 ```
 
-Arch-based systems such as CachyOS refuse `pip install` into the system Python, so use the
-virtual environment above, or `pipx install .`.
+Activate the environment again (the `source` line) in each new terminal before running mabiscribe.
+Arch-based systems refuse `pip install` into the system Python, so use the virtual environment
+above, or `pipx install .`.
+
+To follow mabiscribe's changes, install it with `pip install -e ".[test]"` instead. Then `git pull`
+updates it, and `pytest` runs the tests.
 
 To build the release downloads yourself, run `packaging/build.sh`. It makes the download for the
 system it runs on, in `dist/`. Pushing a tag such as `v0.1` makes GitHub Actions build both and
@@ -77,7 +82,10 @@ pip install ".[audio]"
 pip install --no-deps basic-pitch==0.4.0
 ```
 
-Tested on Linux with Python 3.9, 3.13 and 3.14.
+Tested on Linux with Python 3.9, 3.13 and 3.14. Audio needs Python 3.14 or older, as onnxruntime,
+which runs Basic Pitch's model, has no build for newer Pythons yet. If your system's Python is newer,
+make the environment with [uv](https://docs.astral.sh/uv/) instead of `python -m venv`
+(`sudo pacman -S uv` on Arch): `uv venv --seed --python 3.14 .venv`.
 
 `--separate` also needs [Demucs](https://github.com/adefossez/demucs), which splits a song into
 vocals, bass and other instruments first. It brings PyTorch, and downloads its model (80 MB) the
@@ -87,8 +95,9 @@ first time it runs:
 pip install ".[separate]"
 ```
 
-On Linux, pip's PyTorch comes with NVIDIA's CUDA libraries, about 5 GB. Demucs runs fine on the CPU;
-to skip CUDA, install the CPU build first:
+On Linux, pip's PyTorch comes with NVIDIA's CUDA libraries, about 5 GB. With an NVIDIA card and its
+driver, Demucs uses the card by itself, which is much faster. It also runs fine on the CPU; to skip
+CUDA, install the CPU build first:
 `pip install torch --index-url https://download.pytorch.org/whl/cpu`
 
 ## Use
