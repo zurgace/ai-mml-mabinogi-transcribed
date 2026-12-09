@@ -166,8 +166,9 @@ def timeline(notes, tempos=(), game=True):
     Every tempo change lands on its tick. One that falls inside a note splits it: in files the
     pieces are tied ('&'), the way MabiIcco saves them; for the game the rest of the note is
     silent (v0) and the volume comes back before the next note, the way MabiIcco exports it.
+    A 'v' goes before each note whose volume differs from the one before (the game starts at v8).
     """
-    events, now, queue, silent = [], 0, list(tempos), False
+    events, now, queue, volume = [], 0, list(tempos), 8
     for n in notes + [None]:
         start = n.start if n else float("inf")
         while queue and queue[0][0] <= start:
@@ -180,18 +181,18 @@ def timeline(notes, tempos=(), game=True):
             break
         if start > now:
             events.append(("r", start - now))
-        if silent:
-            events.append(("v", 8))
-            silent = False
+        if n.volume != volume:
+            events.append(("v", n.volume))
+            volume = n.volume
         at = start
         while queue and queue[0][0] < n.end:
             tick, bpm = queue.pop(0)
             events += [("n", tick - at, n.pitch), ("t", bpm)]
             if not game:
                 events.append(("&",))
-            elif not silent:
+            elif volume:
                 events.append(("v", 0))
-                silent = True
+                volume = 0
             at = tick
         events.append(("n", n.end - at, n.pitch))
         now = n.end
@@ -229,12 +230,12 @@ def clipboard(texts):
     return "MML@" + ",".join((list(texts) + ["", "", ""])[:3]) + ";"
 
 
-def write_mne(path, texts, title="", beat=(4, 4)):
+def write_mne(path, texts, title="", beat=(4, 4), author="", instrument=21):
     """Write a one-part Musical Nexus Editor project (layout copied from files MNE saves)."""
     head = [
         ("FORMAT", "MNE"), ("MODE", "mabinogi"), ("TITLE", " ".join(title.split())),
-        ("AUTHOR", ""), ("SOURCE", ""), ("MEMO", ""), ("TPQN", TPQN), ("BEAT", f"{beat[0]}/{beat[1]}"),
-        ("PART 1 NAME", "Part 1"), ("PART 1 INSTRUMENT", 21), ("PART 1 MUTE", 0),  # 21 = Piano
+        ("AUTHOR", " ".join(author.split())), ("SOURCE", ""), ("MEMO", ""), ("TPQN", TPQN), ("BEAT", f"{beat[0]}/{beat[1]}"),
+        ("PART 1 NAME", "Part 1"), ("PART 1 INSTRUMENT", instrument), ("PART 1 MUTE", 0),
         ("PART 1 PANPOT", 64), ("PART 1 VOLUME", 100), ("PART 1 VISIBLE", 1),
         ("PART 1 START_DELTA", 0), ("PART 1 START_SONG_DELTA", 0), ("PART 1 ATTACK_DELAY", 0),
         ("PART 1 ATTACK_SONG_DELAY", 0), ("PART 1 DISABLE_NOPT", 0),
@@ -248,13 +249,14 @@ def write_mne(path, texts, title="", beat=(4, 4)):
         f.write("\n".join(lines) + "\n")
 
 
-def write_mmi(path, texts, tempos=(), title="", beat=(4, 4), exclude_song=False):
+def write_mmi(path, texts, tempos=(), title="", beat=(4, 4), exclude_song=False, author="", name="Track1",
+              program=21):
     """Write a one-track MabiIcco score (.mmi), laid out the way MabiIcco saves one."""
     fields = (list(texts) + ["", "", ""])[:3] + [""]  # melody, chord 1, chord 2, song (unused)
     lines = [
-        "[mml-score]", "version=1", f"title={' '.join(title.split())}", "author=",
+        "[mml-score]", "version=1", f"title={' '.join(title.split())}", f"author={' '.join(author.split())}",
         f"time={beat[0]}/{beat[1]}", "tempo=" + ",".join(f"{t}T{b}" for t, b in tempos),
-        "mml-track=MML@" + ",".join(fields) + ";", "name=Track1", "program=21",  # 21 = Piano
+        "mml-track=MML@" + ",".join(fields) + ";", f"name={' '.join(name.split())}", f"program={program}",
         f"songProgram={-2 if exclude_song else -1}", "panpot=64", "visible=true",  # -2: song part left out
     ]
     with open(path, "w", encoding="utf-8", newline="\n") as f:

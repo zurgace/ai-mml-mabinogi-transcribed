@@ -112,8 +112,8 @@ The notes are the source of truth. MML text is made from them by mabiscribe's `e
 already finds the shortest spelling. If the user types MML into a part, that text is kept exactly as
 written until a note in that part is changed in the piano roll; then the part is spelled again.
 
-`encode` has to learn to write volume changes before the editor saves files it opened. Today it
-writes every note at `v8`, so it would drop the volumes from a file someone else made.
+`encode` writes a `v` before each note whose volume differs from the note before, so a saved file
+keeps the volumes it was opened with.
 
 ## 5. Reading MML
 
@@ -122,8 +122,8 @@ This is new code; mabiscribe only writes MML today. It is the first thing to bui
 - Input: one part's text, or a whole `MML@...;`.
 - Output: notes as in the score model, tempo changes, and a list of problems, each with its position
   in the text.
-- Follows section 3. Ignores spaces and line breaks (Musical Nexus Editor wraps long MML across
-  lines).
+- Follows section 3. Ignores spaces and line breaks, even inside a command: Musical Nexus Editor
+  wraps long MML every 70 characters, wherever that falls.
 - An out-of-range value is a problem, not a failure. For playback it takes the value the game
   would use, where section 3 says what that is, and otherwise the nearest allowed value.
 - An unknown character is a problem and is skipped.
@@ -158,13 +158,18 @@ those MabiIcco's saved files use. See `write_mmi` in `src/mabiscribe/mml.py`.
 **Reading:**
 - Takes the first track and warns if there are more.
 - Ignores keys it does not know and warns once about them.
-- Takes the tempo changes from the melody's MML and reports it if the `tempo` key disagrees.
+- Takes the tempo changes from the MML, every part's (a change repeated in several parts counts
+  once), and reports it if the `tempo` key disagrees.
+- Takes `songProgram=-2` to mean the score leaves the song part out. A song part with notes is
+  reported and left out, until the song part is supported.
+- Tries UTF-8, then Shift_JIS, which Japanese editors may use.
 
 ### 6.2 `.mne` (read and write)
 
 These are Musical Nexus Editor files. Each one is a header of `// KEY: value` lines, then the
-`MML@...;` block wrapped at 70 characters. See `write_mne`. The reader takes `TITLE`, `BEAT`, `TPQN`,
-`PART 1 INSTRUMENT` and the MML, and ignores the rest.
+`MML@...;` block wrapped at 70 characters. See `write_mne`. The reader takes `TITLE`, `AUTHOR`,
+`BEAT`, `PART 1 INSTRUMENT` and the first `MML@...;` block, reports it if `MODE` is not `mabinogi` or
+there are more blocks, and ignores the rest. (`TPQN` does not matter: MML lengths do not depend on it.)
 
 ### 6.3 MIDI and audio (read)
 
@@ -247,7 +252,8 @@ Each one is usable on its own and comes with tests.
 
 1. **Read MML** (section 5), done: `mabiscribe.read`, plus a command `mabiscribe check song.mmi`
    that lists problems, characters and rank.
-2. **Files** (section 6): read `.mmi` and `.mne`; `encode` writes volumes.
+2. **Files** (section 6), done: `mabiscribe.score` reads and saves `.mmi` and `.mne`; `encode`
+   writes volumes.
 3. **Play** (section 8): `mabiscribe play song.mmi` from the command line, and MIDI export.
 4. **Editor** (section 7), in PySide6.
 5. **Release:** the editor ships in the same downloads as mabiscribe, as a folder with the LGPL
