@@ -26,7 +26,8 @@ To hear a score, run `mabiscribe play song.mmi` in a terminal.
 
 - It needs only curl: no git or Python of your own. It brings its own Python, kept apart from the
   system's, so system updates don't break it. Everything goes in `~/.local/share/mabiscribe`, plus
-  the app menu entry and a `mabiscribe` command in `~/.local/bin`.
+  the app menu entry and the `mabiscribe` commands in `~/.local/bin`
+  (`mabiscribe-mcp` and `mabiscribe-http` are for [LLM agents](docs/attach-an-llm.md)).
 - The first time, it asks for your password once: it installs FluidSynth and a General MIDI
   SoundFont (instrument sounds) with your system's package manager, to play songs with. On Arch that
   is `sudo pacman -S fluidsynth soundfont-fluid`. If that step fails, the rest still installs, and it
@@ -175,77 +176,11 @@ character count and the lowest rank it fits, and lists everything that was chang
 
 ## Use from an LLM agent
 
-One JSON contract serves every agent: a request (the input file and `convert`'s options) goes in,
-and the report `convert` returns (what `--json` prints), or `{"error": "..."}`, comes out.
-`REQUEST_SCHEMA` and `REPORT_SCHEMA` in `src/mabiscribe/tool.py` describe both, and
-`mabiscribe.tool.run(request)` checks a request against its schema and converts. The adapters below all go through it. Everything runs on your computer,
-with no API keys. Give absolute paths: a relative path is read from the folder the server runs in.
-
-A request names the input and, if you like, any option from the table above:
-
-```json
-{"input_path": "/home/me/music/song.mid", "mode": "chords", "rank": "5"}
-```
-
-The keys are `input_path`, `output_path`, `mode`, `rank`, `limits` (a list such as `[1200, 800, 500]`),
-`grid`, `melody_track`, `title`, `exclude_song` and `separate`. Unknown keys and wrong types are
-refused with an error.
-
-### MCP server
-
-For Claude Desktop, Claude Code and other MCP clients. The MCP SDK needs Python 3.10 or newer:
-
-```sh
-pip install ".[mcp]"
-```
-
-This installs `mabiscribe-mcp`, which talks MCP over stdio and has one tool, `mabiscribe_convert`.
-Add it to Claude Desktop's `claude_desktop_config.json`, with the full path to the command in your
-virtual environment (`which mabiscribe-mcp`; on Windows, `where mabiscribe-mcp`):
-
-```json
-{
-  "mcpServers": {
-    "mabiscribe": {"command": "/home/me/mabiscribe/.venv/bin/mabiscribe-mcp"}
-  }
-}
-```
-
-Or in Claude Code: `claude mcp add mabiscribe -- /home/me/mabiscribe/.venv/bin/mabiscribe-mcp`
-
-### OpenAI-style function calling
-
-`openai-tool.json` is the function definition, built from the same schema; from Python it is
-`mabiscribe.tool.openai_tool()`. Pass it as a tool, and hand each call's arguments to `run`:
-
-```python
-import json
-from openai import OpenAI
-from mabiscribe.tool import openai_tool, run
-
-client = OpenAI()  # or any OpenAI-compatible local server, with base_url=...
-messages = [{"role": "user", "content": "Make /home/me/music/song.mid fit rank 5, with chords."}]
-reply = client.chat.completions.create(model="...", messages=messages, tools=[openai_tool()])
-message = reply.choices[0].message
-messages.append(message)
-for call in message.tool_calls or []:
-    if call.function.name == "mabiscribe_convert":
-        result = run(json.loads(call.function.arguments))  # the report, or {"error": "..."}
-        messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
-```
-
-### Local HTTP endpoint
-
-```sh
-mabiscribe-http                  # serves http://127.0.0.1:8765/convert; --port to change it
-curl -X POST http://127.0.0.1:8765/convert -H "Content-Type: application/json" \
-     -d '{"input_path": "/home/me/music/song.mid", "mode": "chords"}'
-```
-
-It answers 200 with the report, or 400 with `{"error": "..."}`. It needs only the standard library.
-Since it reads and writes your files, web pages must not be able to use it: it listens on
-127.0.0.1 only, accepts only `Content-Type: application/json` (so a browser must ask first, and it
-always says no), and refuses any `Host` but `localhost` or `127.0.0.1`.
+mabiscribe is not tied to one LLM. It offers one tool, `mabiscribe_convert`, that any LLM can call:
+through an MCP server (Claude Desktop, Claude Code, opencode and other MCP apps), an OpenAI-style
+tool schema (your own code, against OpenAI or a local server such as llama.cpp or Ollama), or a local
+HTTP endpoint. Everything runs on your computer. The Linux install includes all three.
+[Attach an LLM](docs/attach-an-llm.md) shows how, for each.
 
 ## Editors
 
