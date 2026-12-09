@@ -1,6 +1,6 @@
-# Builds a standalone mabiscribe for Windows and Linux.
-# Push a tag such as v0.1 to publish both as a GitHub release (v0.x tags are marked as beta pre-releases).
-# "Run workflow" on the Actions tab builds them without a release (download them from the run's page).
+# Builds a standalone mabiscribe for Windows (Linux installs with install.sh instead).
+# Push a tag such as v0.1 to publish it as a GitHub release (v0.x tags are marked as beta pre-releases).
+# "Run workflow" on the Actions tab builds it without a release (download it from the run's page).
 name: Release
 
 on:
@@ -15,8 +15,7 @@ jobs:
   build:
     strategy:
       matrix:
-        # The oldest Ubuntu still offered, so the Linux build runs on older systems too.
-        os: [windows-2022, ubuntu-22.04]
+        os: [windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -38,6 +37,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
-      - run: gh release create "${{ github.ref_name }}" mabiscribe-windows.zip mabiscribe-linux.tar.gz --repo "${{ github.repository }}" --title "mabiscribe ${{ github.ref_name }}" --generate-notes ${{ startsWith(github.ref_name, 'v0.') && '--prerelease' || '' }}
+      - run: gh release create "${{ github.ref_name }}" mabiscribe-windows.zip --repo "${{ github.repository }}" --title "mabiscribe ${{ github.ref_name }}" --generate-notes ${{ startsWith(github.ref_name, 'v0.') && '--prerelease' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}

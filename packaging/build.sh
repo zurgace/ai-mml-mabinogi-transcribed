@@ -19,6 +19,6 @@ cp -r examples README.md LICENSE "$OUT/"
 
 case "$OSTYPE" in
 	msys* | cygwin*) (cd dist && "../$PY" -m zipfile -c mabiscribe-windows.zip mabiscribe/) ;;
-	*) cp packaging/install.sh "$OUT/" && tar -C dist -czf dist/mabiscribe-linux.tar.gz mabiscribe ;;
+	*) tar -C dist -czf dist/mabiscribe-linux.tar.gz mabiscribe ;;  # for testing the build; Linux uses install.sh
 esac
 ls -l dist

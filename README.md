@@ -8,12 +8,41 @@ see [Editors](#editors) for free ones.
 **Status:** beta, released as v0.x. MIDI and audio input work, from the command line, from Python,
 or from an LLM agent through an MCP server, an OpenAI-style tool schema or a local HTTP endpoint.
 
-## Download
+## Install
 
-Each [release](https://github.com/zurgace/ai-mml-mabinogi-transcribed/releases) has a standalone
-mabiscribe that needs no Python installed. While in beta, releases are marked **Pre-release**.
+### Linux (CachyOS, Arch, Ubuntu and others)
+
+Paste this into a terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed/main/install.sh | sh
+```
+
+Then start **mabiscribe** from your app menu. Open a MIDI or audio file to turn it into MML, or a
+`.mmi` or `.mne` score to check its MML. **Copy MML for the game** puts the result on the clipboard.
+
+- It needs only curl: no root, git or Python of your own. It brings its own Python, kept apart from
+  the system's, so system updates don't break it. Everything goes in `~/.local/share/mabiscribe`,
+  plus the app menu entry and a `mabiscribe` command in `~/.local/bin`.
+- To update, or if anything goes wrong, run the same command again. It starts over each time.
+- To also split instruments before transcribing audio ([Demucs](#for-audio-input), about 5 GB more),
+  run it once with `--demucs`; later runs keep it:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed/main/install.sh | sh -s -- --demucs
+  ```
+
+- To remove it:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed/main/install.sh | sh -s -- --uninstall
+  ```
 
 ### Windows
+
+Each [release](https://github.com/zurgace/ai-mml-mabinogi-transcribed/releases) has a standalone
+mabiscribe for the command line that needs no Python installed. While in beta, releases are marked
+**Pre-release**.
 
 1. Download `mabiscribe-windows.zip` from the newest release.
 2. Right-click it, choose **Extract All...**, and extract it to a folder you own, such as `Documents`
@@ -27,29 +56,9 @@ mabiscribe that needs no Python installed. While in beta, releases are marked **
 
 To update, delete the old `mabiscribe` folder and extract the new zip.
 
-### Linux (Ubuntu, Arch and others)
-
-Download `mabiscribe-linux.tar.gz` from the newest release, then, in the folder you downloaded it to:
-
-```bash
-tar xzf mabiscribe-linux.tar.gz
-```
-
-```bash
-./mabiscribe/install.sh
-```
-
-This installs mabiscribe for your user only, with no root needed. Run `~/.local/bin/mabiscribe song.mid`
-in a terminal (plain `mabiscribe` once `~/.local/bin` is on your `PATH`). To update, do the same with a
-newer download. To remove it:
-
-```bash
-./mabiscribe/install.sh --uninstall
-```
-
 ## Install from source
 
-You need Python 3.9 or newer, and git. On Arch-based systems such as CachyOS:
+For working on mabiscribe. You need Python 3.9 or newer, and git. On Arch-based systems such as CachyOS:
 `sudo pacman -S --needed git python`.
 
 ```sh
@@ -65,11 +74,12 @@ Arch-based systems refuse `pip install` into the system Python, so use the virtu
 above, or `pipx install .`.
 
 To follow mabiscribe's changes, install it with `pip install -e ".[test]"` instead. Then `git pull`
-updates it, and `pytest` runs the tests.
+updates it, and `pytest` runs the tests. For the window, add the `gui` extra (Python 3.10 or newer)
+and run `mabiscribe-gui`.
 
-To build the release downloads yourself, run `packaging/build.sh`. It makes the download for the
-system it runs on, in `dist/`. Pushing a tag such as `v0.1` makes GitHub Actions build both and
-publish them as a release.
+To build the Windows download yourself, run `packaging/build.sh` on Windows (in Git Bash); it
+writes `dist/mabiscribe-windows.zip`. Pushing a tag such as `v0.1` makes GitHub Actions build it and
+publish it as a release.
 
 ### For audio input
 

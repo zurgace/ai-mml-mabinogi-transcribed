@@ -1,13 +1,11 @@
 """Command line: mabiscribe song.mid [options], or mabiscribe check song.mmi"""
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
 from . import convert
-from .mml import lowest_rank
-from .read import PART_NAMES, read_mml
+from .read import check as check_text
 
 
 def main(argv=None):
@@ -48,13 +46,17 @@ def main(argv=None):
     if a.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
         return 0
+    print("\n".join(summary(report)))
+    return 0
+
+
+def summary(report):
+    """What a conversion did, as lines of text."""
     c = report["chars"]
     rank = f", fits rank {report['min_rank']}" if report["min_rank"] else ", over rank 1 limits"
-    print(f"Wrote {report['output_path']} ({report['duration_s']} s)")
-    print(f"Characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}{rank}")
-    for line in report["changes"]:
-        print(f"- {line}")
-    return 0
+    return [f"Wrote {report['output_path']} ({report['duration_s']} s)",
+            f"Characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}{rank}",
+            *(f"- {line}" for line in report["changes"])]
 
 
 
@@ -68,27 +70,11 @@ def check(argv):
                    help="for a score without the song part: each part gets a third of the melody limit more")
     a = p.parse_args(argv)
     try:
-        text = Path(a.file).read_text(encoding="utf-8", errors="replace")  # the MML itself is plain ASCII
-    except OSError as e:
-        print(f"mabiscribe check: error: {e}", file=sys.stderr)
+        lines, found = check_text(Path(a.file).read_text(encoding="utf-8", errors="replace"), a.exclude_song)
+    except (OSError, ValueError) as e:  # the MML itself is plain ASCII, so other text may be garbled
+        print(f"mabiscribe check: error: {a.file}: {e}", file=sys.stderr)
         return 1
-    blocks = re.findall(r"MML@[^;]*;?", text, re.I)
-    if not blocks:
-        print(f"mabiscribe check: error: no MML@ text in {a.file}", file=sys.stderr)
-        return 1
-    found = False
-    for i, block in enumerate(blocks, 1):
-        mml = read_mml(block)
-        chars = [len("".join(t.split())) for t in mml.texts[:3]] + [0] * (3 - len(mml.texts))  # .mne wraps lines
-        rank = lowest_rank(chars, a.exclude_song)
-        print(f"{f'Track {i}: ' if len(blocks) > 1 else ''}Characters: melody {chars[0]}, chord 1 {chars[1]}, "
-              f"chord 2 {chars[2]}, {f'fits rank {rank}' if rank else 'over rank 1 limits'}")
-        for part, at, message in mml.problems:
-            where = "MML@...;" if part is None else f"{PART_NAMES[part]}, character {at + 1}"
-            print(f"- {where}: {message}")
-        found = found or bool(mml.problems)
-    if not found:
-        print("No problems found.")
+    print("\n".join(lines))
     return 1 if found else 0
 
 
