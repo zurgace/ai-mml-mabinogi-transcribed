@@ -96,7 +96,9 @@ MSYS2_ARG_CONV_EXCL="*" "$ISCC" /Q "/DVersion=$VERSION" "/DMaxDir=$((259 - 1 - L
 
 # Install it silently in a folder named as a Korean or Japanese user's might be, use it, and remove it.
 TARGET="$PWD/build/테스트 テスト/mabiscribe"
-MSYS2_ARG_CONV_EXCL="*" dist/mabiscribe-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=$(cygpath -w "$TARGET")"
+MSYS2_ARG_CONV_EXCL="*" dist/mabiscribe-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /STARTAFTER=1 "/DIR=$(cygpath -w "$TARGET")"
+# /STARTAFTER=1, which the window's update button passes, opens the window once installed.
+powershell -NoProfile -Command "Start-Sleep 20; Stop-Process -Name mabiscribe-gui -ErrorAction Stop"
 mkdir -p "build/테스트 テスト/temp"
 SCRATCH="$(cygpath -w "$PWD/build/테스트 テスト/temp")"
 TEMP="$SCRATCH" TMP="$SCRATCH" "$TARGET/mabiscribe.exe" export build/smoke.mmi -o "build/테스트 テスト/song.wav"
