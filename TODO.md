@@ -47,6 +47,17 @@ The items below keep to three rules:
     fails, update it and try once more.
   - Let the player choose where the song starts and ends: a video often runs 3 to 4 minutes.
   - Add to the README's Copyright section that YouTube's terms forbid downloading.
+- [ ] **The instrument splitter from the window.** `--separate` makes the melody follow the singer,
+  but Demucs isn't in the normal install: on Linux it takes `install.sh --demucs` in a terminal
+  (about 5 GB), and Windows doesn't have it.
+  - The first time the player ticks the box, say how big the download is and ask. Then install
+    Demucs and its model (80 MB) into mabiscribe's own Python, and create `with-demucs` beside it:
+    an update rebuilds that Python from scratch and keeps Demucs only when that file is there.
+  - Install PyTorch's CPU-only build, both from the window and in `install.sh --demucs`: most of the
+    5 GB is NVIDIA's libraries, which an ordinary laptop can't use. Measure the download; it should
+    be nearer 1 GB.
+  - Windows, after Linux: the app can't install Python packages into itself, so build a separate
+    download for Windows.
 - [ ] **Split long songs across several scrolls.** Today a song over the rank's limits is cut short.
   Cut it at bar lines into scrolls that each fit, to play one after another, and copy each scroll's
   MML in turn.
@@ -104,8 +115,6 @@ takes the highest instrument notes. The report says in which bars. The code is `
 - [ ] Without `--separate`, the melody is the highest note at each moment, so the singer gets lost
   under higher instruments. If that matters, try an audio model that picks out the lead line in a
   mix (melody extraction), not an LLM.
-- [ ] `--separate` needs Demucs, which is about 5 GB in the one-command install and not in the
-  Windows installer. So Windows users don't get the fix above.
 
 ## Later
 

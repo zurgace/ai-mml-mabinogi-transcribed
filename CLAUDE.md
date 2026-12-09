@@ -20,6 +20,9 @@ Build every feature, message and install step for this player:
   - Installing and updating take no technical knowledge. On Linux, one pasted command installs it;
     on Windows, a setup file and Next, Install. After that, one button updates. Nothing else asks
     them to type a command, install Python or fetch a tool by hand.
+  - Big or fast-changing extras (the instrument splitter, yt-dlp and Deno) are not in the
+    installer. The window offers each one the first time it's needed, says how big it is, and
+    keeps it through updates.
   - Controls look the way they do in every media player: Play (▶) turns into Pause (⏸) while
     music plays, and Stop is ■. Use Qt's standard icons (`QStyle.SP_MediaPlay`, `SP_MediaPause`,
     `SP_MediaStop`) with a short word next to each.
@@ -31,9 +34,9 @@ Build every feature, message and install step for this player:
 
 - Audio and video files: mp3, wav, flac, ogg, opus, m4a, webm, mkv and mp4. `EXTENSIONS` in
   `src/mabiscribe/audio.py` lists what is read today; the others need ffmpeg.
-- A link to a YouTube video, downloaded with yt-dlp. yt-dlp and Deno, the JavaScript runtime it
-  needs for YouTube, are not shipped: mabiscribe downloads them the first time a link is pasted and
-  keeps them up to date apart from its own releases, since YouTube breaks yt-dlp every few weeks.
+- A link to a YouTube video, downloaded with yt-dlp, which needs Deno (a JavaScript runtime) for
+  YouTube. Both are downloaded the first time a link is pasted. yt-dlp updates itself apart from
+  mabiscribe's releases, since YouTube breaks it every few weeks.
 - MIDI files, and MML pasted from the clipboard or saved as `.mmi`, `.mne` or text.
 
 ## What comes out: the game's limits
