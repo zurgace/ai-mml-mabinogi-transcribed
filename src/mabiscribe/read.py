@@ -3,6 +3,7 @@ import re
 from typing import NamedTuple
 
 from .midi import TPQN, Note
+from .mml import lowest_rank
 
 WHOLE = TPQN * 4
 LOWEST, HIGHEST = 12, 108  # n0 and n96 as MIDI notes: the game plays nothing outside them
@@ -134,3 +135,21 @@ def read_mml(text):
         tempos += changes
         problems += [(i, at, message) for at, message in found]
     return MML(texts, parts, sorted(tempos, key=lambda t: t[0]), problems)
+
+
+def check(text, exclude_song=False):
+    """Check every MML@...; in a file's text: (report lines, whether there were problems)."""
+    blocks = re.findall(r"MML@[^;]*;?", text, re.I)
+    if not blocks:
+        raise ValueError("there is no MML@ text in it")
+    lines, found = [], False
+    for i, block in enumerate(blocks, 1):
+        mml = read_mml(block)
+        chars = [len("".join(t.split())) for t in mml.texts[:3]] + [0] * (3 - len(mml.texts))  # .mne wraps lines
+        rank = lowest_rank(chars, exclude_song)
+        lines.append(f"{f'Track {i}: ' if len(blocks) > 1 else ''}Characters: melody {chars[0]}, chord 1 {chars[1]}, "
+                     f"chord 2 {chars[2]}, {f'fits rank {rank}' if rank else 'over rank 1 limits'}")
+        for part, at, message in mml.problems:
+            lines.append(f"- {'MML@...;' if part is None else f'{PART_NAMES[part]}, character {at + 1}'}: {message}")
+        found = found or bool(mml.problems)
+    return lines + ([] if found else ["No problems found."]), found

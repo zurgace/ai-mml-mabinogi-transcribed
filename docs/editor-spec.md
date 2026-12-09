@@ -228,14 +228,17 @@ range.
 **Decided: Python with PySide6 (Qt), playing sound through FluidSynth.** This reuses mabiscribe
 directly, keeps one language, and ships in the same release.
 
-- The editor's packages are an optional extra, `pip install ".[editor]"`: PySide6 (LGPL-3.0) and
-  pyfluidsynth (MIT). That way the command line stays light.
+- The window's packages are an optional extra, `pip install ".[gui]"`: PySide6 (LGPL-3.0) now, and
+  pyfluidsynth (MIT) once playback comes. That way the command line stays light. The window starts as
+  a converter and checker (`mabiscribe-gui`) and grows into the editor.
 - PySide6 needs Python 3.10 or newer; mabiscribe's core stays on 3.9 or newer, as the `mcp` extra does.
+- On Linux, `install.sh` installs everything for the user, with its own Python 3.14 from uv, and adds
+  the app menu entry. Qt and FluidSynth stay separate shared libraries there, as the LGPL needs.
 - pyfluidsynth only wraps the FluidSynth library (LGPL-2.1), which pip does not install. On Linux it
   comes from the system's package manager; on Windows the release ships its DLLs.
 - Qt and FluidSynth are LGPL. Linking them is fine, but users must be able to swap in their own
   copies, so:
-  - the editor's download is a folder (PyInstaller's `--onedir`), not a single file;
+  - the editor's Windows download is a folder (PyInstaller's `--onedir`), not a single file;
   - it includes both licenses and says where to get Qt's and FluidSynth's source.
 
 ## 10. Milestones
