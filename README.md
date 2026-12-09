@@ -32,7 +32,8 @@ To hear a score, run `mabiscribe play song.mmi` in a terminal.
   SoundFont (instrument sounds) with your system's package manager, to play songs with. On Arch that
   is `sudo pacman -S fluidsynth soundfont-fluid`. If that step fails, the rest still installs, and it
   shows the command to run yourself.
-- To update, or if anything goes wrong, run the same command again. It starts over each time.
+- When a new release is out, the window says so at the top when it starts: click it to update. Or
+  run the same command again, which also repairs it: it starts over each time.
 - To also split instruments before transcribing audio ([Demucs](#for-audio-input), about 5 GB more),
   run it once with `--demucs`; later runs keep it:
 
@@ -60,12 +61,10 @@ has an installer that brings everything mabiscribe needs. While in alpha, releas
 
 - It also adds the `mabiscribe` command for Command Prompt and PowerShell windows opened after
   installing, such as `mabiscribe play song.mmi` to hear a score.
-- To update, or if anything goes wrong, run the newest `mabiscribe-setup.exe` again. It replaces the
-  installed files.
+- When a new release is out, the window says so at the top when it starts: click it to update, and
+  it opens again when done. Or run the newest `mabiscribe-setup.exe` again, which also repairs it.
 - To remove it, use **Settings > Apps**.
 - Splitting instruments with Demucs (`--separate`) is not in the Windows download.
-
-To update, delete the old `mabiscribe` folder and extract the new zip.
 
 ## Install from source
 
@@ -93,7 +92,9 @@ To build the Windows installer yourself, run `packaging/build.sh` on Windows in 
 Python 3.12 and [Inno Setup 6](https://jrsoftware.org/isinfo.php); it writes `dist/mabiscribe-setup.exe`
 and checks it. To publish a release, open **Actions > Release > Run workflow** on GitHub, tick
 **Publish a release** and run it on `main`: it tags the version in `pyproject.toml`, builds the
-installer and publishes it. Pushing a tag such as `v0.0.2` does the same.
+installer and publishes it. Pushing a tag such as `v0.0.2` does the same. Raise the version in
+`pyproject.toml` and `src/mabiscribe/__init__.py` first: the window offers a release only when its
+version is above its own. To look for one, the window asks GitHub's API each time it starts.
 
 ### For audio input
 

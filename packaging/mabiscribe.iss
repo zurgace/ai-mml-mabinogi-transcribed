@@ -45,8 +45,15 @@ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; Value
 
 [Run]
 Filename: "{app}\mabiscribe-gui.exe"; Description: "Start mabiscribe"; Flags: nowait postinstall skipifsilent
+; The window's update button runs this silently with /STARTAFTER=1: the new window opens when it is done.
+Filename: "{app}\mabiscribe-gui.exe"; Flags: nowait; Check: StartAfter
 
 [Code]
+function StartAfter: Boolean;
+begin
+  Result := ExpandConstant('{param:STARTAFTER|0}') = '1';
+end;
+
 function NeedsAddPath(Dir: String): Boolean;
 var
   Paths: String;

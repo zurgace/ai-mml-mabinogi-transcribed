@@ -4,12 +4,12 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import QProcess, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QMainWindow,
                                QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
-from . import convert
+from . import convert, update
 from .audio import EXTENSIONS
 from .cli import summary
 from .mml import RANK_LIMITS
@@ -22,11 +22,16 @@ HAS_DEMUCS = importlib.util.find_spec("demucs") is not None
 
 class Window(QMainWindow):
     finished = Signal(object, object)  # the report's lines, and the game's MML (None for a checked score)
+    found = Signal(object)  # a newer release, as GitHub describes it
+    installed = Signal(object)  # None once an update is installed, or what went wrong
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle("mabiscribe")
-        self.path = self.mml = None
+        self.path = self.mml = self.release = None
+        self.upgrade = QPushButton()  # shown when a newer release is out
+        self.upgrade.setStyleSheet("font-weight: bold")
+        self.upgrade.hide()
         self.open = QPushButton("Open a song or score…")
         self.paste = QPushButton("Paste MML…")
         self.paste.setShortcut(QKeySequence.Paste)
@@ -55,6 +60,7 @@ class Window(QMainWindow):
         bottom = QHBoxLayout()
         for w in (self.copy, self.folder):
             bottom.addWidget(w)
+        layout.addWidget(self.upgrade)
         for row in (actions, options):
             layout.addLayout(row)
         layout.addWidget(self.report)
@@ -69,6 +75,9 @@ class Window(QMainWindow):
         self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.mml))
         self.folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path.parent))))
         self.finished.connect(self.show_report)
+        self.upgrade.clicked.connect(self.install_update)
+        self.found.connect(self.show_update)
+        self.installed.connect(self.restart)
         self.busy(False)
 
     def choose(self):
@@ -128,8 +137,50 @@ class Window(QMainWindow):
         self.report.setPlainText("\n".join(lines))
         self.busy(False)
 
+    def check_for_update(self):
+        def check():
+            try:
+                release = update.newer_release()
+            except Exception:  # offline, or GitHub unreachable or refusing: no notice, nothing else to do
+                return
+            if release:
+                self.found.emit(release)
+        threading.Thread(target=check, daemon=True).start()
+
+    def show_update(self, release):
+        self.release = release
+        self.upgrade.setText(f"mabiscribe {release['tag_name']} is out. Update now")
+        self.upgrade.setToolTip(release["html_url"])
+        self.upgrade.show()
+
+    def install_update(self):
+        if not update.installed_by():  # such as a copy installed from source: it updates its own way
+            QDesktopServices.openUrl(QUrl(self.release["html_url"]))
+            return
+        self.busy(True)
+        self.report.setPlainText(f"Downloading and installing mabiscribe {self.release['tag_name']}… "
+                                 "It opens again when it is done.")
+
+        def work():
+            try:
+                update.install(self.release)
+                self.installed.emit(None)
+            except Exception as e:  # shown in the window rather than lost
+                self.installed.emit(str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def restart(self, error):
+        if error:
+            self.report.setPlainText(f"Could not update mabiscribe:\n{error}\n\n"
+                                     f"To update by hand, see {update.RELEASES}")
+            self.busy(False)
+            return
+        if update.installed_by() == "linux":  # Windows: the installer opens the new window itself
+            QProcess.startDetached(sys.executable, ["-m", "mabiscribe.gui"])
+        QApplication.quit()
+
     def busy(self, busy):
-        for w in (self.open, self.paste, self.mode, self.rank):
+        for w in (self.open, self.paste, self.upgrade, self.mode, self.rank):
             w.setEnabled(not busy)
         self.split.setEnabled(not busy and HAS_DEMUCS)
         self.again.setEnabled(not busy and self.path is not None)
@@ -143,6 +194,7 @@ def main():
     window = Window()
     window.resize(720, 460)
     window.show()
+    window.check_for_update()
     if len(sys.argv) > 1:  # opened with a file, e.g. "Open with mabiscribe" in the file manager
         window.run(Path(sys.argv[1]))
     return app.exec()
