@@ -20,7 +20,7 @@ for arg in "$@"; do
 	--uninstall)
 		rm -rf "$APP" "$MENU"
 		if [ -L "$BIN/mabiscribe" ]; then rm -f "$BIN/mabiscribe"; fi
-		echo "mabiscribe removed."
+		echo "mabiscribe removed. FluidSynth and its SoundFont came from your package manager, so they stay."
 		exit 0 ;;
 	*) echo "install.sh: unknown option $arg (use --demucs or --uninstall)" >&2; exit 2 ;;
 	esac
@@ -54,6 +54,23 @@ if ! "$PY" -c "import mabiscribe.gui"; then
 	exit 1
 fi
 
+# Playing songs needs FluidSynth and a General MIDI SoundFont, which only the system's package manager has.
+if ! "$PY" -c "import fluidsynth, mabiscribe.play as p; assert p.default_sounds()" 2>/dev/null; then
+	if command -v pacman >/dev/null; then set -- pacman -S --needed --noconfirm fluidsynth soundfont-fluid
+	elif command -v apt-get >/dev/null; then set -- apt-get install -y libfluidsynth3 fluid-soundfont-gm
+	elif command -v dnf >/dev/null; then set -- dnf install -y fluidsynth-libs fluid-soundfont-gm
+	else set --; fi
+	if [ $# -gt 0 ]; then
+		echo "Playing songs needs FluidSynth and a General MIDI SoundFont from your system. Installing them:
+  sudo $*"
+		# </dev/null: this script itself may be arriving on stdin. sudo asks for the password on the terminal.
+		sudo "$@" </dev/null || echo "That did not work, so mabiscribe cannot play songs yet. Run the command above
+yourself; nothing else needs doing after it." >&2
+	else
+		echo "To play songs, install FluidSynth and a General MIDI SoundFont with your package manager." >&2
+	fi
+fi
+
 ln -sf "$APP/venv/bin/mabiscribe" "$BIN/mabiscribe"
 cat >"$MENU" <<END
 [Desktop Entry]
@@ -71,7 +88,7 @@ if command -v update-desktop-database >/dev/null; then update-desktop-database -
 echo "
 Done. Start mabiscribe from your app menu."
 case ":$PATH:" in
-*":$BIN:"*) echo "In a terminal: mabiscribe song.mid, or mabiscribe check song.mmi" ;;
+*":$BIN:"*) echo "In a terminal: mabiscribe song.mid, mabiscribe check song.mmi, or mabiscribe play song.mmi" ;;
 *) echo "In a terminal: $BIN/mabiscribe song.mid" ;;
 esac
 echo "To update or repair it, run the same install command again."

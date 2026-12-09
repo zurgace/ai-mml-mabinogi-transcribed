@@ -225,22 +225,27 @@ Playback needs instrument sounds that we may ship, or that the user supplies.
 - No game samples ship with mabiscribe, including the community sound banks bundled in other
   projects, unless their authors grant permission in writing.
 
+On Linux the General MIDI SoundFont comes from the system's package manager, as FluidSynth does:
+`install.sh` installs `soundfont-fluid` on Arch or `fluid-soundfont-gm` elsewhere, both FluidR3_GM
+(MIT). So mabiscribe ships no sounds there. The Windows editor will have to ship one (milestone 5).
+
 **Open:** the game's instruments, their numbers in `.mmi` and `.mne` files, and each one's playable
-range.
+range. Until then every part plays as General MIDI program 0, a piano.
 
 ## 9. Platform
 
 **Decided: Python with PySide6 (Qt), playing sound through FluidSynth.** This reuses mabiscribe
 directly, keeps one language, and ships in the same release.
 
-- The window's packages are an optional extra, `pip install ".[gui]"`: PySide6 (LGPL-3.0) now, and
-  pyfluidsynth (MIT) once playback comes. That way the command line stays light. The window starts as
+- The window's packages are an optional extra, `pip install ".[gui]"`: PySide6 (LGPL-3.0) and
+  pyfluidsynth (MIT), which plays songs. That way the command line stays light. The window starts as
   a converter and checker (`mabiscribe-gui`) and grows into the editor.
 - PySide6 needs Python 3.10 or newer; mabiscribe's core stays on 3.9 or newer, as the `mcp` extra does.
 - On Linux, `install.sh` installs everything for the user, with its own Python 3.14 from uv, and adds
   the app menu entry. Qt and FluidSynth stay separate shared libraries there, as the LGPL needs.
 - pyfluidsynth only wraps the FluidSynth library (LGPL-2.1), which pip does not install. On Linux it
-  comes from the system's package manager; on Windows the release ships its DLLs.
+  comes from the system's package manager: `install.sh` installs it with `sudo`, which asks for the
+  password once, and carries on without it if that fails. On Windows the release ships its DLLs.
 - Qt and FluidSynth are LGPL. Linking them is fine, but users must be able to swap in their own
   copies, so:
   - the editor's Windows download is a folder (PyInstaller's `--onedir`), not a single file;
@@ -254,7 +259,8 @@ Each one is usable on its own and comes with tests.
    that lists problems, characters and rank.
 2. **Files** (section 6), done: `mabiscribe.score` reads and saves `.mmi` and `.mne`; `encode`
    writes volumes.
-3. **Play** (section 8): `mabiscribe play song.mmi` from the command line, and MIDI export.
+3. **Play** (section 8), done: `mabiscribe.play`, with `mabiscribe play song.mmi` and
+   `mabiscribe export song.mmi` (to `.mid`, or `.wav` rendered by FluidSynth).
 4. **Editor** (section 7), in PySide6.
 5. **Release:** the editor ships in the same downloads as mabiscribe, as a folder with the LGPL
    notices (section 9).
@@ -267,4 +273,4 @@ Each one is usable on its own and comes with tests.
 | 2 | Is `t` before `&` safe in game text? | Test in game |
 | 3 | Lengths that are not whole ticks, `&` between different pitches, `o0` | Test in game |
 | 4 | Instrument list, numbers and ranges | Community guides, test in game |
-| 5 | Which General MIDI SoundFont to ship | Check licenses |
+| 5 | Which General MIDI SoundFont the Windows editor ships (Linux uses the system's) | Check licenses: FluidR3_GM and MuseScore_General are MIT |
