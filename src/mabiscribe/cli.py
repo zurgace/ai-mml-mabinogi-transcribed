@@ -74,7 +74,20 @@ def summary(report):
     rank = f", fits rank {report['min_rank']}" if report["min_rank"] else ", over rank 1 limits"
     return [f"Wrote {report['output_path']} ({report['duration_s']} s)",
             f"Characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}{rank}",
+            *melody_lines(report.get("melody")),
             *(f"- {line}" for line in report["changes"])]
+
+
+def melody_lines(melody):
+    """Which MIDI track became the melody by its name, and how to choose another."""
+    if not melody:
+        return []
+    silent = melody.get("silent")
+    return [f"- The melody is track {melody['track']}, \"{melody['name']}\", because {melody['why']}."
+            + (f" Where it is silent for a bar or more ({', '.join(silent)}), the melody follows the "
+               "other tracks." if silent else ""),
+            "- To take the melody from another track, use --melody-track and the track's number. "
+            "--json lists the tracks."]
 
 
 def check(argv):

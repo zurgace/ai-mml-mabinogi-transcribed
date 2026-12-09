@@ -113,11 +113,15 @@ The items below keep to three rules:
   - Fine-tune only if it keeps turning requests into the wrong edits. Train it on example requests,
     not on music knowledge.
 
+- [x] **Pick the melody track of a MIDI file from its track names.** Without `--melody-track`, the
+  highest note across all tracks became the melody, which is wrong when strings play above the
+  singer. Done without an LLM, by track names: Vocal, Lead, Melody and the like, in English,
+  Japanese and Korean (`pick_melody()` in `src/mabiscribe/midi.py`). The other tracks fill in where
+  it is silent, and the report says which track it took.
+  - [ ] Try it on real MIDI files from the web, and add the names they use that it misses.
+
 ## Other jobs an SLM could do
 
-- [ ] Pick the melody track of a MIDI file from its track names, such as "Vocal" or "Lead". Without
-  `--melody-track`, the highest note across all tracks becomes the melody. That's wrong when strings
-  play above the singer.
 - [ ] Explain the report in plain words. For example, "it sounds empty" → "46 notes were left out
   because melody mode plays one note at a time; try chords mode".
 

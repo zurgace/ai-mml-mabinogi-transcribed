@@ -1,4 +1,5 @@
 """Read a MIDI file and arrange it into one-note-at-a-time Mabinogi parts."""
+import re
 from collections import Counter
 from dataclasses import dataclass
 
@@ -33,7 +34,7 @@ def read_midi(path):
                 beat = (msg.numerator, msg.denominator)
             elif msg.type in ("note_on", "note_off") and msg.channel != 9:  # channel 10 is GM drums
                 src = i if len(mid.tracks) > 1 else msg.channel  # single-track files: split by channel
-                names[src] = track.name if len(mid.tracks) > 1 else f"channel {msg.channel}"
+                names[src] = decode_name(track.name) if len(mid.tracks) > 1 else f"channel {msg.channel}"
                 key = (msg.channel, msg.note)
                 if key in held:  # a note_off, or the same note struck again
                     notes.append(Note(held.pop(key), t, msg.note, src))
@@ -42,6 +43,61 @@ def read_midi(path):
     counts = Counter(n.track for n in notes)
     tracks = [{"index": i, "name": names[i], "notes": c} for i, c in sorted(counts.items())]
     return notes, sorted(tempos, key=lambda x: x[0]), beat or (4, 4), tracks
+
+
+def decode_name(text):
+    """A track name as it was written. mido reads names as Latin-1, but most non-Latin ones are
+    UTF-8, Shift-JIS (Japanese) or EUC-KR (Korean) bytes."""
+    raw = text.encode("latin1", "replace")
+    if raw.isascii():
+        return text
+    for codec in ("utf-8", "euc-kr", "cp932", "cp949"):
+        try:
+            name = raw.decode(codec)
+        except UnicodeDecodeError:
+            continue
+        if codec == "cp932" and not re.search("[\u3040-\u30ff]", name) and all(
+                c.isascii() or "\xc0" <= c <= "\xff" and c not in "\xd7\xf7" for c in text):
+            break  # Latin letters such as "Mélodie" also read as Shift-JIS kanji; keep them as they are
+        return name
+    return text
+
+
+# Words in track names, in any letter case. A backing word rules a track out.
+SINGING = re.compile(r"vocal|voice|vox|\bsing(?!le)|ボーカル|ヴォーカル|ボイス|歌|うた|보컬|노래|보이스", re.I)
+TUNE = re.compile(r"melod(?!ica)|メロ|主旋律|멜로디|주선율", re.I)
+MAIN = re.compile(r"\blead|\bmain|メイン|リード|메인|리드", re.I)
+BACKING = re.compile(r"back|\bbg|\bbv|chor|choir|harm(?!onica)|\b2nd|second|\bsub|ad.?lib|\bo+hs?\b|\ba+hs?\b"
+                     r"|コーラス|ハモ|ハーモニー|合唱|バック|サブ|코러스|화음|하모니|합창|백|서브", re.I)
+
+
+def name_rank(name):
+    """How surely a track's name marks the melody, and why: 3 the tune or the lead singer, 2 a
+    singer, 1 a lead instrument, 0 not at all."""
+    if BACKING.search(name):
+        return 0, None
+    if TUNE.search(name):
+        return 3, "its name says it carries the tune"
+    if SINGING.search(name):
+        return (3, "its name says it is the lead singer") if MAIN.search(name) else \
+            (2, "its name says it is the singer")
+    return (1, "its name says it leads the song") if MAIN.search(name) else (0, None)
+
+
+def pick_melody(notes, tracks):
+    """The track whose name marks it as the melody, as {"track", "name", "why"}, or None.
+
+    None when no name matches, when two tracks match equally well, or when the track plays for less
+    than a tenth of the song.
+    """
+    ranked = sorted(((*name_rank(t["name"]), t) for t in tracks), key=lambda x: -x[0])
+    if not ranked or not ranked[0][0] or len(ranked) > 1 and ranked[1][0] == ranked[0][0]:
+        return None
+    _, why, track = ranked[0]
+    played = sum(n.end - n.start for n in notes if n.track == track["index"])
+    if played * 10 < max(n.end for n in notes) - min(n.start for n in notes):
+        return None
+    return {"track": track["index"], "name": track["name"], "why": why}
 
 
 def skyline(notes, top=True):
