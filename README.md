@@ -20,6 +20,8 @@ curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed
 
 Then start **mabiscribe** from your app menu. Open a MIDI or audio file to turn it into MML, or a
 `.mmi` or `.mne` score to check its MML. **Copy MML for the game** puts the result on the clipboard.
+**Paste MML…** (or Ctrl+V) saves MML you copied as a score, such as a part copied from a song's
+page on [Musical Nexus](https://musicalnexus.net/): one part at a time, kept as written.
 To hear a score, run `mabiscribe play song.mmi` in a terminal.
 
 - It needs only curl: no git or Python of your own. It brings its own Python, kept apart from the

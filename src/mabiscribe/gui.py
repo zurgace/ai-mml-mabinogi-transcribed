@@ -5,7 +5,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QMainWindow,
                                QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
@@ -13,7 +13,7 @@ from . import convert
 from .audio import EXTENSIONS
 from .cli import summary
 from .mml import RANK_LIMITS
-from .score import check_file
+from .score import TYPES, check_file, save_mml
 
 SONGS = (".mid", ".midi", *EXTENSIONS)
 SCORES = (".mmi", ".mne", ".txt")
@@ -28,6 +28,10 @@ class Window(QMainWindow):
         self.setWindowTitle("mabiscribe")
         self.path = self.mml = None
         self.open = QPushButton("Open a song or score…")
+        self.paste = QPushButton("Paste MML…")
+        self.paste.setShortcut(QKeySequence.Paste)
+        self.paste.setToolTip("Save the MML@...; on the clipboard as a score, "
+                              "such as a part copied from Musical Nexus (Ctrl+V)")
         self.again = QPushButton("Run again")
         self.mode = QComboBox()
         self.mode.addItems(["Melody only", "Melody and chords"])
@@ -38,12 +42,13 @@ class Window(QMainWindow):
                               "Demucs is not installed: run the installer again with --demucs")
         self.report = QPlainTextEdit(readOnly=True)
         self.report.setPlaceholderText("Open a MIDI or audio file to turn it into Mabinogi MML, "
-                                       "or a .mmi or .mne score to check its MML.")
+                                       "or a .mmi or .mne score to check its MML. Copied MML, such as "
+                                       "a part from Musical Nexus? Paste it to save it as a score.")
         self.copy = QPushButton("Copy MML for the game")
         self.folder = QPushButton("Open folder")
 
         options, actions, layout = QHBoxLayout(), QHBoxLayout(), QVBoxLayout()
-        for w in (self.open, self.again):
+        for w in (self.open, self.paste, self.again):
             actions.addWidget(w)
         for w in (self.mode, self.rank, self.split):
             options.addWidget(w)
@@ -59,6 +64,7 @@ class Window(QMainWindow):
         self.setCentralWidget(central)
 
         self.open.clicked.connect(self.choose)
+        self.paste.clicked.connect(self.paste_mml)
         self.again.clicked.connect(lambda: self.run(self.path))
         self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.mml))
         self.folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path.parent))))
@@ -72,6 +78,30 @@ class Window(QMainWindow):
                                               f"Songs and scores ({patterns});;All files (*)")
         if path:
             self.run(Path(path))
+
+    def paste_mml(self):
+        text = QApplication.clipboard().text()
+        if "MML@" not in text.upper():
+            self.report.setPlainText("The clipboard holds no MML@...; text. Copy a part's MML first, "
+                                     "such as with a song's copy button on Musical Nexus.")
+            return
+        start = self.path.parent if self.path else Path.home()
+        path, kind = QFileDialog.getSaveFileName(self, "Save the pasted MML as", str(start / "song.mmi"),
+                                                 "MabiIcco score (*.mmi);;Musical Nexus Editor file (*.mne)")
+        if not path:
+            return
+        path = Path(path)
+        if path.suffix.lower() not in TYPES:  # some file dialogs leave the extension off
+            path = path.with_name(path.name + (".mne" if "mne" in kind else ".mmi"))
+            if path.exists():  # the dialog asked about overwriting the name without it, not this one
+                self.report.setPlainText(f"{path.name} already exists; paste again and pick another name.")
+                return
+        try:
+            save_mml(text, path)
+        except (OSError, ValueError) as e:
+            self.report.setPlainText(f"Could not save {path.name}: {e}")
+            return
+        self.run(path)  # checks the new score, so its problems and rank show
 
     def run(self, path):
         self.path, self.mml = path, None
@@ -99,7 +129,7 @@ class Window(QMainWindow):
         self.busy(False)
 
     def busy(self, busy):
-        for w in (self.open, self.mode, self.rank):
+        for w in (self.open, self.paste, self.mode, self.rank):
             w.setEnabled(not busy)
         self.split.setEnabled(not busy and HAS_DEMUCS)
         self.again.setEnabled(not busy and self.path is not None)

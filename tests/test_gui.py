@@ -37,3 +37,26 @@ def test_window_converts_checks_and_reports_failures(tmp_path):
     (tmp_path / "bad.mid").write_text("not a midi file")
     assert run(window, tmp_path / "bad.mid").startswith("Could not read bad.mid:")
     assert window.again.isEnabled() and window.open.isEnabled()
+
+
+def test_paste_saves_the_clipboard_as_a_score(tmp_path, monkeypatch):
+    window = Window()
+    QApplication.clipboard().setText("MML@t120l8cdef,,;")
+    if QApplication.clipboard().text() != "MML@t120l8cdef,,;":
+        pytest.skip("this offscreen setup has no clipboard")
+    chosen = tmp_path / "pasted"  # as a dialog that leaves the extension off returns it
+    monkeypatch.setattr("mabiscribe.gui.QFileDialog.getSaveFileName", lambda *a: (str(chosen), "*.mmi"))
+    window.paste.click()
+    deadline = time.monotonic() + 30
+    while not window.open.isEnabled() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert (tmp_path / "pasted.mmi").read_text().count("mml-track=MML@t120l8cdef,,,;") == 1
+    assert window.report.toPlainText().endswith("No problems found.")
+
+    window.paste.click()  # pasted.mmi exists now, and the dialog never asked about it
+    assert window.report.toPlainText() == "pasted.mmi already exists; paste again and pick another name."
+
+    QApplication.clipboard().setText("no mml here")
+    window.paste.click()
+    assert window.report.toPlainText().startswith("The clipboard holds no MML@")

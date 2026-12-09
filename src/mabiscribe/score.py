@@ -144,6 +144,26 @@ def save_score(score, path):
         raise ValueError(f"a score must be saved as .mmi or .mne, not {path.name}")
 
 
+def save_mml(text, path):
+    """Save the one MML@...; in a text, such as a part copied from Musical Nexus, as a .mmi or .mne score.
+
+    The parts are kept as written, minus spaces and line breaks, so the score plays as the game would.
+    """
+    path = Path(path)
+    if path.suffix.lower() not in TYPES:
+        raise ValueError(f"a score must be saved as .mmi or .mne, not {path.name}")
+    blocks = re.findall(r"MML@[^;]*;?", text, re.I)
+    if len(blocks) != 1:
+        raise ValueError("there is no MML@ text in it" if not blocks else
+                         f"it holds {len(blocks)} MML@ texts; save one part at a time")
+    read = read_mml(blocks[0])
+    texts = ["".join(t.split()) for t in read.texts]
+    if path.suffix.lower() == ".mne":
+        write_mne(path, texts, path.stem)
+    else:
+        write_mmi(path, texts, list(dict.fromkeys(read.tempos)), path.stem)
+
+
 def check_file(path, exclude_song=False):
     """mabiscribe check: (report lines, whether there were problems), for a score or any text with MML@...;."""
     if Path(path).suffix.lower() not in TYPES:

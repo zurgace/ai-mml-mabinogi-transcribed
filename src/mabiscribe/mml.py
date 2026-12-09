@@ -242,7 +242,7 @@ def write_mne(path, texts, title="", beat=(4, 4), author="", instrument=21):
         ("PART 1 TEMPO_ONLY_MELODY", 0), ("PART 1 SONG_ENABLED", 0), ("PART 1 SONG_VOICE", 120),
         ("PART 1 SONGBIRD_ENABLED", 0), ("PART 1 SONGBIRD", 14),
     ]
-    fields = (list(texts) + ["", "", ""])[:3] + [""]  # melody, chord 1, chord 2, song (unused)
+    fields = (list(texts) + ["", "", "", ""])[:4]  # melody, chord 1, chord 2, song
     wrapped = ["\n".join(t[i:i + 70] for i in range(0, len(t), 70)) for t in fields]
     lines = [f"// {k}: {v}" for k, v in head] + ["MML@" + ",".join(wrapped) + ";"]
     with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -252,7 +252,7 @@ def write_mne(path, texts, title="", beat=(4, 4), author="", instrument=21):
 def write_mmi(path, texts, tempos=(), title="", beat=(4, 4), exclude_song=False, author="", name="Track1",
               program=21):
     """Write a one-track MabiIcco score (.mmi), laid out the way MabiIcco saves one."""
-    fields = (list(texts) + ["", "", ""])[:3] + [""]  # melody, chord 1, chord 2, song (unused)
+    fields = (list(texts) + ["", "", "", ""])[:4]  # melody, chord 1, chord 2, song
     lines = [
         "[mml-score]", "version=1", f"title={' '.join(title.split())}", f"author={' '.join(author.split())}",
         f"time={beat[0]}/{beat[1]}", "tempo=" + ",".join(f"{t}T{b}" for t, b in tempos),
