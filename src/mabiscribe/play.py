@@ -60,6 +60,8 @@ def default_sounds():
 
 
 def _synth(sounds, **settings):
+    if sounds and not os.path.isfile(sounds):
+        raise FileNotFoundError(f"there is no sound bank at {sounds}")
     try:
         import fluidsynth
     except ImportError as e:  # pyfluidsynth missing, or it found no FluidSynth library
@@ -68,8 +70,6 @@ def _synth(sounds, **settings):
     if not sounds:
         raise FileNotFoundError(f"there is no General MIDI SoundFont here. {PLAY_INSTALL} "
                                 "Or choose a sound bank of your own with --sounds FILE.")
-    if not os.path.isfile(sounds):
-        raise FileNotFoundError(f"there is no sound bank at {sounds}")
     synth = fluidsynth.Synth(gain=0.5, **settings)
     if synth.sfload(str(sounds)) == -1:
         synth.delete()
