@@ -19,7 +19,9 @@ for arg in "$@"; do
 	--demucs) mkdir -p "$APP" && touch "$APP/with-demucs" ;;
 	--uninstall)
 		rm -rf "$APP" "$MENU"
-		if [ -L "$BIN/mabiscribe" ]; then rm -f "$BIN/mabiscribe"; fi
+		for cmd in mabiscribe mabiscribe-mcp mabiscribe-http; do
+			if [ -L "$BIN/$cmd" ]; then rm -f "$BIN/$cmd"; fi
+		done
 		echo "mabiscribe removed. FluidSynth and its SoundFont came from your package manager, so they stay."
 		exit 0 ;;
 	*) echo "install.sh: unknown option $arg (use --demucs or --uninstall)" >&2; exit 2 ;;
@@ -42,7 +44,8 @@ UV="$APP/uv/uv"
 rm -rf "$APP/venv"
 "$UV" venv -q --managed-python --python 3.14 "$APP/venv"
 PY="$APP/venv/bin/python"
-extras=audio,gui
+# mcp: the MCP server an LLM agent attaches to (docs/attach-an-llm.md).
+extras=audio,gui,mcp
 if [ -e "$APP/with-demucs" ]; then extras="$extras,separate"; fi
 "$UV" pip install --python "$PY" --refresh-package mabiscribe "mabiscribe[$extras] @ $SOURCE"
 # Basic Pitch without its own requirements, which pull in TensorFlow (see the README).
@@ -71,7 +74,7 @@ yourself; nothing else needs doing after it." >&2
 	fi
 fi
 
-ln -sf "$APP/venv/bin/mabiscribe" "$BIN/mabiscribe"
+for cmd in mabiscribe mabiscribe-mcp mabiscribe-http; do ln -sf "$APP/venv/bin/$cmd" "$BIN/$cmd"; done
 cat >"$MENU" <<END
 [Desktop Entry]
 Type=Application
