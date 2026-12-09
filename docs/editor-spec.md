@@ -225,13 +225,18 @@ range.
 
 ## 9. Platform
 
-**Decision needed:**
+**Decided: Python with PySide6 (Qt), playing sound through FluidSynth.** This reuses mabiscribe
+directly, keeps one language, and ships in the same release.
 
-- **Recommended: Python with PySide6 (Qt, LGPL), playing sound through FluidSynth (LGPL).** It
-  reuses mabiscribe directly, keeps one language, and ships through the same PyInstaller release.
-- **Alternative: a web app.** It runs anywhere with nothing to install and can use MIT libraries
-  such as `@logue/smfplayer`. However, mabiscribe's Python would have to be ported or run in the
-  browser, and audio transcription would not run there.
+- The editor's packages are an optional extra, `pip install ".[editor]"`: PySide6 (LGPL-3.0) and
+  pyfluidsynth (MIT). That way the command line stays light.
+- PySide6 needs Python 3.10 or newer; mabiscribe's core stays on 3.9 or newer, as the `mcp` extra does.
+- pyfluidsynth only wraps the FluidSynth library (LGPL-2.1), which pip does not install. On Linux it
+  comes from the system's package manager; on Windows the release ships its DLLs.
+- Qt and FluidSynth are LGPL. Linking them is fine, but users must be able to swap in their own
+  copies, so:
+  - the editor's download is a folder (PyInstaller's `--onedir`), not a single file;
+  - it includes both licenses and says where to get Qt's and FluidSynth's source.
 
 ## 10. Milestones
 
@@ -241,8 +246,9 @@ Each one is usable on its own and comes with tests.
    lists problems, characters and rank.
 2. **Files** (section 6): read `.mmi` and `.mne`; `encode` writes volumes.
 3. **Play** (section 8): `mabiscribe play song.mmi` from the command line, and MIDI export.
-4. **Editor** (section 7), on the platform chosen in section 9.
-5. **Release:** the editor ships in the same downloads as mabiscribe.
+4. **Editor** (section 7), in PySide6.
+5. **Release:** the editor ships in the same downloads as mabiscribe, as a folder with the LGPL
+   notices (section 9).
 
 ## 11. Open questions
 
@@ -253,4 +259,3 @@ Each one is usable on its own and comes with tests.
 | 3 | Lengths that are not whole ticks, `&` between different pitches, `o0` | Test in game |
 | 4 | Instrument list, numbers and ranges | Community guides, test in game |
 | 5 | Which General MIDI SoundFont to ship | Check licenses |
-| 6 | Platform (section 9) | Your decision |
