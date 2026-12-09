@@ -34,7 +34,9 @@ The items below keep to three rules:
   - Match each game instrument to its place in that file, with the number `.mmi` and `.mne` files
     use for it and the notes it can play (open question 4 in `docs/editor-spec.md`). Learn these by
     testing in game or in a running editor, never from MabiIcco's source.
-  - Choose an instrument for each part in the window, and move notes into its range.
+  - Choose the instrument in the window. A score scroll plays on one instrument, the one the player
+    holds, so it's one choice for all three parts (`Score.program`). Check which instruments play
+    only the melody, and move notes into the instrument's range.
   - Without the game's file, use the nearest General MIDI instrument rather than a piano.
 - [ ] **More file formats.** Read opus, m4a, webm, mkv and mp4 by converting them to a temporary WAV
   with ffmpeg first; nothing after that step changes. `install.sh` installs ffmpeg from the package
