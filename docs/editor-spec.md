@@ -227,7 +227,8 @@ Playback needs instrument sounds that we may ship, or that the user supplies.
 
 On Linux the General MIDI SoundFont comes from the system's package manager, as FluidSynth does:
 `install.sh` installs `soundfont-fluid` on Arch or `fluid-soundfont-gm` elsewhere, both FluidR3_GM
-(MIT). So mabiscribe ships no sounds there. The Windows editor will have to ship one (milestone 5).
+(MIT). So mabiscribe ships no sounds there. The Windows download ships Fluid (R3) Mono GM (MIT,
+24 MB), the SF3 version MuseScore made, taken with its copyright file from the Debian package.
 
 **Open:** the game's instruments, their numbers in `.mmi` and `.mne` files, and each one's playable
 range. Until then every part plays as General MIDI program 0, a piano.
@@ -245,7 +246,12 @@ directly, keeps one language, and ships in the same release.
   the app menu entry. Qt and FluidSynth stay separate shared libraries there, as the LGPL needs.
 - pyfluidsynth only wraps the FluidSynth library (LGPL-2.1), which pip does not install. On Linux it
   comes from the system's package manager: `install.sh` installs it with `sudo`, which asks for the
-  password once, and carries on without it if that fails. On Windows the release ships its DLLs.
+  password once, and carries on without it if that fails. On Windows the release ships FluidSynth's
+  own Windows build (`libfluidsynth-3.dll` and `sndfile.dll`) in a `fluidsynth` folder.
+- On Windows, `packaging/build.sh` builds an Inno Setup installer, `mabiscribe-setup.exe`. It asks
+  where to install first, refuses a folder it could not write to or whose path is too long, needs no
+  administrator rights, adds a Start menu entry and the `mabiscribe` command, and updates or repairs
+  an installation when run again. The build installs it silently and uses it before it is released.
 - Qt and FluidSynth are LGPL. Linking them is fine, but users must be able to swap in their own
   copies, so:
   - the editor's Windows download is a folder (PyInstaller's `--onedir`), not a single file;
@@ -273,4 +279,4 @@ Each one is usable on its own and comes with tests.
 | 2 | Is `t` before `&` safe in game text? | Test in game |
 | 3 | Lengths that are not whole ticks, `&` between different pitches, `o0` | Test in game |
 | 4 | Instrument list, numbers and ranges | Community guides, test in game |
-| 5 | Which General MIDI SoundFont the Windows editor ships (Linux uses the system's) | Check licenses: FluidR3_GM and MuseScore_General are MIT |
+| 5 | Is there a better General MIDI SoundFont to ship on Windows than Fluid (R3) Mono GM? | Listen; MuseScore_General is also MIT |

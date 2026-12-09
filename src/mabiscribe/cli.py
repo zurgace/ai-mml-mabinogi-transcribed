@@ -10,6 +10,11 @@ from .score import check_file, read_score
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    for stream in (sys.stdout, sys.stderr):
+        # On Windows, output piped or saved to a file uses a code page that may lack the Korean or
+        # Japanese in a file name, and printing it would fail.
+        if stream and stream.encoding.lower() != "utf-8":
+            stream.reconfigure(encoding="utf-8")
     if argv[:1] == ["check"]:
         return check(argv[1:])
     if argv[:1] in (["play"], ["export"]):

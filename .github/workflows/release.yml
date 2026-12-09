@@ -1,5 +1,5 @@
-# Builds a standalone mabiscribe for Windows (Linux installs with install.sh instead).
-# Push a tag such as v0.1 to publish it as a GitHub release (v0.x tags are marked as beta pre-releases).
+# Builds the Windows installer, dist/mabiscribe-setup.exe (Linux installs with install.sh instead).
+# Push a tag such as v0.0.1 to publish it as a GitHub release (v0.x tags are marked as pre-releases).
 # "Run workflow" on the Actions tab builds it without a release (download it from the run's page).
 name: Release
 
@@ -13,30 +13,37 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      matrix:
-        os: [windows-2022]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: packaging/build.sh
+      - name: Test
         shell: bash
+        run: |
+          python -m pip install -q ".[test,gui]"
+          python -m pytest -q
+      - name: Build and check the installer
+        shell: bash
+        run: packaging/build.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: mabiscribe-${{ matrix.os }}
-          path: dist/mabiscribe-*.*
+          name: mabiscribe-windows
+          path: dist/mabiscribe-setup.exe
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
-      - run: gh release create "${{ github.ref_name }}" mabiscribe-windows.zip --repo "${{ github.repository }}" --title "mabiscribe ${{ github.ref_name }}" --generate-notes ${{ startsWith(github.ref_name, 'v0.') && '--prerelease' || '' }}
+          name: mabiscribe-windows
+      - run: >-
+          gh release create "$TAG" mabiscribe-setup.exe --title "mabiscribe $TAG (alpha)"
+          --notes-file packaging/release-notes.md ${{ startsWith(github.ref_name, 'v0.') && '--prerelease' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
