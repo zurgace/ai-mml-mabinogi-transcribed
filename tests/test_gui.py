@@ -112,3 +112,38 @@ def test_the_start_up_check_names_a_newer_release_quietly(monkeypatch):
         app.processEvents()
         time.sleep(0.01)
     assert window.upgrade.text() == "Update to v9.9.9"
+
+
+def test_a_file_dropped_on_the_window_opens(tmp_path):
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    def mime(*paths):
+        data = QMimeData()
+        data.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
+        return data
+
+    def enter(data):
+        # QDragEnterEvent's constructor is deprecated; the window reads only what the two share
+        event = QDropEvent(QPointF(10, 10), Qt.CopyAction, data, Qt.LeftButton, Qt.NoModifier)
+        event.ignore()
+        window.dragEnterEvent(event)
+        return event.isAccepted()
+
+    window = Window()
+    assert window.acceptDrops()
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 60), (1, 1, 64)])
+    assert enter(mime(song)) and enter(mime(tmp_path / "clip.webm"))
+    assert not enter(mime(tmp_path / "notes.pdf"))  # not a song or score
+    assert not enter(mime(song, song))  # one at a time
+
+    data = mime(song)  # kept: the event doesn't own it
+    window.dropEvent(QDropEvent(QPointF(10, 10), Qt.CopyAction, data, Qt.LeftButton, Qt.NoModifier))
+    assert not window.open.isEnabled()  # working on it
+    assert not enter(mime(song))  # nothing more is taken while it works
+    deadline = time.monotonic() + 30
+    while not window.open.isEnabled() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert window.report.toPlainText().startswith(f"Wrote {tmp_path / 'song.mmi'}")
+    assert window.mml == "MML@ce,,;"

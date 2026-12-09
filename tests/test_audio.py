@@ -1,13 +1,16 @@
 """Audio input. The end-to-end tests run only where the audio extra is installed (see README)."""
 import importlib.util
 import math
+import shutil
 import struct
+import subprocess
 import wave
 
 import pytest
 
 from mabiscribe import convert
-from mabiscribe.audio import audible, beat_clock
+from mabiscribe import audio
+from mabiscribe.audio import audible, beat_clock, to_wav
 from mabiscribe.midi import Note
 from test_mabiscribe import decode, parts
 
@@ -16,6 +19,7 @@ needs_basic_pitch = pytest.mark.skipif(not has_basic_pitch, reason="needs the au
 # Demucs downloads its model (80 MB) the first time
 needs_demucs = pytest.mark.skipif(not (has_basic_pitch and importlib.util.find_spec("demucs")),
                                   reason="needs the audio and separate extras")
+needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 TWINKLE = [60, 60, 67, 67, 69, 69, 67, 65, 65, 64, 64, 62, 62, 60]  # quarter notes, the 7th and last held
 
 
@@ -46,6 +50,83 @@ def write_wav(path, notes, bpm, rate=22050):
         w.setframerate(rate)
         w.writeframes(b"".join(struct.pack("<h", int(x / peak * 30000)) for x in buf))
     return path
+
+
+# How each new format is made for the tests: (sound codec, video codec or None)
+FORMATS = {".opus": ("libopus", None), ".m4a": ("aac", None), ".webm": ("libopus", "libvpx"),
+           ".mkv": ("libvorbis", "mpeg4"), ".mp4": ("aac", "mpeg4")}
+
+
+def ffmpeg_file(out, sound=None, codec=None, video=None, seconds=1):
+    """Encode a file with ffmpeg: a 440 Hz tone, or the WAV file `sound`, with an optional silent picture."""
+    args = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y"]
+    if sound:
+        args += ["-i", str(sound)]
+    elif codec:
+        args += ["-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}"]
+    if video:
+        args += ["-f", "lavfi", "-i", f"color=size=64x64:rate=10:duration={seconds}", "-c:v", video]
+    if codec:
+        args += ["-c:a", codec]
+    if subprocess.run(args + ["-shortest", str(out)], capture_output=True).returncode:
+        pytest.skip(f"this ffmpeg can't write {out.suffix} with {codec} and {video}")
+    return out
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("ext", FORMATS)
+def test_ffmpeg_turns_each_new_format_into_a_wav_that_sounds_the_same(tmp_path, ext):
+    np = pytest.importorskip("numpy")
+    sf = pytest.importorskip("soundfile")
+    src = ffmpeg_file(tmp_path / f"tone{ext}", None, *FORMATS[ext])
+    wav = to_wav(src, tmp_path / "out.wav")
+    y, rate = sf.read(str(wav))
+    assert rate == 44100 and y.shape[1] == 2 and len(y) / rate == pytest.approx(1, abs=0.1)
+    spectrum = np.abs(np.fft.rfft(y[:, 0]))
+    assert np.argmax(spectrum) * rate / len(y) == pytest.approx(440, abs=3)
+
+
+@needs_ffmpeg
+def test_a_video_without_sound_says_so(tmp_path):
+    src = tmp_path / "silent.mp4"
+    if subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                       "color=size=64x64:rate=10:duration=1", "-c:v", "mpeg4", str(src)]).returncode:
+        pytest.skip("this ffmpeg can't write mp4 video")
+    with pytest.raises(ValueError, match="^silent.mp4 has no sound in it$"):
+        to_wav(src, tmp_path / "out.wav")
+    (tmp_path / "junk.m4a").write_text("not a sound file")
+    with pytest.raises(ValueError, match="^could not read junk.m4a: it may be damaged"):
+        to_wav(tmp_path / "junk.m4a", tmp_path / "out.wav")
+
+
+@needs_ffmpeg
+def test_a_file_named_like_one_libsndfile_reads_goes_through_ffmpeg_when_it_must(tmp_path, monkeypatch):
+    pytest.importorskip("soundfile")
+    wav = write_wav(tmp_path / "a.wav", [(0, 1, 60)], 120)
+    assert audio.readable(wav, tmp_path) == wav  # read as it is
+    fake = ffmpeg_file(tmp_path / "really-aac.m4a", wav, "aac")
+    fake = fake.rename(tmp_path / "song.mp3")
+    assert audio.readable(fake, tmp_path) == tmp_path / "sound.wav"
+    monkeypatch.setattr(audio, "ffmpeg", lambda: None)
+    with pytest.raises(ValueError, match="^could not read song.mp3: it may be damaged, or not really mp3 inside. "
+                                         "To read mp3 files, mabiscribe needs a program called ffmpeg"):
+        audio.readable(fake, tmp_path)
+
+
+def test_without_ffmpeg_it_says_how_to_install_it(tmp_path, monkeypatch):
+    tools = {"apt-get": "/usr/bin/apt-get"}
+    monkeypatch.setattr(audio.shutil, "which", tools.get)
+    monkeypatch.setattr(audio.sys, "platform", "linux")
+    with pytest.raises(FileNotFoundError) as e:
+        to_wav(tmp_path / "song.m4a", tmp_path / "out.wav")
+    assert str(e.value) == ("To read m4a files, mabiscribe needs a program called ffmpeg, which isn't installed. "
+                            "To install it, paste this into a terminal:\n  sudo apt install ffmpeg\n"
+                            "Then open the file again.")
+    tools["pacman"] = "/usr/bin/pacman"
+    assert "\n  sudo pacman -S ffmpeg\n" in audio.ffmpeg_missing("song.webm")
+    monkeypatch.setattr(audio.sys, "platform", "win32")
+    assert audio.ffmpeg_missing("a.mp4") == ("mabiscribe can't read mp4 files on Windows yet. "
+                                             "Use an mp3, wav, flac or ogg file instead.")
 
 
 def test_beat_clock_makes_each_beat_a_quarter_note():
@@ -109,6 +190,16 @@ def test_a_recorded_melody_comes_back_note_for_note(tmp_path):
     assert [e - s for s, e, _ in melody] == [96 * (2 if i in (6, 13) else 1) for i in range(14)]
     assert abs(r["tempo_bpm"] - 100) <= 2 and r["changes"][0].startswith("Transcribed 14 notes")
     assert r["tracks"] == [{"index": 1, "name": "audio", "notes": 14, "faint": 0}]
+
+
+@needs_basic_pitch
+@needs_ffmpeg
+def test_a_melody_in_a_video_file_comes_back_note_for_note(tmp_path):
+    song = ffmpeg_file(tmp_path / "twinkle.mp4", write_wav(tmp_path / "twinkle.wav", phrase(), 100),
+                       "aac", "mpeg4", seconds=10)
+    r = convert(song)
+    assert [p for _, _, p in decode(parts(r)[0])[0]] == TWINKLE
+    assert r["output_path"] == str(tmp_path / "twinkle.mmi")
 
 
 @needs_basic_pitch

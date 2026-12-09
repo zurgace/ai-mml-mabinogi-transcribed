@@ -1,6 +1,7 @@
 # mabiscribe
 
-Turn a MIDI file or a recording (mp3, wav, flac, ogg) into Mabinogi MML you can play in game.
+Turn a MIDI file, a recording (mp3, wav, flac, ogg, opus, m4a) or a video's sound (webm, mkv, mp4)
+into Mabinogi MML you can play in game.
 mabiscribe writes a score (`.mmi`) or a Musical Nexus Editor file (`.mne`) that you open in an MML
 editor to listen to the result, tweak it and copy the MML from there. No editor comes with mabiscribe;
 see [Editors](#editors) for free ones.
@@ -18,8 +19,8 @@ Paste this into a terminal:
 curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed/main/install.sh | sh
 ```
 
-Then start **mabiscribe** from your app menu. Open a MIDI or audio file to turn it into MML, or a
-`.mmi` or `.mne` score to check its MML. **Copy MML for the game** puts the result on the clipboard.
+Then start **mabiscribe** from your app menu. Open a MIDI, audio or video file to turn it into MML,
+or a `.mmi` or `.mne` score to check its MML. You can also drag a file onto the window. **Copy MML for the game** puts the result on the clipboard.
 **Paste MML…** (or Ctrl+V) saves MML you copied as a score, such as a part copied from a song's
 page on [Musical Nexus](https://musicalnexus.net/): one part at a time, kept as written.
 To hear a score, run `mabiscribe play song.mmi` in a terminal.
@@ -29,9 +30,13 @@ To hear a score, run `mabiscribe play song.mmi` in a terminal.
   the app menu entry and the `mabiscribe` commands in `~/.local/bin`
   (`mabiscribe-mcp` and `mabiscribe-http` are for [LLM agents](docs/attach-an-llm.md)).
 - The first time, it asks for your password once: it installs FluidSynth and a General MIDI
-  SoundFont (instrument sounds) with your system's package manager, to play songs with. On Arch that
-  is `sudo pacman -S fluidsynth soundfont-fluid`. If that step fails, the rest still installs, and it
-  shows the command to run yourself.
+  SoundFont (instrument sounds) to play songs with, and ffmpeg to read opus, m4a and video files,
+  with your system's package manager. On Arch that is
+  `sudo pacman -S fluidsynth soundfont-fluid ffmpeg`. If that step fails, the rest still installs,
+  and it shows the command to run yourself.
+- On Fedora it installs Fedora's own `ffmpeg-free`. If that can't read m4a or mp4 files, the
+  installer says so: install the full ffmpeg from [RPM Fusion](https://rpmfusion.org/Configuration)
+  with `sudo dnf swap ffmpeg-free ffmpeg --allowerasing`.
 - To update, click **Scan for updates** at the top left of the window: it says whether a newer
   release is out and installs it if you agree. Or run the same command again, which also repairs
   it: it starts over each time.
@@ -67,6 +72,8 @@ has an installer that brings everything mabiscribe needs. While in alpha, releas
   `mabiscribe-setup.exe` again, which also repairs it.
 - To remove it, use **Settings > Apps**.
 - Splitting instruments with Demucs (`--separate`) is not in the Windows download.
+- Opus, m4a and video files (webm, mkv, mp4) don't open on Windows yet: the installer doesn't bring
+  ffmpeg yet. Use mp3, wav, flac or ogg.
 
 ## Install from source
 
@@ -109,6 +116,12 @@ new Pythons and breaks with numpy 2. mabiscribe runs the ONNX model that ships w
 pip install ".[audio]"
 pip install --no-deps basic-pitch==0.4.0
 ```
+
+mp3, wav, flac and ogg are read as they are. Opus, m4a, webm, mkv and mp4 also need
+[ffmpeg](https://ffmpeg.org/) from your system (`sudo pacman -S ffmpeg` on Arch,
+`sudo apt install ffmpeg` on Ubuntu): mabiscribe turns the file's first sound track into a
+temporary WAV file with it first, and reads that. In Python, `mabiscribe.audio.to_wav(path, out)`
+does that step on its own.
 
 Tested on Linux with Python 3.9, 3.13 and 3.14. Audio needs Python 3.14 or older, as onnxruntime,
 which runs Basic Pitch's model, has no build for newer Pythons yet. If your system's Python is newer,
@@ -224,6 +237,9 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
    saved file keeps every change in the melody, tied across notes, the way MabiIcco saves files.
 
 A recording is turned into notes like this, then goes through steps 2 to 5:
+
+- An opus, m4a, webm, mkv or mp4 file, or one that libsndfile can't read, becomes a temporary WAV
+  file first, with ffmpeg. Everything below reads that file.
 
 - librosa finds the beats. Each beat becomes a quarter note, so notes keep to the music's own timing
   even where it drifts. The score gets one tempo, the average beat.

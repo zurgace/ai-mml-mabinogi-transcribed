@@ -35,7 +35,8 @@ change in any part sets the tempo for the whole score scroll (confirmed by Opalt
 
 **Version 1 does this:**
 
-1. Opens `.mmi`, `.mne` and MIDI files, and audio through mabiscribe's transcription.
+1. Opens `.mmi`, `.mne` and MIDI files, and audio and video files through mabiscribe's
+   transcription, from **Open** or dropped onto the window.
 2. Shows one score scroll (melody, chord 1, chord 2) as a piano roll and as MML text, kept in sync.
 3. Edits notes, rests and tempo changes.
 4. Plays the score.
@@ -175,6 +176,8 @@ there are more blocks, and ignores the rest. (`TPQN` does not matter: MML length
 
 These come through mabiscribe's existing `read_midi`, `arrange` and audio code, with the options the
 command line has.
+Audio and video files are the types in `EXTENSIONS` in `src/mabiscribe/audio.py`. Opus, m4a, webm,
+mkv and mp4 go through ffmpeg (`to_wav`) into a temporary WAV file first.
 
 ### 6.4 Our own format
 
