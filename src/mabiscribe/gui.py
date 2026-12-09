@@ -46,8 +46,8 @@ class Window(QMainWindow):
         self.split.setToolTip("Uses Demucs; slow" if HAS_DEMUCS else
                               "Demucs is not installed: run the installer again with --demucs")
         self.report = QPlainTextEdit(readOnly=True)
-        self.report.setPlaceholderText("Open a MIDI or audio file to turn it into Mabinogi MML, "
-                                       "or a .mmi or .mne score to check its MML. Copied MML, such as "
+        self.report.setPlaceholderText("Open a MIDI, audio or video file, or drop one here, to turn it into "
+                                       "Mabinogi MML, or a .mmi or .mne score to check its MML. Copied MML, such as "
                                        "a part from Musical Nexus? Paste it to save it as a score.")
         self.copy = QPushButton("Copy MML for the game")
         self.folder = QPushButton("Open folder")
@@ -93,6 +93,7 @@ class Window(QMainWindow):
         self.play.clicked.connect(self.play_or_pause)
         self.stop.clicked.connect(self.stop_playing)
         self.ticker.timeout.connect(self.show_where)
+        self.setAcceptDrops(True)  # a file dropped on the window opens like Open a song or score…
         self.busy(False)
 
     def choose(self):
@@ -102,6 +103,23 @@ class Window(QMainWindow):
                                               f"Songs and scores ({patterns});;All files (*)")
         if path:
             self.run(Path(path))
+
+    def dropped(self, event):
+        """The file being dragged onto the window, if it's one the window opens and it isn't busy."""
+        urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
+        path = Path(urls[0].toLocalFile()) if len(urls) == 1 and urls[0].isLocalFile() else None
+        if path and path.suffix.lower() in SONGS + SCORES and self.open.isEnabled():
+            return path
+
+    def dragEnterEvent(self, event):
+        if self.dropped(event):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        path = self.dropped(event)
+        if path:
+            event.acceptProposedAction()
+            self.run(path)
 
     def paste_mml(self):
         text = QApplication.clipboard().text()

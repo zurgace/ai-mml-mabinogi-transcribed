@@ -42,10 +42,17 @@ The items below keep to three rules:
     holds, so it's one choice for all three parts (`Score.program`). Check which instruments play
     only the melody, and move notes into the instrument's range.
   - Without the game's file, use the nearest General MIDI instrument rather than a piano.
-- [ ] **More file formats.** Read opus, m4a, webm, mkv and mp4 by converting them to a temporary WAV
+- [x] **More file formats.** Read opus, m4a, webm, mkv and mp4 by converting them to a temporary WAV
   with ffmpeg first; nothing after that step changes. `install.sh` installs ffmpeg from the package
   manager, as it does FluidSynth, and the Windows installer ships an LGPL build. Also open a file
-  dropped onto the window.
+  dropped onto the window. Done on Linux: `to_wav()` in `src/mabiscribe/audio.py` does the
+  conversion, for the YouTube links item to call too.
+  - [ ] Windows: ship an LGPL build of ffmpeg (no `--enable-gpl`, `--enable-nonfree` or x264) in
+    the installer, with its notice and source link in `packaging/NOTICE.txt`. `ffmpeg()` in
+    `audio.py` finds it only on the PATH today, so also look beside the program. Then change
+    `ffmpeg_missing()`'s Windows message, which says these files don't open on Windows yet.
+  - [ ] Fedora: check on a real install that `ffmpeg-free` reads m4a. The installer warns when
+    ffmpeg has no AAC decoder, and points to RPM Fusion.
 - [ ] **YouTube links.** A box to paste a link into.
   - The first time, download the official yt-dlp and Deno into mabiscribe's folder. Since yt-dlp
     2025.11.12, YouTube needs a JavaScript runtime, and Deno is the one yt-dlp recommends.

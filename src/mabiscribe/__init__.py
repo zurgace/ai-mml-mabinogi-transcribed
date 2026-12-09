@@ -14,7 +14,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
             melody_track=None, title=None, exclude_song=False, separate=False):
     """Convert a MIDI or audio file into a MabiIcco score (.mmi) and return a JSON-ready report.
 
-    Audio (.wav, .mp3, .flac, .ogg) needs the audio extra; see AUDIO_INSTALL in audio.py.
+    Audio (.wav, .mp3, .flac, .ogg) needs the audio extra; see AUDIO_INSTALL in audio.py. Other
+    audio and video files (.opus, .m4a, .webm, .mkv, .mp4) also need ffmpeg (see audio.to_wav).
 
     output_path: default is the input with .mmi; a path ending in .mne writes a Musical Nexus
     Editor file instead.

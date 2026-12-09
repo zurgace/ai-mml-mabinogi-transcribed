@@ -22,7 +22,7 @@ for arg in "$@"; do
 		for cmd in mabiscribe mabiscribe-mcp mabiscribe-http; do
 			if [ -L "$BIN/$cmd" ]; then rm -f "$BIN/$cmd"; fi
 		done
-		echo "mabiscribe removed. FluidSynth and its SoundFont came from your package manager, so they stay."
+		echo "mabiscribe removed. FluidSynth, its SoundFont and ffmpeg came from your package manager, so they stay."
 		exit 0 ;;
 	*) echo "install.sh: unknown option $arg (use --demucs or --uninstall)" >&2; exit 2 ;;
 	esac
@@ -57,21 +57,36 @@ if ! "$PY" -c "import mabiscribe.gui"; then
 	exit 1
 fi
 
-# Playing songs needs FluidSynth and a General MIDI SoundFont, which only the system's package manager has.
-if ! "$PY" -c "import fluidsynth, mabiscribe.play as p; assert p.default_sounds()" 2>/dev/null; then
-	if command -v pacman >/dev/null; then set -- pacman -S --needed --noconfirm fluidsynth soundfont-fluid
-	elif command -v apt-get >/dev/null; then set -- apt-get install -y libfluidsynth3 fluid-soundfont-gm
-	elif command -v dnf >/dev/null; then set -- dnf install -y fluidsynth-libs fluid-soundfont-gm
+# Playing songs needs FluidSynth and a General MIDI SoundFont, and reading opus, m4a and video files
+# needs ffmpeg. Only the system's package manager has them.
+sounds= video=
+if ! "$PY" -c "import fluidsynth, mabiscribe.play as p; assert p.default_sounds()" 2>/dev/null; then sounds=1; fi
+if ! command -v ffmpeg >/dev/null; then video=1; fi
+if [ -n "$sounds$video" ]; then
+	# ${x:+...} adds those packages only when x is set; Fedora's own ffmpeg is called ffmpeg-free.
+	if command -v pacman >/dev/null; then
+		set -- pacman -S --needed --noconfirm ${sounds:+fluidsynth soundfont-fluid} ${video:+ffmpeg}
+	elif command -v apt-get >/dev/null; then
+		set -- apt-get install -y ${sounds:+libfluidsynth3 fluid-soundfont-gm} ${video:+ffmpeg}
+	elif command -v dnf >/dev/null; then
+		set -- dnf install -y ${sounds:+fluidsynth-libs fluid-soundfont-gm} ${video:+ffmpeg-free}
 	else set --; fi
+	what="${sounds:+playing songs needs FluidSynth and a General MIDI SoundFont}"
+	what="$what${sounds:+${video:+, and }}${video:+reading opus, m4a and video files needs ffmpeg}"
 	if [ $# -gt 0 ]; then
-		echo "Playing songs needs FluidSynth and a General MIDI SoundFont from your system. Installing them:
+		echo "Some parts come from your system: $what. Installing them:
   sudo $*"
 		# </dev/null: this script itself may be arriving on stdin. sudo asks for the password on the terminal.
-		sudo "$@" </dev/null || echo "That did not work, so mabiscribe cannot play songs yet. Run the command above
-yourself; nothing else needs doing after it." >&2
+		sudo "$@" </dev/null || echo "That did not work, so those parts of mabiscribe won't work yet. Run the command
+above yourself; nothing else needs doing after it." >&2
 	else
-		echo "To play songs, install FluidSynth and a General MIDI SoundFont with your package manager." >&2
+		echo "Some parts come from your system: $what. Install them with your package manager." >&2
 	fi
+fi
+# Fedora's own ffmpeg-free may not read the AAC sound in m4a and mp4 files; RPM Fusion's ffmpeg does.
+if command -v ffmpeg >/dev/null && ! ffmpeg -hide_banner -decoders 2>/dev/null | grep -q ' aac '; then
+	echo "Your ffmpeg can't read m4a or mp4 files. On Fedora, add RPM Fusion (https://rpmfusion.org/Configuration),
+then run: sudo dnf swap ffmpeg-free ffmpeg --allowerasing" >&2
 fi
 
 for cmd in mabiscribe mabiscribe-mcp mabiscribe-http; do ln -sf "$APP/venv/bin/$cmd" "$BIN/$cmd"; done

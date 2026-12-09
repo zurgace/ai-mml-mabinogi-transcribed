@@ -22,7 +22,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(
         prog="mabiscribe",
         description="Turn a MIDI or audio file into Mabinogi MML, saved as a MabiIcco (.mmi) score.")
-    p.add_argument("input", help="MIDI file (.mid) or audio file (.wav, .mp3, .flac, .ogg)")
+    p.add_argument("input", help="MIDI file (.mid), or audio or video file (.wav, .mp3, .flac, .ogg; with ffmpeg also .opus, .m4a, .webm, .mkv, .mp4)")
     p.add_argument("-o", "--output", help="where to write the .mmi file (default: next to the input); "
                                           "a name ending in .mne writes a Musical Nexus Editor file")
     p.add_argument("--mode", choices=("melody", "chords"), default="melody",
