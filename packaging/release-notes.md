@@ -10,7 +10,7 @@ what it writes before relying on it, and please report problems in the
 3. Choose where to install it (the folder it suggests is fine), then click **Install**.
 4. Start **mabiscribe** from the Start menu.
 
-mabiscribe's window tells you when a newer version is out: click it to update. If anything
+To update, click **Scan for updates** at the top left of mabiscribe's window. If anything
 goes wrong, run the newest mabiscribe-setup.exe again. To remove it, use **Settings > Apps**.
 
 ### Linux

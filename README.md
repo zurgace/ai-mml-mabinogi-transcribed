@@ -32,8 +32,9 @@ To hear a score, run `mabiscribe play song.mmi` in a terminal.
   SoundFont (instrument sounds) with your system's package manager, to play songs with. On Arch that
   is `sudo pacman -S fluidsynth soundfont-fluid`. If that step fails, the rest still installs, and it
   shows the command to run yourself.
-- When a new release is out, the window says so at the top when it starts: click it to update. Or
-  run the same command again, which also repairs it: it starts over each time.
+- To update, click **Scan for updates** at the top left of the window: it says whether a newer
+  release is out and installs it if you agree. Or run the same command again, which also repairs
+  it: it starts over each time.
 - To also split instruments before transcribing audio ([Demucs](#for-audio-input), about 5 GB more),
   run it once with `--demucs`; later runs keep it:
 
@@ -61,8 +62,9 @@ has an installer that brings everything mabiscribe needs. While in alpha, releas
 
 - It also adds the `mabiscribe` command for Command Prompt and PowerShell windows opened after
   installing, such as `mabiscribe play song.mmi` to hear a score.
-- When a new release is out, the window says so at the top when it starts: click it to update, and
-  it opens again when done. Or run the newest `mabiscribe-setup.exe` again, which also repairs it.
+- To update, click **Scan for updates** at the top left of the window: it says whether a newer
+  release is out and installs it if you agree, then opens again. Or run the newest
+  `mabiscribe-setup.exe` again, which also repairs it.
 - To remove it, use **Settings > Apps**.
 - Splitting instruments with Demucs (`--separate`) is not in the Windows download.
 
@@ -94,7 +96,8 @@ and checks it. To publish a release, open **Actions > Release > Run workflow** o
 **Publish a release** and run it on `main`: it tags the version in `pyproject.toml`, builds the
 installer and publishes it. Pushing a tag such as `v0.0.2` does the same. Raise the version in
 `pyproject.toml` and `src/mabiscribe/__init__.py` first: the window offers a release only when its
-version is above its own. To look for one, the window asks GitHub's API each time it starts.
+version is above its own. To look for one, the window asks GitHub's API each time it starts (naming a newer release on its
+button) and when **Scan for updates** is clicked.
 
 ### For audio input
 

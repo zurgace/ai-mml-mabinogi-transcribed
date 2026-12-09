@@ -7,9 +7,9 @@ from pathlib import Path
 from PySide6.QtCore import QProcess, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QMainWindow,
-                               QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
+                               QMessageBox, QPlainTextEdit, QPushButton, QStyle, QVBoxLayout, QWidget)
 
-from . import convert, update
+from . import __version__, convert, update
 from .audio import EXTENSIONS
 from .cli import summary
 from .mml import RANK_LIMITS
@@ -22,16 +22,15 @@ HAS_DEMUCS = importlib.util.find_spec("demucs") is not None
 
 class Window(QMainWindow):
     finished = Signal(object, object)  # the report's lines, and the game's MML (None for a checked score)
-    found = Signal(object)  # a newer release, as GitHub describes it
+    found = Signal(object, bool)  # a newer release as GitHub describes it, None, or the error; and if asked for
     installed = Signal(object)  # None once an update is installed, or what went wrong
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle("mabiscribe")
         self.path = self.mml = self.release = None
-        self.upgrade = QPushButton()  # shown when a newer release is out
-        self.upgrade.setStyleSheet("font-weight: bold")
-        self.upgrade.hide()
+        self.upgrade = QPushButton(self.style().standardIcon(QStyle.SP_ArrowUp), "Scan for updates")
+        self.upgrade.setToolTip("See whether a newer mabiscribe is out, and install it if you agree")
         self.open = QPushButton("Open a song or score…")
         self.paste = QPushButton("Paste MML…")
         self.paste.setShortcut(QKeySequence.Paste)
@@ -53,14 +52,13 @@ class Window(QMainWindow):
         self.folder = QPushButton("Open folder")
 
         options, actions, layout = QHBoxLayout(), QHBoxLayout(), QVBoxLayout()
-        for w in (self.open, self.paste, self.again):
+        for w in (self.upgrade, self.open, self.paste, self.again):
             actions.addWidget(w)
         for w in (self.mode, self.rank, self.split):
             options.addWidget(w)
         bottom = QHBoxLayout()
         for w in (self.copy, self.folder):
             bottom.addWidget(w)
-        layout.addWidget(self.upgrade)
         for row in (actions, options):
             layout.addLayout(row)
         layout.addWidget(self.report)
@@ -75,7 +73,7 @@ class Window(QMainWindow):
         self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.mml))
         self.folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path.parent))))
         self.finished.connect(self.show_report)
-        self.upgrade.clicked.connect(self.install_update)
+        self.upgrade.clicked.connect(lambda: self.check_for_update(asked=True))
         self.found.connect(self.show_update)
         self.installed.connect(self.restart)
         self.busy(False)
@@ -137,21 +135,36 @@ class Window(QMainWindow):
         self.report.setPlainText("\n".join(lines))
         self.busy(False)
 
-    def check_for_update(self):
+    def check_for_update(self, asked=False):
+        """Asks GitHub for a newer release, off the window's thread: at start-up, or when the user clicks."""
+        if asked:
+            self.busy(True)
+            self.upgrade.setText("Scanning for updates…")
+
         def check():
             try:
-                release = update.newer_release()
-            except Exception:  # offline, or GitHub unreachable or refusing: no notice, nothing else to do
-                return
-            if release:
-                self.found.emit(release)
+                self.found.emit(update.newer_release(), asked)
+            except Exception as e:  # offline, or GitHub unreachable or refusing
+                self.found.emit(e, asked)
         threading.Thread(target=check, daemon=True).start()
 
-    def show_update(self, release):
-        self.release = release
-        self.upgrade.setText(f"mabiscribe {release['tag_name']} is out. Update now")
-        self.upgrade.setToolTip(release["html_url"])
-        self.upgrade.show()
+    def show_update(self, release, asked):
+        """The button names a newer release; when the user asked, a box says what was found."""
+        failed = isinstance(release, Exception)
+        if not failed:
+            self.release = release
+        self.upgrade.setText(f"Update to {self.release['tag_name']}" if self.release else "Scan for updates")
+        self.upgrade.setStyleSheet("font-weight: bold" if self.release else "")
+        if not asked:  # the start-up check stays quiet, even when it failed
+            return
+        self.busy(False)
+        if failed:
+            QMessageBox.warning(self, "mabiscribe", f"Could not check for updates:\n{release}")
+        elif not release:
+            QMessageBox.information(self, "mabiscribe", f"No newer mabiscribe is out: you have {__version__}.")
+        elif QMessageBox.question(self, "mabiscribe", f"mabiscribe {release['tag_name']} is out; you have "
+                                  f"{__version__}. Update now?") == QMessageBox.Yes:
+            self.install_update()
 
     def install_update(self):
         if not update.installed_by():  # such as a copy installed from source: it updates its own way

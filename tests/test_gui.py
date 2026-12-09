@@ -62,24 +62,53 @@ def test_paste_saves_the_clipboard_as_a_score(tmp_path, monkeypatch):
     assert window.report.toPlainText().startswith("The clipboard holds no MML@")
 
 
-def test_a_newer_release_shows_an_update_button(monkeypatch):
-    from mabiscribe import update
+def test_scan_for_updates_says_what_it_found_and_asks_before_updating(monkeypatch):
+    from mabiscribe import __version__, update
+    from mabiscribe.gui import QMessageBox
     release = {"tag_name": "v9.9.9", "html_url": "https://example.invalid/v9.9.9", "assets": []}
-    monkeypatch.setattr(update, "newer_release", lambda: release)
-    window = Window()
-    assert window.upgrade.isHidden()
-    window.check_for_update()
-    deadline = time.monotonic() + 10
-    while window.upgrade.isHidden() and time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.01)
-    assert window.upgrade.text() == "mabiscribe v9.9.9 is out. Update now"
-
-    opened = []  # this test's copy was not installed by an installer, so the button opens the release page
+    said, answer, opened = [], [QMessageBox.No], []
+    for box in ("information", "warning"):
+        monkeypatch.setattr(QMessageBox, box, lambda parent, title, text: said.append(text))
+    monkeypatch.setattr(QMessageBox, "question", lambda parent, title, text: said.append(text) or answer[0])
     monkeypatch.setattr("mabiscribe.gui.QDesktopServices.openUrl", opened.append)
-    window.upgrade.click()
+    window = Window()
+    assert window.upgrade.text() == "Scan for updates" and window.upgrade.isEnabled()
+
+    def scan(found):
+        said.clear()
+        monkeypatch.setattr(update, "newer_release", found)
+        window.upgrade.click()
+        deadline = time.monotonic() + 10
+        while not said and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        assert window.open.isEnabled()
+        return said
+
+    assert scan(lambda: None) == [f"No newer mabiscribe is out: you have {__version__}."]
+
+    def offline():
+        raise OSError("no network")
+    assert scan(offline) == ["Could not check for updates:\nno network"]
+
+    assert scan(lambda: release) == [f"mabiscribe v9.9.9 is out; you have {__version__}. Update now?"]
+    assert window.upgrade.text() == "Update to v9.9.9" and not opened  # said no: nothing installed
+    answer[0] = QMessageBox.Yes  # this test's copy was not installed by an installer, so it opens the release page
+    scan(lambda: release)
     assert [u.toString() for u in opened] == ["https://example.invalid/v9.9.9"]
 
     window.restart("no network")  # an update that failed leaves the window usable and says why
     assert window.report.toPlainText().startswith("Could not update mabiscribe:\nno network")
     assert window.open.isEnabled()
+
+
+def test_the_start_up_check_names_a_newer_release_quietly(monkeypatch):
+    from mabiscribe import update
+    monkeypatch.setattr(update, "newer_release", lambda: {"tag_name": "v9.9.9"})
+    window = Window()
+    window.check_for_update()  # no box opens: an unpatched one would hang this test
+    deadline = time.monotonic() + 10
+    while window.upgrade.text() == "Scan for updates" and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert window.upgrade.text() == "Update to v9.9.9"
