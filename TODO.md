@@ -25,9 +25,9 @@ The items below keep to three rules:
     (`tick`, `time`, `bar`) and can `seek()`, for the passage edits and Compare by ear.
   - [ ] Try it on Windows: Play, Pause, Stop and Space with the download's own FluidSynth and
     SoundFont, and its default sound output (`DRIVERS` is empty there).
-- [ ] **Plain words in the window.** Explain or replace "Melody and chords", "Fit rank 5", "Split
-  instruments first" and "MML". Ask for the player's Composing rank once and remember it. Errors say
-  what to do next.
+- [ ] **Plain words in the window.** Explain or replace "Melody and chords" and "MML". Errors say
+  what to do next. The rank list and "Split instruments first" are part of the several-scrolls and
+  splitter items below.
 - [ ] **The game's own instruments.** Built on Linux (`src/mabiscribe/instruments.py`,
   docs/editor-spec.md section 8.1); what's left needs the game's own file.
   - [ ] On a current install, check what community posts say: every instrument is in one file,
@@ -71,7 +71,8 @@ The items below keep to three rules:
   - Add to the README's Copyright section that YouTube's terms forbid downloading.
 - [ ] **The instrument splitter from the window.** `--separate` makes the melody follow the singer,
   but Demucs isn't in the normal install: on Linux it takes `install.sh --demucs` in a terminal
-  (about 5 GB), and Windows doesn't have it.
+  (about 5 GB), and Windows doesn't have it. Its checkbox, "Split instruments first", gets plain
+  words too.
   - The first time the player ticks the box, say how big the download is and ask. Then install
     Demucs and its model (80 MB) into mabiscribe's own Python, and create `with-demucs` beside it:
     an update rebuilds that Python from scratch and keeps Demucs only when that file is there.
@@ -83,6 +84,8 @@ The items below keep to three rules:
 - [ ] **Split long songs across several scrolls.** Today a song over the rank's limits is cut short.
   Cut it at bar lines into scrolls that each fit, to play one after another, and copy each scroll's
   MML in turn.
+  - Put the rank list ("Fit rank 5") in plain words. Ask for the player's Composing rank once and
+    remember it (`save_setting()` in `src/mabiscribe/instruments.py`).
 - [ ] **Compare by ear.** Play the same spot of the original recording, to compare. Keep the last
   few versions (melody only, melody and chords) to play one after the other, instead of running
   again.
@@ -117,7 +120,6 @@ The items below keep to three rules:
   play above the singer.
 - [ ] Explain the report in plain words. For example, "it sounds empty" → "46 notes were left out
   because melody mode plays one note at a time; try chords mode".
-- [ ] Answer in the player's own language.
 
 ## The melody follows the instruments where the singer stops
 
@@ -141,7 +143,8 @@ takes the highest instrument notes. The report says in which bars. The code is `
 ## Later
 
 - [ ] The song (singing) part, and ensembles (several players).
-- [ ] Languages other than English, once mabiscribe is out of alpha.
+- [ ] Languages other than English, once mabiscribe is out of alpha: in the window, and in what an
+  optional LLM answers.
 
 ## To check
 
