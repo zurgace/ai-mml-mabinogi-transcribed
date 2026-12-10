@@ -320,6 +320,10 @@ directly, keeps one language, and ships in the same release.
 - PySide6 needs Python 3.10 or newer; mabiscribe's core stays on 3.9 or newer, as the `mcp` extra does.
 - On Linux, `install.sh` installs everything for the user, with its own Python 3.14 from uv, and adds
   the app menu entry. Qt and FluidSynth stay separate shared libraries there, as the LGPL needs.
+- The instrument splitter (Demucs, with PyTorch's CPU-only build) is not in the normal install. On
+  Linux the window adds it to install.sh's Python the first time the player ticks **Melody follows
+  the singer**, after asking (`src/mabiscribe/splitter.py`), and creates `with-demucs` beside the
+  `venv` so updates put it back. Demucs (MIT) and PyTorch (BSD-3-Clause) are allowed licenses.
 - pyfluidsynth only wraps the FluidSynth library (LGPL-2.1), which pip does not install. On Linux it
   comes from the system's package manager: `install.sh` installs it with `sudo`, which asks for the
   password once, and carries on without it if that fails. On Windows the release ships FluidSynth's

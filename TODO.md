@@ -69,17 +69,19 @@ The items below keep to three rules:
     fails, update it and try once more.
   - Let the player choose where the song starts and ends: a video often runs 3 to 4 minutes.
   - Add to the README's Copyright section that YouTube's terms forbid downloading.
-- [ ] **The instrument splitter from the window.** `--separate` makes the melody follow the singer,
-  but Demucs isn't in the normal install: on Linux it takes `install.sh --demucs` in a terminal
-  (about 5 GB), and Windows doesn't have it. Its checkbox, "Split instruments first", gets plain
-  words too.
-  - The first time the player ticks the box, say how big the download is and ask. Then install
-    Demucs and its model (80 MB) into mabiscribe's own Python, and create `with-demucs` beside it:
-    an update rebuilds that Python from scratch and keeps Demucs only when that file is there.
-  - Install PyTorch's CPU-only build, both from the window and in `install.sh --demucs`: most of the
-    5 GB is NVIDIA's libraries, which an ordinary laptop can't use. Measure the download; it should
-    be nearer 1 GB.
-  - Windows, after Linux: the app can't install Python packages into itself, so build a separate
+- [x] **The instrument splitter from the window.** `--separate` makes the melody follow the singer.
+  Its checkbox is now **Melody follows the singer (recordings)**.
+  - Done on Linux. The first time the player ticks the box, the window says how big the download is
+    and asks. Then `install()` in `src/mabiscribe/splitter.py` adds Demucs to install.sh's Python
+    with the `uv` beside it, fetches the model, and creates `with-demucs`, so updates put it back.
+    The model is kept in mabiscribe's own folder (`models`). A copy installed with pip is told what
+    to run instead.
+  - PyTorch's CPU-only build, from the window and in `install.sh --demucs` (`--torch-backend cpu`).
+    Measured with Python 3.14: 330 MB to download with the model, 1.0 GB on disk, instead of about
+    5 GB. An update downloads almost nothing more: uv's cache keeps the packages. A minute of audio
+    splits in 22 seconds on 4 CPU cores.
+  - [ ] Try it on a real Linux desktop: tick the box, watch the progress bar, then split a song.
+  - [ ] Windows, after Linux: the app can't install Python packages into itself, so build a separate
     download for Windows.
 - [ ] **Split long songs across several scrolls.** Today a song over the rank's limits is cut short.
   Cut it at bar lines into scrolls that each fit, to play one after another, and copy each scroll's

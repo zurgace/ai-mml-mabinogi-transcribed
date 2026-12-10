@@ -250,3 +250,48 @@ def test_a_file_dropped_on_the_window_opens(tmp_path):
         time.sleep(0.01)
     assert window.report.toPlainText().startswith(f"Wrote {tmp_path / 'song.mmi'}")
     assert window.mml == "MML@ce,,;"
+
+
+def test_ticking_follow_the_singer_asks_then_installs_the_splitter(monkeypatch):
+    from mabiscribe import splitter
+    from mabiscribe.gui import QMessageBox
+    said, answer, have = [], [QMessageBox.No], [False]
+    monkeypatch.setattr(QMessageBox, "information", lambda parent, title, text: said.append(text))
+    monkeypatch.setattr(QMessageBox, "question", lambda parent, title, text: said.append(text) or answer[0])
+    monkeypatch.setattr(splitter, "installed", lambda: have[0])
+    window = Window()
+    assert "follows the singer" in window.split.text() and window.split.isEnabled()
+
+    monkeypatch.setattr(splitter, "cannot_install", lambda: "installed with pip: run this")
+    window.split.click()  # a copy that can't add it says what to run instead
+    assert said == ["installed with pip: run this"] and not window.split.isChecked()
+
+    monkeypatch.setattr(splitter, "cannot_install", lambda: None)
+    said.clear()
+    window.split.click()  # asks first, with the sizes, and does nothing on No
+    assert "downloads about 330 MB" in said[0] and "about 1.0 GB" in said[0]
+    assert not window.split.isChecked() and window.split_bar.isHidden()
+
+    def install(progress):
+        progress(40)
+        have[0] = True
+    monkeypatch.setattr(splitter, "install", install)
+    answer[0] = QMessageBox.Yes
+    window.split.click()
+    assert window.split_note.text().startswith("Downloading") and not window.split.isEnabled()
+    assert window.open.isEnabled()  # the window stays usable meanwhile
+    deadline = time.monotonic() + 10
+    while not window.split.isEnabled() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert window.split.isChecked() and window.split_note.text().startswith("Done")
+    assert window.split_bar.isHidden()
+
+    window.split.click()  # installed now: unticking and ticking again just works
+    window.split.click()
+    assert window.split.isChecked()
+
+    have[0] = False
+    window.split_ready("Could not download the part that follows the singer. Check that this computer is "
+                       "online, then tick the box again.\n\nDetails, for someone helping you:\nFailed to fetch")
+    assert window.split_note.text().endswith("tick the box again.") and "Failed to fetch" in window.split_note.toolTip()

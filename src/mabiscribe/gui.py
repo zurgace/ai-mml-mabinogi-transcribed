@@ -1,5 +1,4 @@
 """The mabiscribe window: open a song (MIDI or audio) to turn it into MML, or a score to check it."""
-import importlib.util
 import sys
 import threading
 from pathlib import Path
@@ -7,9 +6,9 @@ from pathlib import Path
 from PySide6.QtCore import QProcess, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow,
-                               QMessageBox, QPlainTextEdit, QPushButton, QStyle, QVBoxLayout, QWidget)
+                               QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QStyle, QVBoxLayout, QWidget)
 
-from . import __version__, clock, convert, instruments, seconds, update
+from . import __version__, clock, convert, instruments, seconds, splitter, update
 from .audio import EXTENSIONS
 from .cli import summary
 from .mml import RANK_LIMITS
@@ -17,13 +16,14 @@ from .score import TYPES, check_file, read_score, save_mml
 
 SONGS = (".mid", ".midi", *EXTENSIONS)
 SCORES = (".mmi", ".mne", ".txt")
-HAS_DEMUCS = importlib.util.find_spec("demucs") is not None
 
 
 class Window(QMainWindow):
     finished = Signal(object, object)  # the report's lines, and the game's MML (None for a checked score)
     found = Signal(object, bool)  # a newer release as GitHub describes it, None, or the error; and if asked for
     installed = Signal(object)  # None once an update is installed, or what went wrong
+    split_progress = Signal(int)  # how far the splitter's download has got, in percent
+    split_added = Signal(object)  # None once the splitter is installed, or what went wrong
 
     def __init__(self):
         super().__init__()
@@ -42,9 +42,12 @@ class Window(QMainWindow):
         self.mode.addItems(["Melody only", "Melody and chords"])
         self.rank = QComboBox()
         self.rank.addItems(["Any length"] + [f"Fit rank {r}" for r in RANK_LIMITS])
-        self.split = QCheckBox("Split instruments first (audio only)")
-        self.split.setToolTip("Uses Demucs; slow" if HAS_DEMUCS else
-                              "Demucs is not installed: run the installer again with --demucs")
+        self.split = QCheckBox("Melody follows the singer (recordings)")
+        self.split.setToolTip("Picks the singer's voice out of a recording first, so the melody follows the voice "
+                              "and not a higher instrument. A 3-minute song takes about a minute longer.")
+        self.adding_split = False  # downloading the part that follows the singer
+        self.split_bar = QProgressBar(maximum=100, visible=False)
+        self.split_note = QLabel(visible=False, wordWrap=True)
         self.instrument = QComboBox()
         self.instrument.setToolTip("The instrument you will play the song on in game. Notes it can't reach "
                                    "move up or down to ones it can.")
@@ -79,7 +82,10 @@ class Window(QMainWindow):
         for w in (self.play, self.stop, self.where):
             listen.addWidget(w)
         listen.addStretch()
-        for row in (actions, options, listen):
+        splitting = QHBoxLayout()
+        for w in (self.split_note, self.split_bar):
+            splitting.addWidget(w)
+        for row in (actions, options, splitting, listen):
             layout.addLayout(row)
         layout.addWidget(self.report)
         layout.addLayout(bottom)
@@ -99,6 +105,9 @@ class Window(QMainWindow):
         self.upgrade.clicked.connect(lambda: self.check_for_update(asked=True))
         self.found.connect(self.show_update)
         self.installed.connect(self.restart)
+        self.split.clicked.connect(self.split_clicked)
+        self.split_progress.connect(self.split_bar.setValue)
+        self.split_added.connect(self.split_ready)
         self.play.clicked.connect(self.play_or_pause)
         self.stop.clicked.connect(self.stop_playing)
         self.ticker.timeout.connect(self.show_where)
@@ -269,6 +278,7 @@ class Window(QMainWindow):
             self.ticker.stop()
 
     def closeEvent(self, event):
+        splitter.stop()  # a download of the splitter starts again at the next tick
         if self.player:  # stops the music and frees the sound output
             self.player.close()
             self.player = None
@@ -331,10 +341,57 @@ class Window(QMainWindow):
             QProcess.startDetached(sys.executable, ["-m", "mabiscribe.gui"])
         QApplication.quit()
 
+    def split_clicked(self, checked):
+        """The first tick asks to download the part that follows the singer, then installs it."""
+        if not checked or splitter.installed():
+            return
+        self.split.setChecked(False)  # ticked once it is installed
+        why = splitter.cannot_install()
+        if why:
+            QMessageBox.information(self, "mabiscribe", why)
+            return
+        if QMessageBox.question(
+                self, "mabiscribe",
+                "To make the melody follow the singer, mabiscribe needs one more part. It picks the singer's voice "
+                f"out of a recording. It downloads about {splitter.size(splitter.DOWNLOAD_MB)} and takes about "
+                f"{splitter.size(splitter.DISK_MB)} on this computer. Updates keep it.\n\n"
+                "You can go on using mabiscribe while it downloads. Download it now?") != QMessageBox.Yes:
+            return
+        self.adding_split = True
+        self.split.setEnabled(False)
+        self.split_bar.setValue(0)
+        self.split_bar.show()
+        self.split_note.setText("Downloading the part that makes the melody follow the singer…")
+        self.split_note.setToolTip("")
+        self.split_note.show()
+
+        def work():
+            try:
+                splitter.install(self.split_progress.emit)
+                self.split_added.emit(None)
+            except Exception as e:  # shown in the window rather than lost
+                self.split_added.emit(str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def split_ready(self, error):
+        self.adding_split = False
+        self.split_bar.hide()
+        self.split.setEnabled(self.open.isEnabled())  # unless a song is being worked on
+        ready = splitter.installed()
+        if ready:
+            self.split.setChecked(True)
+        if error and not ready:
+            self.split_note.setText(error.split("\n")[0])
+            self.split_note.setToolTip(error)  # the details, for someone helping
+        elif error:  # only the model failed: it downloads by itself at the first use
+            self.split_note.setText(error.split("\n")[0])
+        else:
+            self.split_note.setText("Done: the melody now follows the singer. Open a recording, or click Run again.")
+
     def busy(self, busy):
         for w in (self.open, self.paste, self.upgrade, self.mode, self.rank, self.instrument, self.sounds):
             w.setEnabled(not busy)
-        self.split.setEnabled(not busy and HAS_DEMUCS)
+        self.split.setEnabled(not busy and not self.adding_split)
         self.again.setEnabled(not busy and self.path is not None)
         self.folder.setEnabled(not busy and self.path is not None)
         self.copy.setEnabled(not busy and self.mml is not None)

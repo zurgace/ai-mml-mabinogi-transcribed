@@ -3,8 +3,8 @@
 # repair it: it starts over each time. Needs only curl: no root, git or system Python (it brings its own).
 #   curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed/main/install.sh | sh
 # Options go after "sh -s --":
-#   --demucs      also install Demucs, which splits instruments before transcribing audio (about 5 GB);
-#                 later runs keep it
+#   --demucs      also install Demucs, which makes the melody follow the singer in a recording (about
+#                 320 MB to download, 1 GB on disk); later runs keep it. The window offers it too.
 #   --uninstall   remove mabiscribe and everything this script installed
 # MABISCRIBE_SOURCE installs from somewhere else, such as a checkout: file:///home/me/mabiscribe
 set -eu
@@ -47,9 +47,16 @@ PY="$APP/venv/bin/python"
 # mcp: the MCP server an LLM agent attaches to (docs/attach-an-llm.md).
 extras=audio,gui,mcp
 if [ -e "$APP/with-demucs" ]; then extras="$extras,separate"; fi
-"$UV" pip install --python "$PY" --refresh-package mabiscribe "mabiscribe[$extras] @ $SOURCE"
+# --torch-backend cpu: Demucs' PyTorch without NVIDIA's libraries, which add about 4 GB and need a graphics card.
+"$UV" pip install --python "$PY" --torch-backend cpu --refresh-package mabiscribe "mabiscribe[$extras] @ $SOURCE"
 # Basic Pitch without its own requirements, which pull in TensorFlow (see the README).
 "$UV" pip install --python "$PY" --no-deps basic-pitch==0.4.0
+
+if [ -e "$APP/with-demucs" ]; then
+	echo "Getting Demucs' model (80 MB), unless it is here already"
+	"$PY" -m mabiscribe.splitter || echo "Demucs' model did not download. It downloads by itself the first time
+mabiscribe splits a song." >&2
+fi
 
 if ! "$PY" -c "import mabiscribe.gui"; then
 	echo "The window needs your desktop's graphics libraries (see the error above). On Arch:
