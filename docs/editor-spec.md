@@ -220,7 +220,10 @@ None. `.mmi` is the save format, so files keep working in other editors.
 
 - **Copy MML:** puts `MML@melody,chord1,chord2;` on the clipboard, spelled for the game (tempo
   changes placed as mabiscribe places them).
-- **Cut to rank:** does what `--rank` does, on a copy, after confirming with the user.
+- **Split to rank:** does what `--rank` does: cuts the song at bar lines into scrolls that each fit
+  the player's rank, saved as copies (`song-1.mmi`, `song-2.mmi`, ...). Each scroll starts the way
+  the game starts one (tempo 120, octave 4, length 4), so it begins with the tempo in force there.
+  Copy MML then copies each scroll in turn ("Copy scroll 2 of 3").
 
 ## 8. Sounds
 

@@ -126,15 +126,52 @@ def test_triplets_survive_a_fine_grid(tmp_path):
     assert convert(src, grid=48)["mml"] == "MML@l12cde,,;"
 
 
-def test_limits_cut_the_song_at_a_bar_line(tmp_path):
+def test_limits_split_the_song_into_scrolls_at_bar_lines(tmp_path):
     src = write_midi(tmp_path / "long.mid", [(i / 2, 0.5, 60 + i * 7 % 12) for i in range(32 * 8)])
-    full = decode(parts(convert(src))[0])[0]
+    whole = convert(src)
+    full = decode(parts(whole)[0])[0]
     r = convert(src, limits=[100])
-    melody = parts(r)[0]
-    got = decode(melody)[0]
-    assert len(melody) <= 100 and got == full[:len(got)] and got[-1][1] % 384 == 0
-    assert r["changes"][-1].startswith("Cut the song after bar ")
-    assert r["limits"] == [100]
+    scrolls = r["scrolls"]
+    assert len(scrolls) > 1 and r["mml"] == scrolls[0]["mml"] and r["limits"] == [100]
+    assert r["chars"] == whole["chars"] and r["changes"][-1].startswith(f"Split the song into {len(scrolls)} scrolls")
+    got, bar = [], 384  # a 4/4 bar
+    for i, s in enumerate(scrolls, 1):
+        melody = s["mml"][4:].split(",")[0]
+        assert len(melody) <= 100 and s["chars"]["melody"] == len(melody)
+        assert s["path"] == str(tmp_path / f"long-{i}.mmi") and Path(s["path"]).exists()
+        offset = (s["bars"][0] - 1) * bar
+        got += [(a + offset, b + offset, pitch) for a, b, pitch in decode(melody)[0]]
+    assert got == full  # nothing lost: the scrolls in turn play the whole song
+    assert [s["bars"][0] for s in scrolls[1:]] == [s["bars"][1] + 1 for s in scrolls[:-1]]
+    assert scrolls[0]["start_s"] == 0 and scrolls[-1]["end_s"] == whole["duration_s"]
+
+
+def test_a_song_that_fits_is_one_scroll(tmp_path):
+    src = write_midi(tmp_path / "short.mid", [(0, 1, 60), (1, 1, 64)])
+    r = convert(src, rank="1")
+    assert r["scrolls"] == [{"path": str(tmp_path / "short.mmi"), "mml": "MML@ce,,;",
+                             "chars": {"melody": 2, "chord1": 0, "chord2": 0}, "bars": [1, 1],
+                             "start_s": 0.0, "end_s": 1.0}]
+    assert not (tmp_path / "short-1.mmi").exists() and r["changes"] == []
+
+
+def test_each_scroll_starts_with_the_tempo_in_force(tmp_path):
+    from mabiscribe import window
+    from mabiscribe.midi import Note
+    parts_ = [[Note(0, 96, 60), Note(384, 480, 62), Note(800, 900, 64)]]
+    tempos = [(0, 90), (300, 150), (850, 120)]
+    p, t = window(parts_, tempos, 384, 768)
+    assert p == [[Note(0, 96, 62)]] and t == [(0, 150)]
+    p, t = window(parts_, tempos, 768, 1152)
+    assert p == [[Note(32, 132, 64)]] and t == [(0, 150), (82, 120)]
+    p, t = window([[Note(0, 500, 60), Note(500, 600, 62)]], [(0, 120)], 384, 768)
+    assert p == [[Note(116, 216, 62)]] and t == []  # the note begun in the scroll before is not played again
+
+
+def test_a_bar_over_the_limits_says_to_choose_a_higher_rank(tmp_path):
+    src = write_midi(tmp_path / "busy.mid", [(i / 4, 0.25, 60 + i % 12) for i in range(16)])
+    with pytest.raises(ValueError, match="bar 1 alone is over these limits"):
+        convert(src, limits=[5])
 
 
 def test_rank_sets_limits_and_bad_ranks_fail(tmp_path):

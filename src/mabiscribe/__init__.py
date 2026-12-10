@@ -21,8 +21,14 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     output_path: default is the input with .mmi; a path ending in .mne writes a Musical Nexus
     Editor file instead.
     mode: "melody" (one part) or "chords" (melody, inner voice, bass).
-    rank or limits: optional. Cut the song at a bar line so each part fits a Composing rank's
-    character limits, or explicit (melody, chord 1, chord 2) counts. Without them nothing is cut.
+    rank or limits: optional. A Composing rank, whose character limits each part must fit, or
+    explicit (melody, chord 1, chord 2) counts. A song over them is cut at bar lines into several
+    scrolls that each fit, to play one after another, saved beside the output as name-1.mmi,
+    name-2.mmi and so on. The output itself always holds the whole song. Without them nothing is cut.
+
+    The report's "scrolls" lists each scroll's file, game MML, characters, bars and time span; a song
+    that fits has one, the output itself. "mml" is the first scroll's MML, so it always fits the
+    limits; "chars" and "min_rank" are the whole song's.
     grid: snap notes to 1/grid notes (16 = sixteenths; 48 keeps triplets).
     melody_track: the MIDI track, or stem with separate, to take the melody from (see "tracks" in
     the report).
@@ -80,30 +86,30 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
 
     bar = TPQN * 4 * beat[0] // beat[1]
     bars = -(-max(n.end for p in parts for n in p) // bar)
-    cut_note = None
-    if limits and not fits(texts, limits):
-        lo, hi = 0, bars - 1  # the whole song does not fit; find the most bars that do
-        while lo < hi:
-            mid = (lo + hi + 1) // 2
-            if fits(encode(*cut(parts, tempos, mid * bar))[0], limits):
-                lo = mid
-            else:
-                hi = mid - 1
-        if not lo:
-            raise ValueError("these limits are too small for even the first bar")
-        parts, tempos = cut(parts, tempos, lo * bar)
-        texts, splits = encode(parts, tempos)
-        cut_note = (f"Cut the song after bar {lo} of {bars} ({clock(seconds(lo * bar, tempos))}) "
-                    f"to fit {'/'.join(map(str, limits))} characters.")
-
-    files, _ = encode(parts, tempos, game=False)
     name = src.stem if title is None else title
-    if out.suffix.lower() == ".mne":
-        write_mne(out, files, name, beat, instrument=inst.number)
-    else:
-        write_mmi(out, files, tempos, name, beat, exclude_song, program=inst.number)
-    chars = [len(t) for t in texts]
+    pieces = scrolls(parts, tempos, bar, bars, limits) if limits and not fits(texts, limits) else []
+    write(out, parts, tempos, name, beat, exclude_song, inst)
     end = max((n.end for p in parts for n in p), default=0)
+    report_scrolls, split_note = [], None
+    for i, (first, last, scroll_texts) in enumerate(pieces, 1):
+        path = out.with_name(f"{out.stem}-{i}{out.suffix}")
+        write(path, *window(parts, tempos, first * bar, last * bar), f"{name} ({i} of {len(pieces)})",
+              beat, exclude_song, inst)
+        start_s, end_s = seconds(first * bar, tempos), seconds(min(last * bar, end), tempos)
+        report_scrolls.append({
+            "path": str(path), "mml": clipboard(scroll_texts),
+            "chars": dict(zip(("melody", "chord1", "chord2"), map(len, scroll_texts))),
+            "bars": [first + 1, last], "start_s": round(start_s, 1), "end_s": round(end_s, 1)})
+    if pieces:
+        split_note = (f"Split the song into {len(pieces)} scrolls of up to {'/'.join(map(str, limits))} "
+                      "characters, to play one after another.")
+    else:
+        report_scrolls.append({
+            "path": str(out), "mml": clipboard(texts),
+            "chars": dict(zip(("melody", "chord1", "chord2"), map(len, texts))),
+            "bars": [1, bars], "start_s": 0.0, "end_s": round(seconds(end, tempos), 1)})
+
+    chars = [len(t) for t in texts]
     silent = [span(s, min(e, end), bar, tempos) for s, e in log.get("filled", ()) if s < end]
     changes = [
         heard,
@@ -119,11 +125,11 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         count(log["tempo_clamped"], "tempo", "Clamped {} to the game's 32-255 BPM."),
         count(splits, "melody note", "Shortened {} to end at a tempo change that every part "
                                      "holds a note across, as MabiIcco does."),
-        cut_note,
+        split_note,
     ]
     return {
         "output_path": str(out),
-        "mml": clipboard(texts),
+        "mml": report_scrolls[0]["mml"],
         "chars": dict(zip(("melody", "chord1", "chord2"), chars)),
         "min_rank": lowest_rank(chars, exclude_song),
         "limits": limits or None,
@@ -132,7 +138,54 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         "changes": [c for c in changes if c],
         "tracks": tracks,
         "instrument": {"number": inst.number, "name": inst.name},
+        "scrolls": report_scrolls,
     }
+
+
+def write(out, parts, tempos, name, beat, exclude_song, inst):
+    files, _ = encode(parts, tempos, game=False)
+    if out.suffix.lower() == ".mne":
+        write_mne(out, files, name, beat, instrument=inst.number)
+    else:
+        write_mmi(out, files, tempos, name, beat, exclude_song, program=inst.number)
+
+
+def scrolls(parts, tempos, bar, bars, limits):
+    """Cut the song at bar lines into pieces that each fit `limits`, in order.
+
+    Returns (first bar, last bar, game MML) per piece, bars counted from 0 and the last one excluded.
+    Each piece takes as many bars as fit, found by halving the range.
+    """
+    pieces, first = [], 0
+    while first < bars:
+        lo, hi, best = first + 1, bars, None
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            texts = encode(*window(parts, tempos, first * bar, mid * bar))[0]
+            if fits(texts, limits):
+                lo, best = mid + 1, (mid, texts)
+            else:
+                hi = mid - 1
+        if best is None:
+            raise ValueError(f"bar {first + 1} alone is over these limits "
+                             f"({'/'.join(map(str, limits))} characters); choose a higher rank")
+        pieces.append((first, *best))
+        first = best[0]
+    return pieces
+
+
+def window(parts, tempos, start, end):
+    """The song from tick `start` to `end`, moved to start at 0, as a scroll of its own plays it.
+
+    The game starts each scroll at tempo 120, so the tempo in force at `start` goes first. A note
+    that crosses `end` is shortened; one that began before `start` was played in the scroll before.
+    """
+    parts, tempos = cut(parts, tempos, end)
+    if not start:
+        return parts, tempos
+    parts = [[replace(n, start=n.start - start, end=n.end - start) for n in p if n.start >= start] for p in parts]
+    bpm = next((b for t, b in reversed(tempos) if t <= start), 120)
+    return parts, [(0, bpm)] * (bpm != 120) + [(t - start, b) for t, b in tempos if t > start]
 
 
 def fits(texts, limits):

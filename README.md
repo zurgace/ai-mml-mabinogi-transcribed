@@ -28,6 +28,13 @@ Play turns into **Pause**, which stops at that spot; Play goes on from there. **
 the start. The time next to them shows how far it has played and how long the song is, such as
 0:12 / 0:45.
 
+The first time you open a song, the window asks for your Composing skill's rank in the game, and
+remembers it. The rank sets how long one score scroll can be. A song too long for one scroll is
+split at bar lines into several, saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after
+another. The button then reads **Copy scroll 1 of 3**: paste that scroll in game, click again for
+the next, and the window says which one is on the clipboard. **Play** still plays the whole song.
+To change your rank, or not split at all, use the list next to the instrument.
+
 - It needs only curl: no git or Python of your own. It brings its own Python, kept apart from the
   system's, so system updates don't break it. Everything goes in `~/.local/share/mabiscribe`, plus
   the app menu entry and the `mabiscribe` commands in `~/.local/bin`
@@ -150,7 +157,7 @@ CUDA, install the CPU build first:
 mabiscribe song.mid                        # melody only, writes song.mmi
 mabiscribe song.mid -o song.mne            # a Musical Nexus Editor file instead
 mabiscribe song.mid --mode chords          # melody, chord 1 (inner voice) and chord 2 (bass)
-mabiscribe song.mid --rank 5               # cut at a bar line to fit rank 5's character limits
+mabiscribe song.mid --rank 5               # split into scrolls that each fit rank 5's limits
 mabiscribe song.mid --limits 1200,800,500  # or give the limits yourself
 mabiscribe song.mid --json                 # the report as JSON, with the MML@ text
 mabiscribe song.mp3                        # a recording: Basic Pitch hears the notes
@@ -201,7 +208,7 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 | Option | Default | What it does |
 |---|---|---|
 | `--mode melody` or `chords` | `melody` | One part, or the melody plus two chord parts (inner voice and bass). |
-| `--rank R` | off | Cut the song at a bar line so it fits a Composing rank: Practice, F to A, then 9 to 1. |
+| `--rank R` | off | Split a song too long for one score scroll at this Composing rank (Practice, F to A, then 9 to 1) into several that each fit, cut at bar lines. They are saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after another; `song.mmi` keeps the whole song. A song that fits stays one scroll. |
 | `--limits M,C1,C2` | off | The same, with character limits you give for melody, chord 1 and chord 2. |
 | `--exclude-song` | off | For a score without the song part, which gives each part a third of the melody limit more. Changes `--rank` and the rank reported, and marks the `.mmi` file. |
 | `--grid N` | `16` | Snap notes to 1/N notes. Use 48 for music with triplets. |
@@ -210,8 +217,12 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 | `--title T` | file name | Title stored in the file. |
 | `-o PATH` | next to the input | Where to write: a `.mmi` file, or a `.mne` file for Musical Nexus Editor. |
 
-Nothing is cut unless you pass `--rank` or `--limits`. The report always gives each part's
+Nothing is split unless you pass `--rank` or `--limits`. The report always gives each part's
 character count and the lowest rank it fits, and lists everything that was changed or left out.
+When the song is split, it lists each scroll with its time span, bars, file and characters. In the
+`--json` report, `scrolls` holds each scroll's `path`, `mml`, `chars`, `bars` and `start_s` to
+`end_s`; `mml` is the first scroll's, so it always fits, while `chars` and `min_rank` are the whole
+song's.
 
 ## Use from an LLM agent
 
@@ -303,7 +314,9 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 - The instrument numbers and ranges come from community posts, and most are not yet checked
   against the game: `mabiscribe instruments` marks those. Which instruments play only the melody is
   not known yet.
-- A song over the limits is cut short, not split across several scrolls.
+- A song over the limits is split into scrolls, each taking as many bars as fit, so the last one
+  can be short. A note held across the cut ends there, and is not played again in the next scroll.
+  Each scroll begins at a bar line, so one bar must fit a scroll on its own.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
 - Audio is transcribed, not read: expect wrong and missing notes, and fix them in an editor by ear.
 - Basic Pitch breaks some held notes into repeats of the same note: a sung note with vibrato, or a

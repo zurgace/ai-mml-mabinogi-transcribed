@@ -30,8 +30,8 @@ def main(argv=None):
     p.add_argument("--mode", choices=("melody", "chords"), default="melody",
                    help="melody only (default), or melody plus two chord parts (inner voice and bass)")
     fit = p.add_mutually_exclusive_group()
-    fit.add_argument("--rank", help="cut the song to fit this Composing rank's limits (Practice, F..A, 9..1)")
-    fit.add_argument("--limits", help="cut the song to fit these character limits: MELODY,CHORD1,CHORD2")
+    fit.add_argument("--rank", help="split the song into scrolls that each fit this Composing rank (Practice, F..A, 9..1)")
+    fit.add_argument("--limits", help="split the song into scrolls that each fit these character limits: MELODY,CHORD1,CHORD2")
     p.add_argument("--exclude-song", action="store_true",
                    help="for a score without the song part: each part gets a third of the melody limit more")
     p.add_argument("--separate", action="store_true",
@@ -74,7 +74,22 @@ def summary(report):
     rank = f", fits rank {report['min_rank']}" if report["min_rank"] else ", over rank 1 limits"
     return [f"Wrote {report['output_path']} ({report['duration_s']} s)",
             f"Characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}{rank}",
-            *(f"- {line}" for line in report["changes"])]
+            *(f"- {line}" for line in report["changes"]),
+            *scroll_lines(report)]
+
+
+def scroll_lines(report):
+    """One line per scroll when the song was split, saying what to play in turn."""
+    scrolls = report.get("scrolls", ())
+    if len(scrolls) < 2:
+        return []
+    lines = ["Play the scrolls in game one after another:"]
+    for i, s in enumerate(scrolls, 1):
+        c, (first, last) = s["chars"], s["bars"]
+        lines.append(f"  Scroll {i} of {len(scrolls)}: {clock(s['start_s'])} to {clock(s['end_s'])} "
+                     f"(bars {first}-{last}), {Path(s['path']).name}, "
+                     f"characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}")
+    return lines
 
 
 def check(argv):
