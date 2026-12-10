@@ -43,8 +43,12 @@ the start. The time next to them shows how far it has played and how long the so
 - To update, click **Scan for updates** at the top left of the window: it says whether a newer
   release is out and installs it if you agree. Or run the same command again, which also repairs
   it: it starts over each time.
-- To also split instruments before transcribing audio ([Demucs](#for-audio-input), about 5 GB more),
-  run it once with `--demucs`; later runs keep it:
+- In a recording, mabiscribe takes the highest notes as the melody, so a violin or synth playing
+  above the singer can take it over. Tick **Melody follows the singer** to pick the singer's voice
+  out of the recording first ([Demucs](#for-audio-input)). The first time, the window asks before it
+  downloads this part: about 330 MB, taking 1.0 GB on your computer. You can keep using mabiscribe
+  while it downloads, and updates keep it. A 3-minute song then takes about a minute longer. To
+  install it from a terminal instead, run the installer once with `--demucs`:
 
   ```bash
   curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed/main/install.sh | sh -s -- --demucs
@@ -74,7 +78,7 @@ has an installer that brings everything mabiscribe needs. While in alpha, releas
   release is out and installs it if you agree, then opens again. Or run the newest
   `mabiscribe-setup.exe` again, which also repairs it.
 - To remove it, use **Settings > Apps**.
-- Splitting instruments with Demucs (`--separate`) is not in the Windows download.
+- **Melody follows the singer** (Demucs, `--separate`) is not in the Windows download yet.
 - Opus, m4a and video files (webm, mkv, mp4) don't open on Windows yet: the installer doesn't bring
   ffmpeg yet. Use mp3, wav, flac or ogg.
 
@@ -133,16 +137,18 @@ make the environment with [uv](https://docs.astral.sh/uv/) instead of `python -m
 
 `--separate` also needs [Demucs](https://github.com/adefossez/demucs), which splits a song into
 vocals, bass and other instruments first. It brings PyTorch, and downloads its model (80 MB) the
-first time it runs:
+first time it runs. Install PyTorch's CPU-only build first:
 
 ```sh
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install ".[separate]"
 ```
 
-On Linux, pip's PyTorch comes with NVIDIA's CUDA libraries, about 5 GB. With an NVIDIA card and its
-driver, Demucs uses the card by itself, which is much faster. It also runs fine on the CPU; to skip
-CUDA, install the CPU build first:
-`pip install torch --index-url https://download.pytorch.org/whl/cpu`
+That downloads about 250 MB and takes 930 MB. Without the first line, pip's PyTorch comes with
+NVIDIA's CUDA libraries, about 5 GB. Those only help with an NVIDIA graphics card, where Demucs
+runs much faster; on the CPU, a 3-minute song takes about a minute (measured on 4 cores). install.sh
+and the window always install the CPU-only build. In install.sh's copy, the model is kept in
+`~/.local/share/mabiscribe/models`, so removing mabiscribe removes it too.
 
 ## Use
 

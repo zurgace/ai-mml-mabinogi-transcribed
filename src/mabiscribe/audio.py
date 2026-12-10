@@ -193,8 +193,10 @@ def split_stems(path, folder):
     try:
         from demucs.api import Separator, save_audio
     except ImportError as e:
-        raise ImportError(f"--separate needs Demucs ({e}). Install it with: pip install '.[separate]' "
-                          "(in the mabiscribe folder)") from e
+        raise ImportError(f"--separate needs Demucs ({e}). Tick the box that makes the melody follow the singer "
+                          "in the window to add it, or see the README") from e
+    from .splitter import use_model_folder
+    use_model_folder()  # install.sh's copy keeps the model in its own folder
     try:
         separator = Separator()  # htdemucs
     except Exception as e:  # Demucs raises its own errors as well as network ones
