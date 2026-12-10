@@ -302,6 +302,12 @@ class Version:
     score: object  # the whole score, as Play plays it
     lines: list  # the report's lines, as the window shows them
     files: list = field(default_factory=list)  # [(kept copy, where it is saved)]
+    # What passage edits change it with (see gui.py): the song's notes (a Song), the arranging choices and
+    # the edits in force; and for a version an edit made, the version it was changed from.
+    song: object = None
+    arranging: dict = None
+    edits: list = field(default_factory=list)
+    base: object = None
 
     @property
     def title(self):
@@ -325,17 +331,34 @@ class Versions:
         """Keep a new version, and pick it. Its files must be the ones just saved."""
         self.made += 1
         version = Version(self.made, label, report, score, list(lines))
-        home = self.folder / str(self.made)
+        self._copy(version)
+        self.items.append(version)
+        while len(self.items) > KEEP:
+            self.drop(self.items[0])
+        self.picked = version
+        return version
+
+    def update(self, version, report, score, lines):
+        """Change a version in place, to the files just saved, and pick it: a passage edit changed it."""
+        version.report, version.score, version.lines = report, score, list(lines)
+        self._copy(version)
+        self.picked = version
+
+    def drop(self, version):
+        """Forget a version, and its copies."""
+        self.items.remove(version)
+        shutil.rmtree(self.folder / str(version.number), ignore_errors=True)
+
+    def _copy(self, version):
+        """Copy the files the version's report saved into its own folder, to save them again when picked."""
+        home = self.folder / str(version.number)
+        shutil.rmtree(home, ignore_errors=True)
         home.mkdir(parents=True)
-        for i, saved in enumerate(saved_files(report)):
+        version.files = []
+        for i, saved in enumerate(saved_files(version.report)):
             kept = home / f"{i}{saved.suffix}"
             shutil.copyfile(saved, kept)
             version.files.append((kept, saved))
-        self.items.append(version)
-        while len(self.items) > KEEP:
-            shutil.rmtree(self.folder / str(self.items.pop(0).number), ignore_errors=True)
-        self.picked = version
-        return version
 
     def pick(self, version):
         """Save this version's files again where its run saved them. Other versions' files stay, such as a
@@ -349,6 +372,9 @@ def saved_files(report):
     """The files a run saved: the whole score, and each scroll's own file when it was split."""
     paths = [report["output_path"], *(s["path"] for s in report["scrolls"])]
     return [Path(p) for p in dict.fromkeys(paths)]
+
+
+EDITED = ", changed by hand"  # ends the name of a version changed with the passage buttons
 
 
 def describe(mode, instrument, separate=False, start=None, end=None):

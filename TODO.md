@@ -103,7 +103,8 @@ The items below keep to three rules:
     (`hiddenimports` in `packaging/mabiscribe.spec`), then try the same as on Linux.
   - [ ] Maybe: Qt Multimedia's FFmpeg also reads opus, m4a and video files, so on Windows it could
     turn them into WAV in place of shipping ffmpeg (see More file formats).
-  - [ ] When the passage edits are merged, add each edit as a version with `Window.add_version()`.
+  - [x] Passage edits are kept as versions: one per run, "..., changed by hand", which later edits
+    change (`Window.keep_edit()`).
 - [x] **Change the notes of one passage.** In chords mode, `arrange()` in `src/mabiscribe/midi.py`
   uses one rule for the whole song. The highest note is the melody, the lowest of the rest is the
   bass and the highest of what's left is chord 1. The rest are dropped. Let the user change that
@@ -123,13 +124,12 @@ The items below keep to three rules:
     pausing a moment late? Is a bar before it enough to hear the change? Is "the higher backing
     part" clear enough?
   - [ ] Windows, after Linux.
-  - [ ] Once Compare by ear is merged, add each edited version as a version to compare (one call in
-    `show_rearranged()` in `src/mabiscribe/gui.py`).
+  - [x] Each change is kept in the Version list (see Compare by ear above).
   - [x] Run again reuses the kept notes when only the arranging choices changed (mode, rank,
     instrument). It reads the song again when the file changed (its size or time) or the reading
     choices did (Melody follows the singer, From and To). `song_key()` in `src/mabiscribe/gui.py`.
-  - [ ] Run again could also keep the passage edits that still make sense (a chord part's edits
-    don't, in Main tune only). Today it starts afresh.
+  - [x] Run again keeps the passage edits when it reuses the kept notes. In Main tune only, it keeps
+    only the tune's.
   - [ ] Decide whether the tune also needs "the next note up", for a singer covered by a lower,
     louder instrument line. Today the tune only steps down.
   - [ ] Let the player hear one part alone, so they can tell which part sounds wrong before they

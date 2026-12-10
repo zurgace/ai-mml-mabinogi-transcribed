@@ -184,6 +184,7 @@ def test_play_pause_and_stop(tmp_path, monkeypatch):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    monkeypatch.setattr(FakePlayer, "made", 0)  # other test files make players too
     window = Window()
     assert not window.play.isEnabled() and window.where.text() == ""  # nothing to play yet
     song = write_midi(tmp_path / "song.mid", [(0, 1, 60), (1, 1, 64), (2, 4, 67)])

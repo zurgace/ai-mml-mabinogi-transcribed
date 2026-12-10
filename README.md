@@ -54,8 +54,11 @@ passage as times, such as "the passage from 0:32 to 0:40", and lets you change i
 
 After each change, the song plays again from a little before the passage, so you hear it. The song
 is not heard again (a recording takes a while), only arranged again, so a change takes a moment.
-The report, Copy and the scrolls follow the changed version. Opening a song or clicking **Run
-again** starts afresh, without the changes.
+The report, Copy and the scrolls follow the changed version. Your changes are kept in the
+**Version** list too: the first one makes a new version, such as "2. Main tune and backing, Lute,
+changed by hand", and the next ones change it. Pick the version before it to hear the difference.
+**Run again** keeps your changes when it uses the notes it already heard (see below). With **Main
+tune only**, only the changes to the tune stay. Opening another song starts afresh.
 
 **Run again** after changing how to arrange the song, your rank or the instrument doesn't listen to
 a recording again: it uses the notes it heard the first time, so it takes a moment instead of a

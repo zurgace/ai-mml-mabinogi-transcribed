@@ -193,17 +193,53 @@ def test_the_window_changes_a_passage_plays_it_again_and_undoes(tmp_path, monkey
     window.close()
 
 
-def test_a_new_song_forgets_the_edits(tmp_path, monkeypatch):
+def test_run_again_keeps_the_edits_and_a_new_song_forgets_them(tmp_path, monkeypatch):
     window, app = window_with_song(tmp_path, monkeypatch)
     window.play.click()
     window.player.time = 1.0
     window.play.click()
     assert window.passage == (1, 1)
+    click(window.leave, app)  # the tune
+    window.which.setCurrentIndex(2)
+    click(window.leave, app)  # and the low backing part
+    click(window.again, app)  # the same song, read the same way: the edits stay, and Undo takes them back
+    assert len(window.edits) == 2 and window.undo.isEnabled() and "Changed by hand" in window.report.toPlainText()
+    assert window.version_list.currentText() == "3. Main tune and backing, Piano, changed by hand"
+    window.mode.setCurrentIndex(0)
+    click(window.again, app)  # Main tune only has no backing parts: only the tune's edit stays
+    assert window.edits == [Edit(1, 1, "melody", "leave_out")]
+    click(window.undo, app)  # no changes left: the version is named as a plain run
+    assert window.edits == [] and window.version_list.currentText() == "4. Main tune only, Piano"
     click(window.leave, app)
-    assert window.edits and window.undo.isEnabled()
-    click(window.again, app)
+    window.run(write_midi(tmp_path / "other.mid", [(0, 4, 60)]))
+    settle(window, app)
     assert window.edits == [] and window.passage is None and not window.undo.isEnabled()
     assert not window.another.isEnabled()
+    window.close()
+
+
+def test_changes_are_kept_as_one_version(tmp_path, monkeypatch):
+    window, app = window_with_song(tmp_path, monkeypatch)
+    titles = lambda: [window.version_list.itemText(i) for i in range(window.version_list.count())]  # noqa: E731
+    window.play.click()
+    window.player.time = 4.5
+    window.play.click()  # the passage is bars 2 and 3
+    window.which.setCurrentIndex(1)
+    click(window.another, app)
+    assert titles() == ["1. Main tune and backing, Piano", "2. Main tune and backing, Piano, changed by hand"]
+    window.which.setCurrentIndex(0)
+    click(window.leave, app)  # the next change changes that version, rather than making another
+    assert len(titles()) == 2 and window.shown.edits == window.edits and len(window.edits) == 2
+    edited = window.mml
+
+    window.version_list.activated.emit(0)  # hear the version before the changes
+    assert window.edits == [] and not window.undo.isEnabled() and window.mml != edited
+    window.version_list.activated.emit(1)  # and back: Undo takes its changes back one by one
+    assert len(window.edits) == 2 and window.undo.isEnabled() and window.mml == edited
+    click(window.undo, app)
+    assert len(titles()) == 2 and len(window.shown.edits) == 1
+    click(window.undo, app)  # no changes left: that version goes, and the one it came from shows
+    assert titles() == ["1. Main tune and backing, Piano"] and window.shown is window.versions.items[0]
     window.close()
 
 

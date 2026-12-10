@@ -222,7 +222,8 @@ None. `.mmi` is the save format, so files keep working in other editors.
     a few seconds at most (a busy 4-minute song split into 55 scrolls: 5 seconds), off the window's
     thread.
   - Run again reuses the kept notes too, unless the file or the reading choices (Melody follows the
-    singer, From and To) changed. It drops the passage edits.
+    singer, From and To) changed. Then it keeps the passage edits too, since the bars are the same;
+    in Main tune only, only the tune's. Reading the song again drops them.
 
 ### 7.3 Playback
 
@@ -254,8 +255,13 @@ None. `.mmi` is the save format, so files keep working in other editors.
   the files it saved in a temporary folder. Picking one in the **Version** list saves its files
   again as `song.mmi` (and its scroll files; files only other versions saved, such as `song-3.mmi`,
   stay), makes it what Copy copies, and plays it from the same spot, mapped through each version's
-  `song_times`, so versions with other From and To times line up too. `Window.add_version()` is the one way in,
-  for the passage edits to add theirs.
+  `song_times`, so versions with other From and To times line up too. `Window.add_version()` is the
+  one way in.
+- **Passage edits as versions**, built: one version per run. The first edit on a version makes a new
+  one from it, "..., changed by hand", and later edits and Undo change that one in place
+  (`Window.keep_edit()`); Undo back to no changes drops it. Each version keeps the notes, arranging
+  choices and edits it was made with, so after picking one the passage buttons go on changing it,
+  and Undo takes its edits back one by one.
 - Mute or play each part alone.
 - What you hear follows section 3: one note at a time per part, with tempo changes for the whole
   score scroll.

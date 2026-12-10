@@ -307,22 +307,28 @@ class Window(QMainWindow):
             times = {}
         label = compare.describe(("melody", "chords")[self.mode.currentIndex()], self.instrument.currentText(),
                                  self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **times)
+        if self.edits:  # Run again kept the passage edits
+            label += compare.EDITED
         report, self.made = self.made, None
         try:
-            self.add_version(label, report, self.heard, lines)
+            version = self.add_version(label, report, self.heard, lines)
         except OSError as e:  # the copy kept for later could not be written: this run is still shown
             self.report.appendPlainText("\n" + "\n".join(plain_error(path, e, "save")))
+            return
+        version.song, version.arranging, version.edits = self.song, self.arranging, list(self.edits)
 
     def add_version(self, label, report, score, lines):
         """Keep a new version of the song's score and show it, at the same spot if music was playing.
 
         report is convert()'s, and its files must be the ones just saved; score is what Play plays;
         lines are what the report box shows. The oldest version goes once there are more than KEEP.
+        Returns the version.
         """
         version = self.versions.add(label, report, score, lines)
         self.version_list.clear()
         self.version_list.addItems([v.title for v in self.versions.items])
         self.show_version(version)
+        return version
 
     def pick_version(self, version):
         """The player picked a version in the list: save it again, and play it from the same spot."""
@@ -332,6 +338,30 @@ class Window(QMainWindow):
             self.report.setPlainText("\n".join(plain_error(version.files[0][1], e, "save")))
             return
         self.show_version(version)
+
+    def keep_edit(self, report):
+        """After a passage edit, keep it in the Version list. The version shown changes in place if it was
+        changed by hand already; else the edit makes one new version from it, "..., changed by hand", which
+        the next edits change. Undo back to no changes drops that version, and shows the one it came from."""
+        version, lines = self.shown, summary(report)
+        if version is None:
+            return
+        try:
+            if not version.edits and version.base is None:
+                base, version = version, self.add_version(version.label + compare.EDITED, report, self.heard, lines)
+                version.base = base
+            elif not self.edits and version.base in self.versions.items:
+                self.version_list.removeItem(self.versions.items.index(version))
+                self.versions.drop(version)
+                return self.pick_version(version.base)
+            else:
+                self.versions.update(version, report, self.heard, lines)
+                version.label = version.label.removesuffix(compare.EDITED) + (compare.EDITED if self.edits else "")
+                self.version_list.setItemText(self.versions.items.index(version), version.title)
+        except OSError as e:  # the copy kept for later could not be written: the change is still shown
+            self.report.appendPlainText("\n" + "\n".join(plain_error(self.path, e, "save")))
+            return
+        version.song, version.arranging, version.edits = self.song, self.arranging, list(self.edits)
 
     def show_version(self, version):
         """Make this version the one shown, played and copied. Music playing goes on at the same spot."""
@@ -353,8 +383,16 @@ class Window(QMainWindow):
                 self.player.seek(compare.score_tick(version.report["song_times"], spot))
                 if playing:
                     self.play_score()
+        if version.song is not None and (version.song, version.arranging, version.edits) != (
+                self.song, self.arranging, self.edits):  # passage edits now change this version
+            self.song, self.arranging, self.edits = version.song, version.arranging, list(version.edits)
+            self.history = [self.edits[:i] for i in range(len(self.edits))]  # Undo takes them back one by one
+            self.passage = self.here = None
+            self.edited_here = False
+            self.passage_note.setText("")
         self.busy(False)
         self.show_where()
+        self.show_passage()
 
     def forget_versions(self):
         """Another song was opened, or the window closes: the song's player and versions go."""
@@ -525,6 +563,7 @@ class Window(QMainWindow):
         self.stop_playing()
         if path.suffix.lower() in SONGS and "rank" not in instruments.load_settings():
             self.ask_rank()
+        carry, song = self.edits, self.song  # Run again keeps the passage edits that still fit (see below)
         self.path, self.mml, self.heard = path, None, None
         self.forget_passage()
         self.scrolls, self.next_scroll = [], 0
@@ -537,23 +576,30 @@ class Window(QMainWindow):
                          instrument=self.instrument.currentData())
         key = song_key(path, reading)
         kept = self.kept[1] if key and self.kept and self.kept[0] == key else None
+        # The same song, read the same way, has the same bars, so its passage edits still fit. Main tune only
+        # has no backing parts to change.
+        edits = ([e for e in carry if arranging["mode"] == "chords" or e.part == "melody"]
+                 if kept and kept is song else [])
         self.report.setPlainText(f"Arranging {path.name} again, without listening to it again…" if kept else
                                  f"Working on {path.name}…")
-        threading.Thread(target=self.work, args=(path, reading, arranging, key, kept), daemon=True).start()
+        threading.Thread(target=self.work, args=(path, reading, arranging, key, kept, edits), daemon=True).start()
 
-    def work(self, path, reading, arranging, key=None, kept=None):
+    def work(self, path, reading, arranging, key=None, kept=None, edits=()):
         """Runs off the window's thread, so the window stays responsive; `finished` hands the result back.
 
         A song's notes are kept (self.song), so a passage edit arranges them again without hearing them again.
         They are also kept in self.kept with the file and the reading choices they came from (song_key()),
         so Run again with other arranging choices (mode, rank, instrument) reuses them: kept is that Song.
+        edits: the passage edits Run again keeps.
         """
         try:
             if path.suffix.lower() in SONGS:
                 song = kept or Song(path, **reading)
                 self.kept = (key, song) if key else None
-                report = song.arrange(**arranging)
+                report = song.arrange(**arranging, edits=list(edits))
                 self.song, self.arranging = song, arranging
+                self.edits = list(edits)
+                self.history = [self.edits[:i] for i in range(len(self.edits))]  # Undo takes them back one by one
                 self.heard = read_score(report["output_path"])[0]  # the whole song, however many scrolls
                 self.scrolls = [scroll["mml"] for scroll in report["scrolls"]]
                 self.made = report  # kept as a version (keep_version)
@@ -828,6 +874,7 @@ class Window(QMainWindow):
         self.copied.setText("")
         self.show_copy()
         self.report.setPlainText("\n".join(summary(report)))
+        self.keep_edit(report)
         self.replay_passage()
         done(True)
         self.show_passage()
