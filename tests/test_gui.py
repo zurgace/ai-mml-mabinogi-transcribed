@@ -227,6 +227,40 @@ def test_play_pause_and_stop(tmp_path, monkeypatch):
     assert player.closed and window.player is None
 
 
+def test_the_notes_show_as_bars_or_sheet_music_and_the_line_follows_the_music(tmp_path, monkeypatch):
+    from mabiscribe import instruments
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    window = Window()
+    window.resize(860, 660)
+    window.show()
+    roll = window.roll
+    assert roll.isHidden() and window.sheet.isHidden()  # nothing to show yet
+    run(window, write_midi(tmp_path / "song.mid", [(i, 1, 60 + i % 12) for i in range(40)]))
+    assert window.view.currentData() == "roll" and roll.isVisible() and roll.score is window.heard
+
+    window.play.click()
+    window.player.tick = 96 * 39  # the last note: far past the first page
+    window.show_where()  # as the timer does while music plays
+    assert roll.tick == 96 * 39 and roll.horizontalScrollBar().value() > 0  # the page turned...
+    assert roll.KEYS <= roll.x(roll.tick) < roll.viewport().width()  # ...so the line is in sight
+    window.stop.click()
+    assert roll.tick == 0 and roll.horizontalScrollBar().value() == 0
+
+    window.view.setCurrentIndex(window.view.findData("sheet"))
+    window.view.activated.emit(window.view.currentIndex())
+    assert window.sheet.isVisible() and roll.isHidden()
+    deadline = time.monotonic() + 20
+    while window.sheet.page.pixmap().isNull() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert not window.sheet.page.pixmap().isNull(), window.sheet.page.text()
+    assert instruments.load_settings()["view"] == "sheet" and Window().view.currentData() == "sheet"
+
+    window.view.setCurrentIndex(window.view.findData("none"))
+    window.view.activated.emit(window.view.currentIndex())
+    assert roll.isHidden() and window.sheet.isHidden()
+
+
 def test_play_without_fluidsynth_says_what_to_install(tmp_path, monkeypatch):
     from mabiscribe.gui import QMessageBox
     from mabiscribe.play import PLAY_INSTALL

@@ -1,0 +1,190 @@
+"""Two ways the window shows a score's notes: bars beside a piano keyboard, and sheet music."""
+import threading
+
+from PySide6.QtCore import QByteArray, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QAbstractScrollArea, QLabel, QScrollArea
+
+from . import sheet
+from .midi import TPQN
+
+COLOURS = ("#2f6fdf", "#2a9d4b", "#e07b10")  # the tune, the higher backing part, the low backing part
+BLACK_KEYS = (1, 3, 6, 8, 10)  # C#, D#, F#, G# and A#, counted up from C
+ROLL_HELP = ("Each bar is a note. Higher bars are higher notes, and longer bars are held longer. "
+             "The keyboard at the left shows which piano key each row is. The red line shows where the "
+             "music is, and moves across as it plays.")
+SHEET_HELP = ("The notes written as sheet music, for players who read music. Melody, Chord 1 and Chord 2 are "
+              "the score scroll's three parts.")
+
+
+class PianoRoll(QAbstractScrollArea):
+    """The notes as bars, time across and pitch up, with a keyboard at the left that stays put.
+
+    set_score() shows a score (or None); set_tick() moves the red line, and turns the page when the line
+    goes past the right edge, so it stays in sight while music plays. Every row fits the height.
+    """
+    KEYS, BEAT = 46, 36  # the keyboard's width, and the pixels a quarter note takes
+
+    def __init__(self):
+        super().__init__()
+        self.score, self.tick, self.low, self.high, self.end = None, 0, 48, 72, 0
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setToolTip(ROLL_HELP)
+        self.setMinimumHeight(160)
+        self.horizontalScrollBar().valueChanged.connect(self.viewport().update)
+
+    def set_score(self, score):
+        notes = [n for part in score.parts for n in part] if score else []
+        self.score, self.tick = score, 0
+        top = max((n.pitch for n in notes), default=72)
+        self.low = min(min((n.pitch for n in notes), default=48), top - 24) - 2  # two octaves at least
+        self.high = top + 2
+        self.end = max((n.end for n in notes), default=0)
+        self.fit()
+        self.horizontalScrollBar().setValue(0)
+        self.viewport().update()
+
+    def fit(self):
+        width = self.viewport().width() - self.KEYS
+        bar = self.horizontalScrollBar()
+        bar.setPageStep(width)
+        bar.setSingleStep(self.BEAT)
+        bar.setRange(0, max(0, round(self.end * self.BEAT / TPQN) + self.BEAT - width))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit()
+
+    def set_tick(self, tick):
+        if tick == self.tick:
+            return
+        self.tick = tick
+        bar, x = self.horizontalScrollBar(), tick * self.BEAT / TPQN
+        if not bar.value() <= x < bar.value() + bar.pageStep() * 0.9:
+            bar.setValue(round(x - bar.pageStep() * 0.1))  # turn the page: the line starts near the left again
+        self.viewport().update()
+
+    def x(self, tick):
+        return self.KEYS + tick * self.BEAT / TPQN - self.horizontalScrollBar().value()
+
+    def paintEvent(self, event):
+        view = self.viewport()
+        width, height, colours = view.width(), view.height(), self.palette()
+        row = height / (self.high - self.low + 1)
+        p = QPainter(view)
+        p.fillRect(view.rect(), colours.base())
+        for pitch in range(self.low, self.high + 1):
+            if pitch % 12 in BLACK_KEYS:
+                p.fillRect(QRectF(self.KEYS, (self.high - pitch) * row, width, row), colours.alternateBase())
+        if self.score is not None:
+            bar = TPQN * 4 * self.score.beat[0] // self.score.beat[1]
+            beat = TPQN * 4 // self.score.beat[1]
+            first = self.horizontalScrollBar().value() * TPQN // self.BEAT // beat * beat
+            last = first + (width * TPQN // self.BEAT) + beat
+            for tick in range(first, last, beat):
+                p.setPen(colours.text().color() if tick % bar == 0 else colours.mid().color())
+                p.drawLine(round(self.x(tick)), 0, round(self.x(tick)), height)
+            for colour, part in reversed(list(zip(COLOURS, self.score.parts))):  # the tune drawn last, on top
+                p.setPen(QColor(colour).darker(140))
+                p.setBrush(QColor(colour))
+                for n in part:
+                    if n.volume and n.end > first and n.start < last:
+                        p.drawRect(QRectF(self.x(n.start), (self.high - n.pitch) * row,
+                                          (n.end - n.start) * self.BEAT / TPQN, row))
+        p.setPen(QPen(QColor("red"), 2))
+        p.drawLine(round(self.x(self.tick)), 0, round(self.x(self.tick)), height)
+        self.paint_keys(p, row, height)
+
+    def paint_keys(self, p, row, height):
+        """The keyboard: a white or black key for each row, with each C named, as C4 for the C in the
+        middle of a piano (the game's o4c)."""
+        p.fillRect(0, 0, self.KEYS, height, QColor("white"))
+        font = p.font()
+        font.setPixelSize(max(7, min(11, round(row * 1.6))))
+        p.setFont(font)
+        for pitch in range(self.low, self.high + 1):
+            y = (self.high - pitch) * row
+            if pitch % 12 in BLACK_KEYS:
+                p.fillRect(QRectF(0, y, self.KEYS * 0.6, row), QColor("black"))
+            elif pitch % 12 in (0, 5):  # the line between two white keys, under C and F
+                p.setPen(QColor("#999"))
+                p.drawLine(0, round(y + row), self.KEYS, round(y + row))
+            if pitch % 12 == 0:
+                p.setPen(QColor("#555"))
+                p.drawText(QRectF(0, y + row - 14, self.KEYS - 3, 14), Qt.AlignRight | Qt.AlignBottom,
+                           f"C{pitch // 12 - 1}")
+        p.setPen(QColor("#999"))
+        p.drawLine(self.KEYS - 1, 0, self.KEYS - 1, height)
+
+
+class SheetMusic(QScrollArea):
+    """The score as sheet music, drawn by verovio off the window's thread (a long song takes a second).
+
+    It draws only while shown, and only when the score changed: set_score() any time.
+    """
+    drawn = Signal(object, object)  # the score drawn, and its SVG pages or what went wrong
+    lock = threading.Lock()  # verovio is drawn one score at a time
+
+    def __init__(self):
+        super().__init__()
+        self.score = self.shown = None
+        self.page = QLabel(alignment=Qt.AlignHCenter | Qt.AlignTop, wordWrap=True, margin=12)
+        self.page.setStyleSheet("background: white; color: black")  # paper, in a dark theme too
+        self.setWidget(self.page)
+        self.setWidgetResizable(True)
+        self.setToolTip(SHEET_HELP)
+        self.setMinimumHeight(160)
+        self.drawn.connect(self.show_pages)
+
+    def set_score(self, score):
+        self.score = score
+        if self.isVisible():
+            self.draw()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.draw()
+
+    def draw(self):
+        if self.score is self.shown:
+            return
+        self.shown = score = self.score
+        self.page.setPixmap(QPixmap())
+        self.page.setText("Writing the sheet music…" if score else "")
+        if score is None:
+            return
+        width = max(400, self.viewport().width() - 30)  # shortcut: drawn for this width; not again on resize
+
+        def work():
+            try:
+                with self.lock:
+                    self.drawn.emit(score, sheet.pages(score, width))
+            except Exception as e:  # shown in the view, in plain words
+                self.drawn.emit(score, e)
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_pages(self, score, pages):
+        if score is not self.shown:  # another score was asked for since
+            return
+        if isinstance(pages, ImportError):
+            return self.page.setText("Sheet music can't be shown: a part of mabiscribe is missing. Install "
+                                     f"mabiscribe again to repair it.\n\n({sheet.INSTALL})")
+        if isinstance(pages, Exception):
+            return self.page.setText("Something went wrong while writing the sheet music. Please tell us on "
+                                     f"GitHub (Issues), and copy in this detail:\n{type(pages).__name__}: {pages}")
+        if not pages:
+            return self.page.setText("There are no notes to show.")
+        drawings = [QSvgRenderer(QByteArray(svg.encode())) for svg in pages]
+        width = max(d.defaultSize().width() for d in drawings)
+        height = sum(d.defaultSize().height() for d in drawings)
+        ratio = self.devicePixelRatioF()
+        picture = QPixmap(round(width * ratio), round(height * ratio))
+        picture.setDevicePixelRatio(ratio)
+        picture.fill(QColor("white"))
+        p, y = QPainter(picture), 0
+        for d in drawings:
+            d.render(p, QRectF(0, y, d.defaultSize().width(), d.defaultSize().height()))
+            y += d.defaultSize().height()
+        p.end()
+        self.page.setPixmap(picture)

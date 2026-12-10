@@ -17,5 +17,8 @@ other people's work, each under its own license, which the licenses folder holds
   (licenses\FluidSynth and libsndfile (LGPL-2.1).txt). They are the two DLLs in the fluidsynth
   folder, which you may replace with your own builds. Source:
   https://github.com/FluidSynth/fluidsynth/releases/tag/v2.6.3 and https://github.com/libsndfile/libsndfile
+- verovio, which draws the sheet music, under the GNU LGPL version 3 (licenses\verovio). It is the
+  _verovio .pyd file and the data folder in _internal\verovio, which you may replace with your own
+  build of the same version. Source: https://github.com/rism-digital/verovio
 - The Fluid (R3) Mono GM SoundFont, under the MIT license (sounds\FluidR3Mono_GM license.txt).
 - Basic Pitch and its model, by Spotify, under the Apache License 2.0 (licenses\basic-pitch).

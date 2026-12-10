@@ -145,6 +145,20 @@ The items below keep to three rules:
   the browser. If someone already arranged the song, their MML beats any transcription, and
   **Paste MML…** already takes it. Don't fetch from the site in code: its
   [terms of service](https://musicalnexus.net/page/terms-of-service) forbid scraping.
+- [x] **See the notes, two ways.** Asked for on 2026-12-10, after using 3MLE: **Show the notes**,
+  right of Play, shows them as bars beside a piano keyboard, with a red line that moves across as
+  the music plays and pages along with it (as 3MLE's piano roll does), or as sheet music for
+  players who read music, or not at all. The choice is remembered. Done on Linux: `PianoRoll` and
+  `SheetMusic` in `src/mabiscribe/views.py`, and `src/mabiscribe/sheet.py`, which writes the score
+  for verovio to draw (docs/editor-spec.md section 7.1).
+  - [ ] Windows: build the download and check that the sheet music shows (verovio's fonts are
+    collected by `packaging/mabiscribe.spec`).
+  - [ ] Try both views with real songs on a real desktop: is the line smooth, is a busy 4-minute
+    song readable, and do players find the choice?
+  - [ ] Maybe: the sheet music follows the music too (verovio can say which notes sound when).
+    Draw it again when the window is resized. A key signature, so fewer sharps are written.
+  - [ ] Maybe: click the bars to move where Play starts, and grey out the parts not heard while
+    **Hear only this part** is ticked.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
   a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in
   `src/mabiscribe/passage.py` (also the tool schema's `edits`), so the model only fills in four

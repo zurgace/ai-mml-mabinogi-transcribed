@@ -28,6 +28,19 @@ Play turns into **Pause**, which stops at that spot; Play goes on from there. **
 the start. The time next to them shows how far it has played and how long the song is, such as
 0:12 / 0:45.
 
+**Show the notes** (right of Play) shows the song's notes in one of two ways, or not at all; the
+window remembers your choice:
+
+- **As bars beside a piano keyboard**: each bar is a note. Higher bars are higher notes, and longer
+  bars are held longer. The keyboard at the left shows which piano key each row is, with each C
+  named (C4 is the middle of a piano, the game's `o4c`). Blue is the tune, green the higher backing
+  part and orange the low one. A red line shows where the music is and moves across as it plays,
+  and the view turns the page to keep it in sight. It follows **The song you opened** too.
+- **As sheet music**, for players who read music: a staff for each part (Melody, Chord 1 and Chord
+  2, as the score scroll names them), with the tempo, bar numbers, and notes tied across bar lines.
+  It is drawn by [verovio](https://www.verovio.org/) (LGPL). It doesn't follow the music yet, and it
+  has no key signature: every sharp is written beside its note.
+
 To compare by ear, pick **The song you opened** under Play: Play, Pause and Stop then play the
 recording, video or MIDI file you opened, at the same spot as the score. Pick **The score** to go
 back; it goes on from where the song was. Music that is playing keeps playing as you switch. For a
@@ -176,7 +189,7 @@ above, or `pipx install .`.
 
 To follow mabiscribe's changes, install it with `pip install -e ".[test]"` instead. Then `git pull`
 updates it, and `pytest` runs the tests. For the window and `mabiscribe play`, add the `gui` extra
-(Python 3.10 or newer), and install FluidSynth and a SoundFont from the system: on Arch,
+(Python 3.10 or newer; it brings verovio, which draws the sheet music), and install FluidSynth and a SoundFont from the system: on Arch,
 `sudo pacman -S fluidsynth soundfont-fluid`. Run the window with `mabiscribe-gui`.
 
 To build the Windows installer yourself, run `packaging/build.sh` on Windows in Git Bash, with
