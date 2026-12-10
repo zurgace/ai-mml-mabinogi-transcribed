@@ -416,3 +416,16 @@ def test_mabiscribes_own_messages_are_shown_as_they_are(tmp_path, monkeypatch):
         lines = plain_error(song, e)
     assert lines[0] == "Could not make a score from clip.webm."
     assert lines[1].startswith("To read webm files, mabiscribe needs a program called ffmpeg")
+
+
+def test_the_window_checks_the_times_before_it_starts(tmp_path):
+    window = Window()
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 60)])
+    window.start.setText("1m30")
+    assert "such as 1:30" in run(window, song) and window.open.isEnabled()
+    window.start.setText("0:45")
+    window.end.setText("0:30")
+    assert run(window, tmp_path / "song.wav") == "The end (0:30) must come after the start (0:45)."
+    assert "recordings and videos only" in run(window, song)
+    window.start.clear(), window.end.clear()
+    assert run(window, song).startswith("Wrote")

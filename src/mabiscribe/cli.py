@@ -24,8 +24,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(
         prog="mabiscribe",
         description="Turn a MIDI or audio file into Mabinogi MML, saved as a MabiIcco (.mmi) score.")
-    p.add_argument("input", help="MIDI file (.mid), or audio or video file (.wav, .mp3, .flac, .ogg; with ffmpeg also .opus, .m4a, .webm, .mkv, .mp4), "
-                                 "or a link to a video, such as one on YouTube (downloads yt-dlp and Deno the first time)")
+    p.add_argument("input", help="MIDI file (.mid), or audio or video file (.wav, .mp3, .flac, .ogg; with ffmpeg also .opus, .m4a, .webm, .mkv, .mp4)")
     p.add_argument("-o", "--output", help="where to write the .mmi file (default: next to the input); "
                                           "a name ending in .mne writes a Musical Nexus Editor file")
     p.add_argument("--mode", choices=("melody", "chords"), default="melody",
@@ -58,10 +57,7 @@ def main(argv=None):
             number = found.number
         from .audio import parse_time
         start, end = parse_time(a.start or ""), parse_time(a.end or "")
-        source = a.input
-        if a.input.lower().startswith(("http://", "https://")):
-            source = _download(a.input, a.json)
-        report = convert(source, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title,
+        report = convert(a.input, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title,
                          a.exclude_song, a.separate, number, start, end)
     except (OSError, EOFError, ValueError, ImportError) as e:  # mido raises the first three for bad MIDI
         if a.json:
@@ -112,18 +108,6 @@ def melody_lines(melody):
                "other tracks." if silent else ""),
             "- To take the melody from another track, use --melody-track and the track's number. "
             "--json lists the tracks."]
-
-
-def _download(url, quiet):
-    """The song at a link, downloaded with yt-dlp (fetched with Deno the first time) into link.songs_dir()."""
-    from . import link
-    say = (lambda _: None) if quiet else (lambda text: print(text, file=sys.stderr))
-    if link.missing():
-        say("Getting yt-dlp and Deno, which download songs from links, into " + str(link.tools_dir()))
-        link.get_tools(say=say)
-    path = link.get_song(link.as_link(url), say=say)
-    say(f"Saved the song as {path}")
-    return path
 
 
 def check(argv):
