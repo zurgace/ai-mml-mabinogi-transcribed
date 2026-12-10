@@ -103,6 +103,8 @@ The items below keep to three rules:
     (`hiddenimports` in `packaging/mabiscribe.spec`), then try the same as on Linux.
   - [ ] Maybe: Qt Multimedia's FFmpeg also reads opus, m4a and video files, so on Windows it could
     turn them into WAV in place of shipping ffmpeg (see More file formats).
+  - [ ] After live testing, decide whether LLM tools need `song_times` in the report (about 120
+    pairs for a 4-minute song). If not, `tool.run` can leave it out.
   - [x] Passage edits are kept as versions: one per run, "..., changed by hand", which later edits
     change (`Window.keep_edit()`).
 - [x] **Change the notes of one passage.** In chords mode, `arrange()` in `src/mabiscribe/midi.py`
@@ -130,10 +132,10 @@ The items below keep to three rules:
     choices did (Melody follows the singer, From and To). `song_key()` in `src/mabiscribe/gui.py`.
   - [x] Run again keeps the passage edits when it reuses the kept notes. In Main tune only, it keeps
     only the tune's.
-  - [ ] Decide whether the tune also needs "the next note up", for a singer covered by a lower,
-    louder instrument line. Today the tune only steps down.
-  - [ ] Let the player hear one part alone, so they can tell which part sounds wrong before they
-    choose it.
+  - [ ] "The next note up" for the tune, only if testers run into it (decided on 2026-12-10). Today
+    the tune only steps down, and Undo goes back up.
+  - [ ] Next: let the player hear one part alone, so they can tell which part sounds wrong before
+    they choose it.
 - [x] **A "Find on Musical Nexus" button.** It opens `https://musicalnexus.net/search?q=<title>` in
   the browser. If someone already arranged the song, their MML beats any transcription, and
   **Paste MML…** already takes it. Don't fetch from the site in code: its
