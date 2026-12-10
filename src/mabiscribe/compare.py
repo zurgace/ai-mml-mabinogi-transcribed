@@ -338,13 +338,8 @@ class Versions:
         return version
 
     def pick(self, version):
-        """Save this version's files where its run saved them. Scroll files another version saved,
-        which this one doesn't have, are deleted, so the folder holds only the picked version."""
-        mine = {saved for _, saved in version.files}
-        for other in self.items:
-            for _, saved in other.files:
-                if saved not in mine and saved.exists():
-                    saved.unlink()
+        """Save this version's files again where its run saved them. Other versions' files stay, such as a
+        song-3.mmi only another version has: deleting them is not worth the risk (decided 2026-12-10)."""
         for kept, saved in version.files:
             shutil.copyfile(kept, saved)
         self.picked = version

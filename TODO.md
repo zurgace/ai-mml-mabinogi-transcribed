@@ -94,6 +94,8 @@ The items below keep to three rules:
   - Done on Linux: **Hear: The score / The song you opened** under Play, and the **Version** list
     (the last 5 runs). `src/mabiscribe/compare.py`; docs/editor-spec.md section 7.3. A recording
     plays with Qt Multimedia, part of PySide6; a MIDI file plays all its tracks through FluidSynth.
+  - Picking a version saves its files again, and leaves other versions' files alone, such as a
+    `song-3.mmi` only another version has. Deleting them was left out on 2026-12-10, to be safe.
   - [ ] Try it on a real Linux desktop: switch back and forth while music plays, with an mp3, a
     video and a MIDI file, and listen for whether "the same spot" sounds the same. Qt Multimedia
     plays through PulseAudio (PipeWire's pulse service on newer systems), not through FluidSynth.

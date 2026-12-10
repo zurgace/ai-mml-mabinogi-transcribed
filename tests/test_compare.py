@@ -135,7 +135,7 @@ def test_versions_keep_the_last_few_and_save_the_one_picked(tmp_path):
     versions.pick(first)
     assert song.read_text() == "one" and (tmp_path / "song-2.mmi").read_text() == "one song-2"
     versions.pick(versions.items[2])
-    assert song.read_text() == "4" and not (tmp_path / "song-1.mmi").exists()  # the other's scrolls go
+    assert song.read_text() == "4" and (tmp_path / "song-1.mmi").read_text() == "one song-1"  # others' stay
     versions.clear()
     assert versions.items == [] and list((tmp_path / "kept").iterdir()) == []
 

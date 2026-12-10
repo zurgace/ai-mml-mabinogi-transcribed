@@ -252,9 +252,9 @@ None. `.mmi` is the save format, so files keep working in other editors.
   - Tested with fakes and FluidSynth's file output; not yet heard through a real desktop's speakers.
 - **Versions**, built: each run of a song is kept (`compare.Versions`, the last 5), with copies of
   the files it saved in a temporary folder. Picking one in the **Version** list saves its files
-  again as `song.mmi` (and its scroll files; other versions' extra scroll files are deleted), makes
-  it what Copy copies, and plays it from the same spot, mapped through each version's `song_times`,
-  so versions with other From and To times line up too. `Window.add_version()` is the one way in,
+  again as `song.mmi` (and its scroll files; files only other versions saved, such as `song-3.mmi`,
+  stay), makes it what Copy copies, and plays it from the same spot, mapped through each version's
+  `song_times`, so versions with other From and To times line up too. `Window.add_version()` is the one way in,
   for the passage edits to add theirs.
 - Mute or play each part alone.
 - What you hear follows section 3: one note at a time per part, with tempo changes for the whole
