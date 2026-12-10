@@ -44,6 +44,10 @@ def main(argv=None):
     p.add_argument("--title", help="song title to store in the file (default: the file name)")
     p.add_argument("--instrument", help="the game instrument it is for, by name or number, such as Lute or 0 "
                                         "(listed by mabiscribe instruments); notes it can't play move by octaves")
+    p.add_argument("--edit", action="append", metavar="BARS:PART:CHOICE",
+                   help="change which notes one part takes for some bars, such as 12-16:chord1:next_note. "
+                        "PART is melody, chord1 or chord2 (the low part); CHOICE is next_note (the next note "
+                        "down, or up for chord2) or leave_out. Give it again for more edits, applied in order")
     p.add_argument("--json", action="store_true", help="print the report as JSON, including the MML@ text")
     a = p.parse_args(argv)
     try:
@@ -57,8 +61,10 @@ def main(argv=None):
             number = found.number
         from .audio import parse_time
         start, end = parse_time(a.start or ""), parse_time(a.end or "")
+        from .passage import parse
+        edits = [parse(text) for text in a.edit or ()]
         report = convert(a.input, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title,
-                         a.exclude_song, a.separate, number, start, end)
+                         a.exclude_song, a.separate, number, start, end, edits)
     except (OSError, EOFError, ValueError, ImportError) as e:  # mido raises the first three for bad MIDI
         if a.json:
             print(json.dumps({"error": str(e)}))

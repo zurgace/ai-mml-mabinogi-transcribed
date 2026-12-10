@@ -6,16 +6,20 @@ from . import instruments
 from .audio import EXTENSIONS, read_audio
 from .midi import TPQN, arrange, read_midi
 from .midi import pick_melody
+from .passage import CHOICE_WORDS, PART_WORDS, as_edits
 from .mml import LENGTHS, RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits, write_mmi, write_mne
 
 __version__ = "0.0.1"  # the same as pyproject.toml's; the window compares it with releases
-__all__ = ["convert"]
+__all__ = ["convert", "Song"]
 
 
 def convert(input_path, output_path=None, mode="melody", rank=None, limits=None, grid=16,
             melody_track=None, title=None, exclude_song=False, separate=False, instrument=None,
-            start=None, end=None):
+            start=None, end=None, edits=None):
     """Convert a MIDI or audio file into a MabiIcco score (.mmi) and return a JSON-ready report.
+
+    The same as Song(input_path, ...).arrange(output_path, ...): to arrange a song again, such as
+    after a passage edit, without hearing it again, keep the Song.
 
     Audio (.wav, .mp3, .flac, .ogg) needs the audio extra; see AUDIO_INSTALL in audio.py. Other
     audio and video files (.opus, .m4a, .webm, .mkv, .mp4) also need ffmpeg (see audio.to_wav).
@@ -46,22 +50,21 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     kept anywhere the game plays (o1c to o8c).
     start, end: audio only. Use only that part of the recording, in seconds from its start; either
     may be None (the very start or end).
+    edits: passage edits, each a dict {"first", "last", "part", "choice"} that changes which notes
+    one part takes for some bars (see passage.py). The report's "edits" lists them.
     """
     src = Path(input_path)
-    out = Path(output_path) if output_path else src.with_suffix(".mmi")
-    audio = src.suffix.lower() in EXTENSIONS
-    if not audio and src.suffix.lower() not in (".mid", ".midi"):
-        raise ValueError(f"the input must be MIDI (.mid, .midi) or audio ({', '.join(EXTENSIONS)})")
-    if separate and not audio:
-        raise ValueError("separate works on audio input only")
-    if (start is not None or end is not None) and not audio:
-        raise ValueError("a start or end time works on recordings and videos only, not MIDI files")
-    part = None  # said first in the report; worked out here, since `end` is reused below
-    if start is not None or end is not None:
-        part = (f"Used only the part of the recording from {clock(start or 0)} "
-                f"{'to the end' if end is None else 'to ' + clock(end)}.")
-    if out.suffix.lower() not in (".mmi", ".mne"):
+    check_options(output_path or src.with_suffix(".mmi"), mode, grid, rank, limits, edits)  # before the slow part
+    song = Song(src, melody_track, separate, start, end)
+    return song.arrange(output_path, mode, rank, limits, grid, title, exclude_song, instrument, edits)
+
+
+def check_options(out, mode, grid, rank, limits, edits):
+    """The arranging options, checked; ValueError says what is wrong."""
+    if Path(out).suffix.lower() not in (".mmi", ".mne"):
         raise ValueError("the output file must end in .mmi (MabiIcco) or .mne (Musical Nexus Editor)")
+    if mode not in ("melody", "chords"):
+        raise ValueError("mode must be 'melody' or 'chords'")
     if grid not in LENGTHS:
         raise ValueError(f"grid must be one of {', '.join(map(str, LENGTHS))}")
     if rank is not None and limits:
@@ -70,100 +73,146 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         limits = [int(x) for x in limits]
         if len(limits) > 3 or min(limits) < 1:
             raise ValueError("limits are 1 to 3 positive character counts: melody, chord 1, chord 2")
-    if rank is not None:
-        key = next((k for k in RANK_LIMITS if k.upper() == str(rank).upper()), None)
-        if not key:
-            raise ValueError(f"rank must be one of {', '.join(RANK_LIMITS)}")
-        limits = list(rank_limits(key, exclude_song))
+    if rank is not None and not next((k for k in RANK_LIMITS if k.upper() == str(rank).upper()), None):
+        raise ValueError(f"rank must be one of {', '.join(RANK_LIMITS)}")
+    as_edits(edits, mode)
 
-    heard, fill = None, False
-    melody = None
-    if audio:
-        notes, tempos, beat, tracks = read_audio(src, separate, start, end)
-        how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
-        why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
-        faint = sum(t["faint"] for t in tracks)
-        heard = count(len(notes), "note", f"{how} {{}} with Basic Pitch, at a speed of {round(tempos[0][1])} "
-                                          f"beats a minute, leaving out {faint} faint ones ({why}).")
-        vocals = tracks[0]["index"]
-        sung = sum(n.end - n.start for n in notes if n.track == vocals) if separate else 0
-        if melody_track is None and sung and sung * 10 >= max(n.end for n in notes):
-            melody_track, fill = vocals, True  # the singer carries the tune, unless they sing only a few notes
-            heard += " Took the melody from the vocals."
-    else:
-        notes, tempos, beat, tracks = read_midi(src)
-        melody = pick_melody(notes, tracks) if melody_track is None else None
-        if melody:
-            melody_track, fill = melody["track"], True
-    parts, tempos, log = arrange(notes, tempos, mode, TPQN * 4 // grid, melody_track, beat, fill)
-    inst = instruments.instrument(21 if instrument is None else instrument)
-    parts, moved = instruments.fit(parts, inst) if instrument is not None else (parts, 0)
-    texts, splits = encode(parts, tempos)
 
-    bar = TPQN * 4 * beat[0] // beat[1]
-    bars = -(-max(n.end for p in parts for n in p) // bar)
-    name = src.stem if title is None else title
-    pieces = scrolls(parts, tempos, bar, bars, limits) if limits and not fits(texts, limits) else []
-    write(out, parts, tempos, name, beat, exclude_song, inst)
-    end = max((n.end for p in parts for n in p), default=0)
-    if melody:  # the report's melody line says where the track is silent, in place of "No singing"
-        melody["silent"] = [span(s, min(e, end), bar, tempos) for s, e in log.pop("filled", ()) if s < end]
-    report_scrolls, split_note = [], None
-    for i, (first, last, scroll_texts) in enumerate(pieces, 1):
-        path = out.with_name(f"{out.stem}-{i}{out.suffix}")
-        write(path, *window(parts, tempos, first * bar, last * bar), f"{name} ({i} of {len(pieces)})",
-              beat, exclude_song, inst)
-        start_s, end_s = seconds(first * bar, tempos), seconds(min(last * bar, end), tempos)
-        report_scrolls.append({
-            "path": str(path), "mml": clipboard(scroll_texts),
-            "chars": dict(zip(("melody", "chord1", "chord2"), map(len, scroll_texts))),
-            "bars": [first + 1, last], "start_s": round(start_s, 1), "end_s": round(end_s, 1)})
-    if pieces:
-        split_note = (f"Split the song into {len(pieces)} scrolls of up to {'/'.join(map(str, limits))} "
-                      "characters, to play one after another.")
-    else:
-        report_scrolls.append({
-            "path": str(out), "mml": clipboard(texts),
-            "chars": dict(zip(("melody", "chord1", "chord2"), map(len, texts))),
-            "bars": [1, bars], "start_s": 0.0, "end_s": round(seconds(end, tempos), 1)})
+class Song:
+    """The notes read from a MIDI file or heard in a recording, kept so the song can be arranged
+    again (another mode, rank, instrument or passage edit) without hearing it again.
 
-    chars = [len(t) for t in texts]
-    silent = [span(s, min(e, end), bar, tempos) for s, e in log.get("filled", ()) if s < end]
-    changes = [
-        part,
-        heard,
-        f"No singing in {', '.join(silent)}, so the melody follows the instruments there." if silent else None,
-        count(log["empty_bars"], "empty bar", "Removed {} at the start."),
-        count(log["too_short"], "note", f"Dropped {{}} too short to write down (shorter than a 1/{grid} note)."),
-        count(log["folded"], "note", "Moved {} too high or too low for the game up or down by octaves (the same "
-                                     "note, higher or lower), so the game can play them."),
-        count(moved, "note", f"Moved {{}} up or down by octaves (the same note, higher or lower) into what the "
-                             f"{inst.name} can play, {instruments.note_name(inst.low)} to "
-                             f"{instruments.note_name(inst.high)}."),
-        *(instruments.report(parts, inst) if instrument is not None else ()),
-        count(log["dropped"], "note", f"Left out {{}} played at the same time as others: each part plays one "
-                                      f"note at a time, and this score has {len(parts)} part{'s' * (len(parts) > 1)}."
-                                      + (" Main tune and backing keeps more of them." if len(parts) == 1 else "")),
-        count(log["tempo_clamped"], "speed change", "Changed {} to fit the game's speeds, 32 to 255 beats a "
-                                                     "minute."),
-        count(splits, "melody note", "Shortened {} where the song changes speed: the game changes "
-                                     "speed only between notes."),
-        split_note,
-    ]
-    return {
-        "output_path": str(out),
-        "mml": report_scrolls[0]["mml"],
-        "chars": dict(zip(("melody", "chord1", "chord2"), chars)),
-        "min_rank": lowest_rank(chars, exclude_song),
-        "limits": limits or None,
-        "duration_s": round(seconds(end, tempos), 1),
-        "tempo_bpm": tempos[0][1] if tempos and tempos[0][0] == 0 else 120,
-        "changes": [c for c in changes if c],
-        "tracks": tracks,
-        "melody": melody,
-        "instrument": {"number": inst.number, "name": inst.name},
-        "scrolls": report_scrolls,
-    }
+    notes, tempos, beat and tracks are what read_midi() or read_audio() returned. See convert() for
+    the arguments.
+    """
+
+    def __init__(self, input_path, melody_track=None, separate=False, start=None, end=None):
+        src = self.path = Path(input_path)
+        audio = src.suffix.lower() in EXTENSIONS
+        if not audio and src.suffix.lower() not in (".mid", ".midi"):
+            raise ValueError(f"the input must be MIDI (.mid, .midi) or audio ({', '.join(EXTENSIONS)})")
+        if separate and not audio:
+            raise ValueError("separate works on audio input only")
+        if (start is not None or end is not None) and not audio:
+            raise ValueError("a start or end time works on recordings and videos only, not MIDI files")
+        self.part = None  # said first in the report
+        if start is not None or end is not None:
+            self.part = (f"Used only the part of the recording from {clock(start or 0)} "
+                         f"{'to the end' if end is None else 'to ' + clock(end)}.")
+        self.heard, self.fill, self.melody = None, False, None
+        if audio:
+            notes, tempos, beat, tracks = read_audio(src, separate, start, end)
+            how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
+            why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
+            faint = sum(t["faint"] for t in tracks)
+            self.heard = count(len(notes), "note", f"{how} {{}} with Basic Pitch, at a speed of "
+                                                   f"{round(tempos[0][1])} beats a minute, leaving out {faint} "
+                                                   f"faint ones ({why}).")
+            vocals = tracks[0]["index"]
+            sung = sum(n.end - n.start for n in notes if n.track == vocals) if separate else 0
+            if melody_track is None and sung and sung * 10 >= max(n.end for n in notes):
+                melody_track, self.fill = vocals, True  # the singer carries the tune, unless they sing only a few notes
+                self.heard += " Took the melody from the vocals."
+        else:
+            notes, tempos, beat, tracks = read_midi(src)
+            self.melody = pick_melody(notes, tracks) if melody_track is None else None
+            if self.melody:
+                melody_track, self.fill = self.melody["track"], True
+        self.notes, self.tempos, self.beat, self.tracks = notes, tempos, beat, tracks
+        self.melody_track = melody_track
+
+    def arrange(self, output_path=None, mode="melody", rank=None, limits=None, grid=16, title=None,
+                exclude_song=False, instrument=None, edits=None):
+        """Arrange, fit the instrument, split into scrolls and write; returns convert()'s report.
+
+        Fast: nothing is heard again. Each call writes the output (and its scrolls) afresh.
+        """
+        src = self.path
+        out = Path(output_path) if output_path else src.with_suffix(".mmi")
+        check_options(out, mode, grid, rank, limits, edits)
+        edits = as_edits(edits, mode)
+        if limits:
+            limits = [int(x) for x in limits]
+        if rank is not None:
+            key = next(k for k in RANK_LIMITS if k.upper() == str(rank).upper())
+            limits = list(rank_limits(key, exclude_song))
+        part, heard, beat, tempos, tracks = self.part, self.heard, self.beat, self.tempos, self.tracks
+        melody = dict(self.melody) if self.melody else None  # the report's copy: "silent" is added below
+
+        parts, tempos, log = arrange(self.notes, tempos, mode, TPQN * 4 // grid, self.melody_track, beat,
+                                     self.fill, edits)
+        inst = instruments.instrument(21 if instrument is None else instrument)
+        parts, moved = instruments.fit(parts, inst) if instrument is not None else (parts, 0)
+        texts, splits = encode(parts, tempos)
+
+        bar = TPQN * 4 * beat[0] // beat[1]
+        bars = -(-max(n.end for p in parts for n in p) // bar)
+        name = src.stem if title is None else title
+        pieces = scrolls(parts, tempos, bar, bars, limits) if limits and not fits(texts, limits) else []
+        write(out, parts, tempos, name, beat, exclude_song, inst)
+        end = max((n.end for p in parts for n in p), default=0)
+        if melody:  # the report's melody line says where the track is silent, in place of "No singing"
+            melody["silent"] = [span(s, min(e, end), bar, tempos) for s, e in log.pop("filled", ()) if s < end]
+        report_scrolls, split_note = [], None
+        for i, (first, last, scroll_texts) in enumerate(pieces, 1):
+            path = out.with_name(f"{out.stem}-{i}{out.suffix}")
+            write(path, *window(parts, tempos, first * bar, last * bar), f"{name} ({i} of {len(pieces)})",
+                  beat, exclude_song, inst)
+            start_s, end_s = seconds(first * bar, tempos), seconds(min(last * bar, end), tempos)
+            report_scrolls.append({
+                "path": str(path), "mml": clipboard(scroll_texts),
+                "chars": dict(zip(("melody", "chord1", "chord2"), map(len, scroll_texts))),
+                "bars": [first + 1, last], "start_s": round(start_s, 1), "end_s": round(end_s, 1)})
+        if pieces:
+            split_note = (f"Split the song into {len(pieces)} scrolls of up to {'/'.join(map(str, limits))} "
+                          "characters, to play one after another.")
+        else:
+            report_scrolls.append({
+                "path": str(out), "mml": clipboard(texts),
+                "chars": dict(zip(("melody", "chord1", "chord2"), map(len, texts))),
+                "bars": [1, bars], "start_s": 0.0, "end_s": round(seconds(end, tempos), 1)})
+
+        chars = [len(t) for t in texts]
+        silent = [span(s, min(e, end), bar, tempos) for s, e in log.get("filled", ()) if s < end]
+        changes = [
+            part,
+            heard,
+            f"No singing in {', '.join(silent)}, so the melody follows the instruments there." if silent else None,
+            count(log["empty_bars"], "empty bar", "Removed {} at the start."),
+            count(log["too_short"], "note", f"Dropped {{}} too short to write down (shorter than a 1/{grid} note)."),
+            count(log["folded"], "note", "Moved {} too high or too low for the game up or down by octaves (the same "
+                                         "note, higher or lower), so the game can play them."),
+            count(moved, "note", f"Moved {{}} up or down by octaves (the same note, higher or lower) into what the "
+                                 f"{inst.name} can play, {instruments.note_name(inst.low)} to "
+                                 f"{instruments.note_name(inst.high)}."),
+            *(instruments.report(parts, inst) if instrument is not None else ()),
+            *(f"Changed by hand: {PART_WORDS[e.part]} {CHOICE_WORDS[e.choice]} from "
+              f"{clock(seconds(e.ticks(bar)[0], tempos))} to {clock(seconds(e.ticks(bar)[1], tempos))} "
+              f"(bar{f's {e.first}-{e.last}' if e.last > e.first else f' {e.first}'})." for e in edits),
+            count(log["dropped"], "note", f"Left out {{}} played at the same time as others: each part plays one "
+                                          f"note at a time, and this score has {len(parts)} part{'s' * (len(parts) > 1)}."
+                                          + (" Main tune and backing keeps more of them." if len(parts) == 1 else "")),
+            count(log["tempo_clamped"], "speed change", "Changed {} to fit the game's speeds, 32 to 255 beats a "
+                                                         "minute."),
+            count(splits, "melody note", "Shortened {} where the song changes speed: the game changes "
+                                         "speed only between notes."),
+            split_note,
+        ]
+        return {
+            "output_path": str(out),
+            "mml": report_scrolls[0]["mml"],
+            "chars": dict(zip(("melody", "chord1", "chord2"), chars)),
+            "min_rank": lowest_rank(chars, exclude_song),
+            "limits": limits or None,
+            "duration_s": round(seconds(end, tempos), 1),
+            "tempo_bpm": tempos[0][1] if tempos and tempos[0][0] == 0 else 120,
+            "changes": [c for c in changes if c],
+            "tracks": tracks,
+            "melody": melody,
+            "instrument": {"number": inst.number, "name": inst.name},
+            "scrolls": report_scrolls,
+            "edits": [e.as_dict() for e in edits],
+        }
 
 
 def write(out, parts, tempos, name, beat, exclude_song, inst):

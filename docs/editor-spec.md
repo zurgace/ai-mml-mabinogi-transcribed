@@ -203,6 +203,26 @@ None. `.mmi` is the save format, so files keep working in other editors.
   two notes at once.
 - Add, move and delete tempo changes, and change the time signature.
 - Undo and redo for every edit.
+- Built so far: **passage edits**, for players who can't read notes. Pause where it sounds wrong;
+  the passage is that bar and the one before it, shown as times. For the part chosen (the tune, the
+  higher backing part, the low backing part): **Try another note** (the next note down; up for the
+  low part; again goes one further) or **Leave it out here**. **Longer** and **Shorter** move the
+  passage a bar at a time, and the last change with it. **Undo** and Ctrl+Z go back one change at a
+  time, to the first version. Each change plays the passage again from a bar before it.
+  - An edit is data: `{"first", "last", "part", "choice"}`, bars counted from 1 in the written score
+    (`Edit` in `passage.py`). The command line takes it as `--edit 12-16:chord1:next_note`, the tool
+    schema as `edits`. A later, optional small model is to turn a request such as "drop that middle
+    note there" into exactly this.
+  - `arrange()` applies the edits while it picks the parts (`pick()` in `midi.py`). A note that
+    belongs to the passage is one that starts in it. A note the part gave up is left out, not handed
+    to another part; the note it takes is no longer there for the parts picked after it (the tune,
+    then the low part, then the higher backing part).
+  - The notes a song was read as are kept (`Song` in `__init__.py`), so an edit arranges, fits the
+    instrument, splits into scrolls and writes again, without hearing a recording again. That takes
+    a few seconds at most (a busy 4-minute song split into 55 scrolls: 5 seconds), off the window's
+    thread.
+  - Run again reuses the kept notes too, unless the file or the reading choices (Melody follows the
+    singer, From and To) changed. It drops the passage edits.
 
 ### 7.3 Playback
 

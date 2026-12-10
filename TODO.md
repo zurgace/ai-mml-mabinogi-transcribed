@@ -91,21 +91,44 @@ The items below keep to three rules:
 - [ ] **Compare by ear.** Play the same spot of the original recording, to compare. Keep the last
   few versions (melody only, melody and chords) to play one after the other, instead of running
   again.
-- [ ] **Change the notes of one passage.** In chords mode, `arrange()` in `src/mabiscribe/midi.py`
+- [x] **Change the notes of one passage.** In chords mode, `arrange()` in `src/mabiscribe/midi.py`
   uses one rule for the whole song. The highest note is the melody, the lowest of the rest is the
   bass and the highest of what's left is chord 1. The rest are dropped. Let the user change that
   for some bars, such as "in bars 12-16, chord 1 takes the next note down" or "leave the bass out
   here".
-  - Convert again from the original notes. For a recording, keep Basic Pitch's notes so it doesn't
-    listen again.
-  - In the window, offer buttons such as "try the other note", then Play.
-  - Every change can be undone.
+  - Done on Linux. An edit is plain data, `{"first", "last", "part", "choice"}` (`Edit` in
+    `src/mabiscribe/passage.py`); `arrange()` applies a list of them. Choices: `next_note` and
+    `leave_out`.
+  - `Song` in `src/mabiscribe/__init__.py` keeps the notes that were read, and `Song.arrange()`
+    re-runs only the fast steps. `convert()` is `Song(...).arrange(...)`, with the same arguments
+    and report, plus `edits`.
+  - The window: Pause where it sounds wrong, then Try another note or Leave it out here, for the
+    tune or a backing part, on a passage shown as times, with Longer, Shorter, and Undo (Ctrl+Z).
+    The passage plays again after each change. The report, Copy and the scrolls follow.
+  - Also on the command line (`--edit 12-16:chord1:next_note`) and in the tool schema (`edits`).
+  - [ ] Try it on a real desktop with sound: does the passage start where the player expects, after
+    pausing a moment late? Is a bar before it enough to hear the change? Is "the higher backing
+    part" clear enough?
+  - [ ] Windows, after Linux.
+  - [ ] Once Compare by ear is merged, add each edited version as a version to compare (one call in
+    `show_rearranged()` in `src/mabiscribe/gui.py`).
+  - [x] Run again reuses the kept notes when only the arranging choices changed (mode, rank,
+    instrument). It reads the song again when the file changed (its size or time) or the reading
+    choices did (Melody follows the singer, From and To). `song_key()` in `src/mabiscribe/gui.py`.
+  - [ ] Run again could also keep the passage edits that still make sense (a chord part's edits
+    don't, in Main tune only). Today it starts afresh.
+  - [ ] Decide whether the tune also needs "the next note up", for a singer covered by a lower,
+    louder instrument line. Today the tune only steps down.
+  - [ ] Let the player hear one part alone, so they can tell which part sounds wrong before they
+    choose it.
 - [x] **A "Find on Musical Nexus" button.** It opens `https://musicalnexus.net/search?q=<title>` in
   the browser. If someone already arranged the song, their MML beats any transcription, and
   **Paste MML…** already takes it. Don't fetch from the site in code: its
   [terms of service](https://musicalnexus.net/page/terms-of-service) forbid scraping.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
-  a part, a choice and a range of bars, and mabiscribe makes the edit.
+  a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in
+  `src/mabiscribe/passage.py` (also the tool schema's `edits`), so the model only fills in four
+  fields. It can take the paused spot's bar from the window.
   - It never edits notes or retypes MML itself. Small models drop characters, and one wrong
     character breaks a song.
   - It asks when a request is unclear. For example, does "lower" mean the lower note or the bass
@@ -161,8 +184,8 @@ takes the highest instrument notes. The report says in which bars. The code is `
 
 ## To check
 
-- [ ] How easily MabiIcco's piano roll deletes a single note. On Windows it may already cover part
-  of "Change the notes of one passage".
+- [ ] How easily MabiIcco's piano roll deletes a single note. On Windows it may already cover what
+  the passage edits can't, such as one wrong note.
 - [x] Finish the workflow for a user with no music experience: what they do after mabiscribe has
   built the score (step 3 onward). The window lists the steps under the report after each score:
   listen with Play, copy it, then in game compose a score scroll and click Read from the Clipboard.
