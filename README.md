@@ -28,6 +28,17 @@ Play turns into **Pause**, which stops at that spot; Play goes on from there. **
 the start. The time next to them shows how far it has played and how long the song is, such as
 0:12 / 0:45.
 
+To compare by ear, pick **The song you opened** under Play: Play, Pause and Stop then play the
+recording, video or MIDI file you opened, at the same spot as the score. Pick **The score** to go
+back; it goes on from where the song was. Music that is playing keeps playing as you switch. For a
+recording, "the same spot" follows the recording's own beat, even where it speeds up or slows down,
+and allows for the From time you typed. A MIDI file plays with all its tracks.
+
+Each time you click **Run again**, the new score is kept in the **Version** list, up to five of
+them, named by how they were made ("2. Main tune and backing, Lute"). Pick one to hear it at the
+same spot as the one before. The version you pick is the one **Copy** copies and the one saved as
+`song.mmi`. Opening another song starts a new list.
+
 The first time you open a song, the window asks for your Composing skill's rank in the game, and
 remembers it. The rank sets how long one score scroll can be. A song too long for one scroll is
 split at bar lines into several, saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after
@@ -254,7 +265,8 @@ character count and the lowest rank it fits, and lists everything that was chang
 When the song is split, it lists each scroll with its time span, bars, file and characters. In the
 `--json` report, `scrolls` holds each scroll's `path`, `mml`, `chars`, `bars` and `start_s` to
 `end_s`; `mml` is the first scroll's, so it always fits, while `chars` and `min_rank` are the whole
-song's.
+song's. `song_times` pairs the score's ticks with seconds into the file you opened, at each bar line
+and at the end, so a program can play the same spot of the song.
 
 ## Use from an LLM agent
 
@@ -278,8 +290,9 @@ Free editors that open what mabiscribe writes. None of them is part of mabiscrib
 
 ## Getting it into the game
 
-1. Listen to it with **Play** in the window. Not right? Choose the other way to arrange it in the
-   first list, and click **Run again**.
+1. Listen to it with **Play** in the window, and pick **The song you opened** to hear the same spot
+   of the song. Not right? Choose the other way to arrange it in the first list, and click
+   **Run again**. Each try is kept in the **Version** list: hear them in turn and pick the best.
 2. Click the copy button under the report. (Without the window: open the `.mmi` or `.mne` file in an
    [editor](#editors) and copy the MML there, or take `mml` from the `--json` report.)
 3. In game, compose a score scroll (with the Composing skill) and click **Read from the Clipboard**.

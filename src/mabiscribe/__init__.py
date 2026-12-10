@@ -2,7 +2,7 @@
 from dataclasses import replace
 from pathlib import Path
 
-from . import instruments
+from . import compare, instruments
 from .audio import EXTENSIONS, read_audio
 from .midi import TPQN, arrange, read_midi
 from .midi import pick_melody
@@ -30,7 +30,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
 
     The report's "scrolls" lists each scroll's file, game MML, characters, bars and time span; a song
     that fits has one, the output itself. "mml" is the first scroll's MML, so it always fits the
-    limits; "chars" and "min_rank" are the whole song's.
+    limits; "chars" and "min_rank" are the whole song's. "song_times" pairs the score's ticks with
+    seconds into the input file, to hear it at the same spot (see compare.song_times).
     grid: snap notes to 1/grid notes (16 = sixteenths; 48 keeps triplets).
     melody_track: the MIDI track, or stem with separate, to take the melody from (see "tracks" in
     the report). Without it, a MIDI track named as the singer or the tune, such as "Vocal" or
@@ -76,10 +77,10 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
             raise ValueError(f"rank must be one of {', '.join(RANK_LIMITS)}")
         limits = list(rank_limits(key, exclude_song))
 
-    heard, fill = None, False
+    heard, fill, timing = None, False, {}
     melody = None
     if audio:
-        notes, tempos, beat, tracks = read_audio(src, separate, start, end)
+        notes, tempos, beat, tracks = read_audio(src, separate, start, end, timing)
         how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
         why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
         faint = sum(t["faint"] for t in tracks)
@@ -163,6 +164,7 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         "melody": melody,
         "instrument": {"number": inst.number, "name": inst.name},
         "scrolls": report_scrolls,
+        "song_times": compare.song_times(src, timing, log["empty_bars"] * bar, end, bar),
     }
 
 

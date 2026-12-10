@@ -88,9 +88,20 @@ The items below keep to three rules:
   MML in turn.
   - Put the rank list ("Fit rank 5") in plain words. Ask for the player's Composing rank once and
     remember it (`save_setting()` in `src/mabiscribe/instruments.py`).
-- [ ] **Compare by ear.** Play the same spot of the original recording, to compare. Keep the last
+- [x] **Compare by ear.** Play the same spot of the original recording, to compare. Keep the last
   few versions (melody only, melody and chords) to play one after the other, instead of running
   again.
+  - Done on Linux: **Hear: The score / The song you opened** under Play, and the **Version** list
+    (the last 5 runs). `src/mabiscribe/compare.py`; docs/editor-spec.md section 7.3. A recording
+    plays with Qt Multimedia, part of PySide6; a MIDI file plays all its tracks through FluidSynth.
+  - [ ] Try it on a real Linux desktop: switch back and forth while music plays, with an mp3, a
+    video and a MIDI file, and listen for whether "the same spot" sounds the same. Qt Multimedia
+    plays through PulseAudio (PipeWire's pulse service on newer systems), not through FluidSynth.
+  - [ ] Windows: build the download and check that it brings Qt Multimedia and its FFmpeg DLLs
+    (`hiddenimports` in `packaging/mabiscribe.spec`), then try the same as on Linux.
+  - [ ] Maybe: Qt Multimedia's FFmpeg also reads opus, m4a and video files, so on Windows it could
+    turn them into WAV in place of shipping ffmpeg (see More file formats).
+  - [ ] When the passage edits are merged, add each edit as a version with `Window.add_version()`.
 - [ ] **Change the notes of one passage.** In chords mode, `arrange()` in `src/mabiscribe/midi.py`
   uses one rule for the whole song. The highest note is the melody, the lowest of the rest is the
   bass and the highest of what's left is chord 1. The rest are dropped. Let the user change that

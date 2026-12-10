@@ -68,7 +68,7 @@ def test_the_report_says_which_part_was_used(tmp_path, monkeypatch):
     from mabiscribe.midi import TPQN, Note
     seen = []
 
-    def heard(path, separate, start, end):
+    def heard(path, separate, start, end, timing):
         seen.append((start, end))
         return [Note(0, TPQN, 60, 1)], [(0, 120)], (4, 4), [{"index": 1, "name": "audio", "notes": 1, "faint": 0}]
     monkeypatch.setattr("mabiscribe.read_audio", heard)

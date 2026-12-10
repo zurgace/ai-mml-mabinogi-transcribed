@@ -23,10 +23,13 @@ OVERTONES = {12, 19, 24, 28, 31, 34, 36}  # harmonics 2 to 8, in semitones above
 AUDIO_INSTALL = "pip install '.[audio]' && pip install --no-deps basic-pitch==0.4.0 (in the mabiscribe folder)"
 
 
-def read_audio(path, separate=False, start=None, end=None):
+def read_audio(path, separate=False, start=None, end=None, timing=None):
     """Notes from a recording, shaped like read_midi's result: (notes, tempos, beat, tracks).
 
     start and end, in seconds, keep only that part of the recording (see readable).
+    timing: a dict to fill with where the notes are in the recording, for hearing it at the same
+    spot as the score (compare.song_times): the beats in seconds from `start`, the ticks the notes
+    were moved back by to start on a beat ("shift"), and `start`.
 
     Every beat librosa finds becomes a quarter note, so notes keep to the music's own beat even
     where the recording speeds up or slows down. The tempo is the average beat. Each track also
@@ -71,6 +74,8 @@ def read_audio(path, separate=False, start=None, end=None):
     notes = [Note(max(0, round(s - shift)), max(0, round(e - shift)), p, i) for s, e, p, i in found]
     tracks = [{"index": i, "name": name, "notes": len(events), "faint": total - len(events)}
               for i, (name, events, total) in enumerate(heard, 1)]
+    if timing is not None:
+        timing.update(beats=beats, shift=shift, start=start or 0)
     return notes, [(0, bpm)], (4, 4), tracks
 
 

@@ -212,6 +212,30 @@ None. `.mmi` is the save format, so files keep working in other editors.
   there. `Player` in `play.py` does this without Qt: it plays from any tick by writing the rest of the
   score as a new MIDI file, because FluidSynth 2.3's own pause, resume and seek corrupt its memory
   (tested on Ubuntu 24.04's FluidSynth 2.3.4: a resume or a seek, then deleting the player).
+- **Compare by ear**, built: under Play, **Hear: The score / The song you opened**. Play, Pause, Stop
+  and Space work on the one picked, and switching keeps the spot and keeps music playing.
+  `src/mabiscribe/compare.py` does it without drawing anything:
+  - The report's `song_times` gives `[score tick, seconds into the opened file]` at each bar line and
+    at the end, with straight lines between (`song_second`, `score_tick`). For a recording, a score
+    tick goes back through the empty bars `arrange()` dropped, the ticks `read_audio()` moved the
+    notes by to start on a beat, and each beat librosa found (a beat is a quarter note, so the score
+    drifts from the recording's clock wherever the music changes speed), then adds the From time.
+    For a MIDI file it goes through the file's own tempo changes, not the score's, which are rounded
+    and kept within 32 to 255.
+  - A recording or video plays its own sound with Qt Multimedia (`RecordingSong`), which is part of
+    PySide6 (LGPL) and reads every kind mabiscribe opens with the LGPL FFmpeg that comes with it.
+    Qt forgets a seek asked for before the file has loaded, so `RecordingSong` keeps it until then.
+  - A MIDI file plays with all its tracks through FluidSynth and General MIDI sounds (`MidiSong`),
+    from any second, by writing the rest of the file as a new MIDI file timed in milliseconds, as
+    `Player` does for scores. Instruments, controls and bends set before the spot come first, and
+    notes held across it start again.
+  - Tested with fakes and FluidSynth's file output; not yet heard through a real desktop's speakers.
+- **Versions**, built: each run of a song is kept (`compare.Versions`, the last 5), with copies of
+  the files it saved in a temporary folder. Picking one in the **Version** list saves its files
+  again as `song.mmi` (and its scroll files; other versions' extra scroll files are deleted), makes
+  it what Copy copies, and plays it from the same spot, mapped through each version's `song_times`,
+  so versions with other From and To times line up too. `Window.add_version()` is the one way in,
+  for the passage edits to add theirs.
 - Mute or play each part alone.
 - What you hear follows section 3: one note at a time per part, with tempo changes for the whole
   score scroll.
