@@ -5,3 +5,5 @@ __pycache__/
 build/
 dist/
 tests/node_modules/
+# 3MLE, kept here only to look at: it holds a community sound bank, which must never be shipped
+3MLE_MabiBeats.com_Edition_V5.3/
