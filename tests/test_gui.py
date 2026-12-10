@@ -160,6 +160,7 @@ class FakePlayer:
     def __init__(self):
         FakePlayer.made += 1
         self.score, self.playing, self.time, self.tick, self.closed = None, False, 0.0, 0, False
+        self.alone = None
 
     def load(self, score):
         self.score, self.playing, self.time, self.tick = score, False, 0.0, 0
@@ -175,6 +176,9 @@ class FakePlayer:
 
     def seek(self, tick):
         self.tick = tick
+
+    def play_alone(self, part):
+        self.alone = part
 
     def close(self):
         self.closed = True

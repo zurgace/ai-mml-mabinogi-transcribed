@@ -271,3 +271,37 @@ def test_run_again_reuses_the_kept_notes(tmp_path, monkeypatch):
     click(window.again, app)
     assert len(made) == 1
     window.close()
+
+
+def test_hear_only_one_part(tmp_path, monkeypatch):
+    from test_gui import FakeSong
+    monkeypatch.setattr("mabiscribe.compare.song_player", FakeSong)
+    window, app = window_with_song(tmp_path, monkeypatch)
+    assert window.alone.isVisibleTo(window) and window.alone.isEnabled() and window.which.isEnabled()
+    window.which.setCurrentIndex(1)
+    window.alone.click()  # before the first Play: the player is made with it
+    window.play.click()
+    player = window.player
+    assert player.alone == 1 and player.playing
+    assert window.where.text().endswith("Only the higher backing part is playing. The other parts are still there.")
+    window.which.setCurrentIndex(2)  # another part in the list plays that one instead
+    assert player.alone == 2 and "Only the low backing part" in window.where.text()
+    window.player.time = 4.5
+    window.play.click()  # Pause; a change then plays the passage again, still alone
+    click(window.leave, app)
+    assert player.playing and player.alone == 2 and player.score is window.heard
+    assert all(window.heard.parts[:2])  # Copy and the score keep every part
+    window.alone.click()
+    assert player.alone is None and "Only" not in window.where.text()
+    window.alone.click()
+    assert player.alone == 2
+
+    window.hear_song.setChecked(True)  # the song you opened: nothing to hear alone
+    assert not window.alone.isEnabled() and window.alone.toolTip().startswith("Pick The score")
+    window.hear_score.setChecked(True)
+    assert window.alone.isEnabled() and player.alone == 2
+
+    window.mode.setCurrentIndex(0)  # Main tune only: one part, nothing to choose
+    click(window.again, app)
+    assert not window.alone.isVisibleTo(window) and not window.alone.isChecked() and player.alone is None
+    window.close()

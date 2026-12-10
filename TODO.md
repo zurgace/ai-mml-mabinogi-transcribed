@@ -134,8 +134,13 @@ The items below keep to three rules:
     only the tune's.
   - [ ] "The next note up" for the tune, only if testers run into it (decided on 2026-12-10). Today
     the tune only steps down, and Undo goes back up.
-  - [ ] Next: let the player hear one part alone, so they can tell which part sounds wrong before
-    they choose it.
+  - [x] Let the player hear one part alone, so they can tell which part sounds wrong before they
+    choose it. Done on Linux: **Hear only this part** beside the part list (`Player.play_alone()`
+    in `src/mabiscribe/play.py`). It changes only what Play plays.
+  - [ ] Try it on a real desktop with sound: does the switch keep the spot without a gap or a
+    click? Is it clear that the other parts are still there?
+  - [ ] Maybe: hear one part alone in a score that was opened or pasted (.mmi, .mne, MML). The
+    tick box is in the passage row, which shows only for a score the window made from a song.
 - [x] **A "Find on Musical Nexus" button.** It opens `https://musicalnexus.net/search?q=<title>` in
   the browser. If someone already arranged the song, their MML beats any transcription, and
   **Paste MML…** already takes it. Don't fetch from the site in code: its
