@@ -13,7 +13,8 @@ __all__ = ["convert"]
 
 
 def convert(input_path, output_path=None, mode="melody", rank=None, limits=None, grid=16,
-            melody_track=None, title=None, exclude_song=False, separate=False, instrument=None):
+            melody_track=None, title=None, exclude_song=False, separate=False, instrument=None,
+            start=None, end=None):
     """Convert a MIDI or audio file into a MabiIcco score (.mmi) and return a JSON-ready report.
 
     Audio (.wav, .mp3, .flac, .ogg) needs the audio extra; see AUDIO_INSTALL in audio.py. Other
@@ -43,6 +44,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     instrument: the game instrument's number (21 is Piano; see instruments.py). The score saves it,
     and notes the instrument can't play move by octaves into its range. Default: Piano, with notes
     kept anywhere the game plays (o1c to o8c).
+    start, end: audio only. Use only that part of the recording, in seconds from its start; either
+    may be None (the very start or end).
     """
     src = Path(input_path)
     out = Path(output_path) if output_path else src.with_suffix(".mmi")
@@ -51,6 +54,12 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         raise ValueError(f"the input must be MIDI (.mid, .midi) or audio ({', '.join(EXTENSIONS)})")
     if separate and not audio:
         raise ValueError("separate works on audio input only")
+    if (start is not None or end is not None) and not audio:
+        raise ValueError("a start or end time works on recordings and videos only, not MIDI files")
+    part = None  # said first in the report; worked out here, since `end` is reused below
+    if start is not None or end is not None:
+        part = (f"Used only the part of the recording from {clock(start or 0)} "
+                f"{'to the end' if end is None else 'to ' + clock(end)}.")
     if out.suffix.lower() not in (".mmi", ".mne"):
         raise ValueError("the output file must end in .mmi (MabiIcco) or .mne (Musical Nexus Editor)")
     if grid not in LENGTHS:
@@ -70,7 +79,7 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     heard, fill = None, False
     melody = None
     if audio:
-        notes, tempos, beat, tracks = read_audio(src, separate)
+        notes, tempos, beat, tracks = read_audio(src, separate, start, end)
         how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
         why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
         faint = sum(t["faint"] for t in tracks)
@@ -121,6 +130,7 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     chars = [len(t) for t in texts]
     silent = [span(s, min(e, end), bar, tempos) for s, e in log.get("filled", ()) if s < end]
     changes = [
+        part,
         heard,
         f"No singing in {', '.join(silent)}, so the melody follows the instruments there." if silent else None,
         count(log["empty_bars"], "empty bar", "Removed {} at the start."),
