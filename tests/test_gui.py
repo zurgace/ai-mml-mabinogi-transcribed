@@ -159,10 +159,10 @@ class FakePlayer:
 
     def __init__(self):
         FakePlayer.made += 1
-        self.score, self.playing, self.time, self.closed = None, False, 0.0, False
+        self.score, self.playing, self.time, self.tick, self.closed = None, False, 0.0, 0, False
 
     def load(self, score):
-        self.score, self.playing, self.time = score, False, 0.0
+        self.score, self.playing, self.time, self.tick = score, False, 0.0, 0
 
     def play(self):
         self.playing = True
@@ -171,7 +171,10 @@ class FakePlayer:
         self.playing = False
 
     def stop(self):
-        self.playing, self.time = False, 0.0
+        self.playing, self.time, self.tick = False, 0.0, 0
+
+    def seek(self, tick):
+        self.tick = tick
 
     def close(self):
         self.closed = True
@@ -429,3 +432,99 @@ def test_the_window_checks_the_times_before_it_starts(tmp_path):
     assert "recordings and videos only" in run(window, song)
     window.start.clear(), window.end.clear()
     assert run(window, song).startswith("Wrote")
+
+
+class FakeSong:
+    """Stands in for the song you opened (compare.song_player): no sound, 30 seconds long."""
+    made = []
+
+    def __init__(self, path, on_error=None):
+        FakeSong.made.append(self)
+        self.path, self.on_error = path, on_error
+        self.playing, self.time, self.length, self.closed = False, 0.0, 30.0, False
+
+    def play(self):
+        self.playing = True
+
+    def pause(self):
+        self.playing = False
+
+    def stop(self):
+        self.playing, self.time = False, 0.0
+
+    def seek(self, secs):
+        self.time = secs
+
+    def close(self):
+        self.closed = True
+
+
+def test_each_run_is_kept_as_a_version_to_pick(tmp_path, monkeypatch):
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    window = Window()
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 60), (1, 1, 64), (2, 2, 67)], [(0, 4, 48)])
+    run(window, song)
+    assert not window.compare_row.isHidden() and window.version_list.count() == 1
+    assert not window.version_list.isEnabled()  # nothing to choose between yet
+    tune, saved = window.mml, (tmp_path / "song.mmi").read_bytes()
+
+    window.mode.setCurrentIndex(1)
+    run(window, song)
+    assert window.version_list.count() == 2 and window.version_list.isEnabled()
+    assert window.version_list.currentText() == "2. Main tune and backing, Piano"
+    assert window.mml != tune and (tmp_path / "song.mmi").read_bytes() != saved
+
+    window.play.click()
+    player = window.player
+    player.tick = 150
+    window.version_list.setCurrentIndex(0)
+    window.version_list.activated.emit(0)  # as when the player picks the first version
+    assert window.mml == tune and (tmp_path / "song.mmi").read_bytes() == saved  # what Copy copies, and saved
+    assert player.score is window.heard and player.score.parts[1:] in ([], [[], []])
+    assert player.playing and player.tick == 150  # the same spot, still playing
+    assert window.report.toPlainText().startswith(f"Wrote {tmp_path / 'song.mmi'}")
+
+    for n in range(3, 8):
+        run(window, song)
+    assert window.version_list.count() == 5 and window.version_list.itemText(0).startswith("3. ")
+
+    run(window, tmp_path / "song.mmi")  # a score, not a song: nothing to compare
+    assert window.compare_row.isHidden() and window.version_list.count() == 0
+
+
+def test_hear_the_song_you_opened_at_the_same_spot(tmp_path, monkeypatch):
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    monkeypatch.setattr("mabiscribe.compare.song_player", FakeSong)
+    window = Window()
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 60), (1, 1, 64), (2, 4, 67)], tempos=((0, 60),))
+    run(window, song)  # a beat a second
+    window.play.click()
+    player = window.player
+    player.tick = 2 * 96
+
+    window.hear_song.click()
+    heard = FakeSong.made[-1]
+    assert heard.path == song and heard.playing and heard.time == 2.0 and not player.playing
+    assert window.play.text() == "Pause" and window.where.text() == "0:02 / 0:30"
+    window.play.click()  # Play and Pause now work on the song
+    assert not heard.playing and window.play.text() == "Play"
+
+    heard.time = 3.5
+    window.hear_score.click()
+    assert player.tick == 336 and not player.playing  # 3.5 beats in, paused as the song was
+    window.play.click()
+    assert player.playing
+    window.hear_song.click()
+    assert heard.time == 3.5 and heard.playing and not player.playing and len(FakeSong.made) == 1
+    window.stop.click()
+    assert not heard.playing and heard.time == 0.0 and player.tick == 0
+
+    from mabiscribe.gui import QMessageBox
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text: said.append(text))
+    window.hear_song.click()
+    heard.on_error("unsupported format")  # Qt could not play the file
+    assert window.hear_score.isChecked() and said[0].startswith("mabiscribe can't play song.mid, the song you")
+    other = write_midi(tmp_path / "other.mid", [(0, 1, 60)])
+    run(window, other)  # another song: its own versions and player
+    assert heard.closed and window.version_list.count() == 1 and window.hear_score.isChecked()

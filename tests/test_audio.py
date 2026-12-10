@@ -10,6 +10,7 @@ import pytest
 
 from mabiscribe import convert
 from mabiscribe import audio
+from mabiscribe import compare
 from mabiscribe.audio import audible, beat_clock, to_wav
 from mabiscribe.midi import Note
 from test_mabiscribe import decode, parts
@@ -227,3 +228,14 @@ def test_separate_finds_no_singer_in_an_instrumental(tmp_path):
     assert [p for _, _, p in decode(parts(r)[0])[0]] == TWINKLE
     assert r["tracks"][0]["name"] == "vocals" and r["tracks"][0]["notes"] == 0
     assert r["changes"][0].startswith("Split the stems with Demucs")
+
+
+@needs_basic_pitch
+def test_the_score_maps_back_to_the_same_spot_of_the_recording(tmp_path):
+    # The tune starts 6 s in (beat 10 at 100 beats a minute); the player cut the first 2 s off.
+    song = write_wav(tmp_path / "late.wav", phrase(start=10), 100)
+    r = convert(song, start=2.0)
+    melody = decode(parts(r)[0])[0]
+    first, last = melody[0][0], melody[13][0]  # the last note of the tune (it may come back split in two)
+    assert compare.song_second(r["song_times"], first) == pytest.approx(6.0, abs=0.15)
+    assert compare.song_second(r["song_times"], last) == pytest.approx(6.0 + 14 * 0.6, abs=0.15)

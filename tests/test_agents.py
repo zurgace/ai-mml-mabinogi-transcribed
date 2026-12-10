@@ -39,8 +39,10 @@ def test_report_schema_covers_audio_tracks():
               "changes": [], "tracks": [{"index": 1, "name": "vocals", "notes": 3, "faint": 2}],
               "instrument": {"number": 21, "name": "Piano"},
               "scrolls": [{"path": "a.mmi", "mml": "MML@;", "chars": {"melody": 0, "chord1": 0, "chord2": 0},
-                           "bars": [1, 1], "start_s": 0.0, "end_s": 1.5}]}
+                           "bars": [1, 1], "start_s": 0.0, "end_s": 1.5}],
+              "song_times": [[0, 12.5], [384, 14.0]]}
     assert check(report, REPORT_SCHEMA) is None
+    assert check({**report, "song_times": [[0]]}, REPORT_SCHEMA)
     assert check({**report, "extra": 1}, REPORT_SCHEMA)
 
 

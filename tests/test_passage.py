@@ -70,7 +70,7 @@ def test_a_song_is_arranged_again_without_reading_it_again(tmp_path, monkeypatch
     import mabiscribe
     heard = []
 
-    def fake_audio(path, separate, start, end):  # Basic Pitch is slow: it must run once only
+    def fake_audio(path, separate, start, end, timing):  # Basic Pitch is slow: it must run once only
         heard.append(path)
         return chords(4), [(0, 120)], (4, 4), [{"index": 0, "name": "all", "notes": 16, "faint": 0}]
     monkeypatch.setattr(mabiscribe, "read_audio", fake_audio)

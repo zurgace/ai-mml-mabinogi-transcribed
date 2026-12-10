@@ -10,6 +10,9 @@ other people's work, each under its own license, which the licenses folder holds
   Qt6*.dll and pyside6*.dll files in _internal\PySide6, which you may replace with your own builds of
   the same version. Source: https://code.qt.io/cgit/pyside/pyside-setup.git/ and
   https://download.qt.io/official_releases/qt/
+- FFmpeg, under the GNU LGPL version 2.1, which Qt Multimedia uses to play the song you opened. It is
+  the avcodec, avformat, avutil, swresample and swscale DLLs in _internal\PySide6, as Qt builds them.
+  Source: https://ffmpeg.org/download.html
 - FluidSynth 2.6.3 and libsndfile, under the GNU LGPL version 2.1
   (licenses\FluidSynth and libsndfile (LGPL-2.1).txt). They are the two DLLs in the fluidsynth
   folder, which you may replace with your own builds. Source:

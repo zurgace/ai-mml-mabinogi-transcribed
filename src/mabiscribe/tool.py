@@ -137,9 +137,13 @@ REPORT_SCHEMA = {
             },
         },
         "edits": {"type": "array", "items": EDIT_SCHEMA},
+        "song_times": {  # [score tick, seconds into the input file] at each bar line and at the end
+            "type": "array",
+            "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        },
     },
     "required": ["output_path", "mml", "chars", "min_rank", "limits", "duration_s", "tempo_bpm",
-                 "changes", "tracks", "instrument", "scrolls"],
+                 "changes", "tracks", "instrument", "scrolls", "song_times"],
     "additionalProperties": False,
 }
 

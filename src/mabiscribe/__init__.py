@@ -2,7 +2,7 @@
 from dataclasses import replace
 from pathlib import Path
 
-from . import instruments
+from . import compare, instruments
 from .audio import EXTENSIONS, read_audio
 from .midi import TPQN, arrange, read_midi
 from .midi import pick_melody
@@ -34,7 +34,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
 
     The report's "scrolls" lists each scroll's file, game MML, characters, bars and time span; a song
     that fits has one, the output itself. "mml" is the first scroll's MML, so it always fits the
-    limits; "chars" and "min_rank" are the whole song's.
+    limits; "chars" and "min_rank" are the whole song's. "song_times" pairs the score's ticks with
+    seconds into the input file, to hear it at the same spot (see compare.song_times).
     grid: snap notes to 1/grid notes (16 = sixteenths; 48 keeps triplets).
     melody_track: the MIDI track, or stem with separate, to take the melody from (see "tracks" in
     the report). Without it, a MIDI track named as the singer or the tune, such as "Vocal" or
@@ -100,8 +101,9 @@ class Song:
             self.part = (f"Used only the part of the recording from {clock(start or 0)} "
                          f"{'to the end' if end is None else 'to ' + clock(end)}.")
         self.heard, self.fill, self.melody = None, False, None
+        self.timing = {}  # what read_audio() measured, to find the same spot in the song
         if audio:
-            notes, tempos, beat, tracks = read_audio(src, separate, start, end)
+            notes, tempos, beat, tracks = read_audio(src, separate, start, end, self.timing)
             how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
             why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
             faint = sum(t["faint"] for t in tracks)
@@ -212,6 +214,7 @@ class Song:
             "instrument": {"number": inst.number, "name": inst.name},
             "scrolls": report_scrolls,
             "edits": [e.as_dict() for e in edits],
+            "song_times": compare.song_times(src, self.timing, log["empty_bars"] * bar, end, bar),
         }
 
 

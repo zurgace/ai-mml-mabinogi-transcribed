@@ -2,6 +2,7 @@
 import errno
 import re
 import sys
+import tempfile
 import threading
 import traceback
 from pathlib import Path
@@ -9,11 +10,11 @@ from urllib.parse import urlencode
 
 from PySide6.QtCore import QProcess, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-                               QStyle, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QHBoxLayout,
+                               QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+                               QProgressBar, QPushButton, QRadioButton, QStyle, QVBoxLayout, QWidget)
 
-from . import Song, __version__, clock, instruments, passage, seconds, splitter, update
+from . import Song, __version__, clock, compare, instruments, passage, seconds, splitter, update
 from .audio import AUDIO_INSTALL, EXTENSIONS, parse_time
 from .cli import summary
 from .midi import TPQN
@@ -28,7 +29,9 @@ RANK_HELP = ("Your Composing skill's rank in Mabinogi sets how long one score sc
              "game's Skills window.")
 NEXUS = "https://musicalnexus.net/search?"  # only opened in the browser: the site's terms forbid scraping
 NEXT_STEPS = ("<b>Next, to play it in Mabinogi:</b><ol style='margin: 0'>"
-              "<li>Listen with Play. Not right? Choose another way to arrange it in the first list above, and click Run again.</li>"
+              "<li>Listen with Play. To compare, pick <b>The song you opened</b> and hear the same spot of the "
+              "song. Not right? Choose another way to arrange it in the first list above, and click Run again. "
+              "Each try is kept in the Version list, so you can hear them in turn and pick the best.</li>"
               "<li>Click the Copy button below. It copies the score for the game.</li>"
               "<li>In the game, compose a score scroll (with the Composing skill), and click "
               "<b>Read from the Clipboard</b>.</li></ol>")
@@ -118,6 +121,7 @@ class Window(QMainWindow):
             splitting.addWidget(w)
         for row in (actions, options, splitting, listen):
             layout.addLayout(row)
+        self.add_compare(layout)
         self.add_time_row(layout)
         layout.addWidget(self.report)
         layout.addLayout(bottom)
@@ -259,6 +263,190 @@ class Window(QMainWindow):
                              f"({self.start.text().strip()}).")
         return {"start": start, "end": end}
 
+    # ---- Compare by ear: the song you opened, and the last few versions --------------------------
+
+    def add_compare(self, layout):
+        """A row under Play and Stop: hear the score or the song you opened, and pick a version."""
+        self.opened = self.song_path = self.shown = self.made = None  # its player, file, and the version shown
+        self.version_folder = tempfile.TemporaryDirectory(prefix="mabiscribe-versions-")
+        self.versions = compare.Versions(self.version_folder.name)
+        self.hear_score = QRadioButton("The score", checked=True)
+        self.hear_score.setToolTip("Play, Pause and Stop play the score mabiscribe made (Space plays and pauses)")
+        self.hear_song = QRadioButton("The song you opened")
+        self.hear_song.setToolTip("Play, Pause and Stop play the song you opened, at the same spot as the score, "
+                                  "to compare them. Switch back, and the score goes on from where the song was.")
+        group = QButtonGroup(self)
+        group.addButton(self.hear_score)
+        group.addButton(self.hear_song)
+        self.version_list = QComboBox(sizeAdjustPolicy=QComboBox.AdjustToContents)
+        self.version_list.setToolTip(f"Each time you click Run, the new score is kept here, up to {compare.KEEP}. "
+                                     "Pick one to hear it from the same spot. The one you pick is the one Copy "
+                                     "copies, and the one saved in the song's folder.")
+        self.compare_row = QWidget(visible=False)  # shown once there is a score made from a song
+        row = QHBoxLayout(self.compare_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        for w in (QLabel("Hear:"), self.hear_score, self.hear_song, QLabel("Version:"), self.version_list):
+            row.addWidget(w)
+        row.addStretch()
+        layout.addWidget(self.compare_row)
+        self.hear_song.toggled.connect(self.hear_changed)
+        self.version_list.activated.connect(lambda i: self.pick_version(self.versions.items[i]))
+        self.finished.connect(self.keep_version)
+
+    def keep_version(self, lines, mml):
+        """After a run: a score made from a song is kept as a version. Another song starts a new list."""
+        path = self.path
+        if path is None or path.suffix.lower() not in SONGS or path != self.song_path:
+            self.forget_versions()
+            self.song_path = path if path is not None and path.suffix.lower() in SONGS else None
+        if mml is None or self.song_path is None or self.made is None:
+            return  # it failed, or a score was opened: nothing new to keep
+        try:
+            times = self.times(path)
+        except ValueError:
+            times = {}
+        label = compare.describe(("melody", "chords")[self.mode.currentIndex()], self.instrument.currentText(),
+                                 self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **times)
+        report, self.made = self.made, None
+        try:
+            self.add_version(label, report, self.heard, lines)
+        except OSError as e:  # the copy kept for later could not be written: this run is still shown
+            self.report.appendPlainText("\n" + "\n".join(plain_error(path, e, "save")))
+
+    def add_version(self, label, report, score, lines):
+        """Keep a new version of the song's score and show it, at the same spot if music was playing.
+
+        report is convert()'s, and its files must be the ones just saved; score is what Play plays;
+        lines are what the report box shows. The oldest version goes once there are more than KEEP.
+        """
+        version = self.versions.add(label, report, score, lines)
+        self.version_list.clear()
+        self.version_list.addItems([v.title for v in self.versions.items])
+        self.show_version(version)
+
+    def pick_version(self, version):
+        """The player picked a version in the list: save it again, and play it from the same spot."""
+        try:
+            self.versions.pick(version)
+        except OSError as e:
+            self.report.setPlainText("\n".join(plain_error(version.files[0][1], e, "save")))
+            return
+        self.show_version(version)
+
+    def show_version(self, version):
+        """Make this version the one shown, played and copied. Music playing goes on at the same spot."""
+        spot, playing = None, False
+        if self.player is not None and self.shown is not None and self.player.score is self.heard:
+            if self.player.playing or self.player.tick:
+                spot = compare.song_second(self.shown.report["song_times"], self.player.tick)
+                playing = self.player.playing
+        self.shown, self.heard = version, version.score
+        self.mml = version.report["mml"]
+        self.scrolls, self.next_scroll = [s["mml"] for s in version.report["scrolls"]], 0
+        self.copied.setText("")
+        self.show_copy()
+        self.report.setPlainText("\n".join(version.lines))
+        self.version_list.setCurrentIndex(self.versions.items.index(version))
+        if self.player is not None:
+            self.player.load(self.heard)
+            if spot is not None:
+                self.player.seek(compare.score_tick(version.report["song_times"], spot))
+                if playing:
+                    self.play_score()
+        self.busy(False)
+        self.show_where()
+
+    def forget_versions(self):
+        """Another song was opened, or the window closes: the song's player and versions go."""
+        if self.opened is not None:
+            self.opened.close()
+            self.opened = None
+        self.shown = self.song_path = None
+        self.versions.clear()
+        self.version_list.clear()
+        self.hear_score.setChecked(True)
+        self.compare_row.hide()
+
+    def enable_compare(self, on):
+        ready = on and self.shown is not None
+        self.compare_row.setVisible(self.shown is not None)
+        self.hear_score.setEnabled(ready)
+        self.hear_song.setEnabled(ready and self.song_path is not None and self.song_path.exists())
+        self.version_list.setEnabled(ready and len(self.versions.items) > 1)
+
+    def hear_changed(self, to_song):
+        """Switch between the score and the song you opened, at the same spot; music playing goes on."""
+        points = self.shown.report["song_times"] if self.shown else [[0, 0.0]]
+        if to_song:
+            song = self.song_ready()
+            if song is None:
+                self.hear_score.setChecked(True)
+                return
+            here = self.player is not None and self.player.score is self.heard
+            playing = here and self.player.playing
+            if playing:
+                self.player.pause()
+            song.seek(compare.song_second(points, self.player.tick if here else 0))
+            if playing:
+                self.start_playing(song)
+        elif self.opened is not None:
+            playing, secs = self.opened.playing, self.opened.time
+            self.opened.pause()
+            if self.heard is not None and self.make_player():
+                self.player.seek(compare.score_tick(points, secs))
+                if playing:
+                    self.play_score()
+        self.show_where()
+
+    def song_ready(self):
+        """The player for the song you opened, made the first time; None, once the player is told why, if not."""
+        if self.opened is None and self.song_path is not None:
+            try:
+                self.opened = compare.song_player(self.song_path, self.song_failed)
+            except (ImportError, OSError, ValueError, EOFError) as e:  # no sound output, or no Qt sound
+                QMessageBox.warning(self, "mabiscribe", f"mabiscribe can't play the song you opened.\n\n{e}")
+        return self.opened
+
+    def song_failed(self, said):
+        if self.song_path is None:  # the song was already closed
+            return
+        QMessageBox.warning(self, "mabiscribe", f"mabiscribe can't play {self.song_path.name}, the song you "
+                            "opened. It may be damaged, or this computer can't play its kind of sound. The score "
+                            f"still plays: pick The score.\n\n(What went wrong: {said})")
+        self.hear_score.setChecked(True)
+
+    def play_or_pause_song(self):
+        song = self.song_ready()
+        if song is None:
+            return
+        if song.playing:
+            song.pause()
+        else:
+            self.start_playing(song)
+        self.show_where()
+
+    def play_score(self):
+        self.start_playing(self.player)
+
+    def start_playing(self, player):
+        try:
+            player.play()
+        except OSError:
+            QMessageBox.warning(self, "mabiscribe", "Could not play the song: no sound comes out. Check that "
+                                "your speakers or headphones are plugged in and turned up, close other "
+                                "programs that play sound, and click Play again.")
+
+    def stop_song(self):
+        """Stop the song you opened, and go back to where the score starts in it."""
+        if self.opened is not None:
+            self.opened.pause()
+            self.opened.seek(compare.song_second(self.shown.report["song_times"], 0) if self.shown else 0)
+
+    def show_song_where(self):
+        """How far into the song you opened, and how long it is; Play or Pause to match."""
+        self.where.setText(f"{clock(self.opened.time)} / {clock(self.opened.length)}")
+        self.show_playing(self.opened.playing)
+
     def load_instruments(self):
         """Fill the instrument list: from the game's own file when it is found, else mabiscribe's list."""
         game = instruments.game_sounds()
@@ -368,6 +556,7 @@ class Window(QMainWindow):
                 self.song, self.arranging = song, arranging
                 self.heard = read_score(report["output_path"])[0]  # the whole song, however many scrolls
                 self.scrolls = [scroll["mml"] for scroll in report["scrolls"]]
+                self.made = report  # kept as a version (keep_version)
                 self.finished.emit(summary(report), report["mml"])
             else:
                 if path.suffix.lower() in TYPES:
@@ -387,14 +576,10 @@ class Window(QMainWindow):
 
     def play_or_pause(self):
         """Play the score the window made or opened; while it plays, pause it."""
-        if self.player is None:
-            try:
-                from .play import Player
-                self.player = Player()
-            except (ImportError, OSError, ValueError) as e:  # FluidSynth, its sounds or a sound output missing
-                QMessageBox.warning(self, "mabiscribe", f"mabiscribe can't play music on this computer yet.\n\n{e}")
-                return
-            self.player.load(self.heard)
+        if self.hear_song.isChecked():
+            return self.play_or_pause_song()
+        if not self.make_player():
+            return
         if self.player.playing:
             self.player.pause()
             self.mark_here()
@@ -407,13 +592,28 @@ class Window(QMainWindow):
                                     "programs that play sound, and click Play again.")
         self.show_where()
 
+    def make_player(self):
+        """The score's player, made at the first Play; False, once the player has been told why, if it can't be."""
+        if self.player is None:
+            try:
+                from .play import Player
+                self.player = Player()
+            except (ImportError, OSError, ValueError) as e:  # FluidSynth, its sounds or a sound output missing
+                QMessageBox.warning(self, "mabiscribe", f"mabiscribe can't play music on this computer yet.\n\n{e}")
+                return False
+            self.player.load(self.heard)
+        return True
+
     def stop_playing(self):
         if self.player:
             self.player.stop()
+        self.stop_song()
         self.show_where()
 
     def show_where(self):
         """The time played and the song's length, such as 0:12 / 0:45, and Play or Pause to match."""
+        if self.hear_song.isChecked() and self.opened is not None:
+            return self.show_song_where()
         ready = self.heard is not None and self.player is not None and self.player.score is self.heard
         if self.heard is None:
             self.where.setText("")
@@ -435,6 +635,7 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         splitter.stop()  # a download of the splitter starts again at the next tick
+        self.forget_versions()  # stops the song you opened, and deletes the versions' copies
         if self.player:  # stops the music and frees the sound output
             self.player.close()
             self.player = None
@@ -761,6 +962,7 @@ class Window(QMainWindow):
         self.play.setEnabled(not busy and self.heard is not None)
         self.passage_box.setEnabled(not busy)
         self.stop.setEnabled(not busy and self.heard is not None)
+        self.enable_compare(not busy)
 
 
 def song_key(path, reading):
