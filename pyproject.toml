@@ -21,7 +21,8 @@ separate = ["demucs>=4.1"]
 mcp = ["mcp>=2.0"]
 # The window (mabiscribe-gui), which install.sh puts in the app menu. PySide6 needs Python 3.10+.
 # pyfluidsynth plays songs (mabiscribe play); it needs the FluidSynth library from the system.
-gui = ["PySide6>=6.8", "pyfluidsynth>=1.3"]
+# verovio (LGPL-3.0, a separate library) draws the sheet music.
+gui = ["PySide6>=6.8", "pyfluidsynth>=1.3", "verovio>=6"]
 
 [project.scripts]
 mabiscribe = "mabiscribe.cli:main"

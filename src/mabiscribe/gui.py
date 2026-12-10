@@ -20,6 +20,7 @@ from .cli import summary
 from .midi import TPQN
 from .mml import RANK_LIMITS
 from .score import TYPES, check_file, read_score, save_mml
+from .views import PianoRoll, SheetMusic
 
 SONGS = (".mid", ".midi", *EXTENSIONS)
 SCORES = (".mmi", ".mne", ".txt")
@@ -37,6 +38,9 @@ NEXT_STEPS = ("<b>Next, to play it in Mabinogi:</b><ol style='margin: 0'>"
               "<b>Read from the Clipboard</b>.</li></ol>")
 
 
+VIEWS = {"roll": "as bars beside a piano keyboard", "sheet": "as sheet music", "none": "no"}
+VIEW_HELP = ("Show the notes as bars beside a piano keyboard: each bar is a note, and a red line moves across "
+             "as the music plays. Or as sheet music, for players who read music. Or not at all.")
 ALONE_HELP = ("Play only the part chosen here, to hear whether it is the one that sounds wrong. Pick another "
               "part to hear that one. Untick to hear all the parts again. This changes only what you hear: "
               "Copy and the saved score keep every part.")
@@ -106,7 +110,13 @@ class Window(QMainWindow):
         self.stop.setToolTip("Stop the music and go back to the start")
         self.where = QLabel()
         self.where.setToolTip("How far the music has played, and how long the song is")
-        self.ticker = QTimer(self, interval=200)  # moves the time along while music plays
+        self.ticker = QTimer(self, interval=40)  # moves the time and the red line along while music plays
+        self.view = QComboBox()
+        for key, words in VIEWS.items():
+            self.view.addItem(words, key)
+        self.view.setToolTip(VIEW_HELP)
+        self.view.setCurrentIndex(max(0, self.view.findData(instruments.load_settings().get("view"))))
+        self.roll, self.sheet = PianoRoll(), SheetMusic()
         self.show_playing(False)
 
         options, actions, layout = QHBoxLayout(), QHBoxLayout(), QVBoxLayout()
@@ -121,6 +131,8 @@ class Window(QMainWindow):
         for w in (self.play, self.stop, self.where):
             listen.addWidget(w)
         listen.addStretch()
+        for w in (QLabel("Show the notes:"), self.view):
+            listen.addWidget(w)
         splitting = QHBoxLayout()
         for w in (self.split_note, self.split_bar):
             splitting.addWidget(w)
@@ -135,6 +147,9 @@ class Window(QMainWindow):
         self.setCentralWidget(central)
         self.add_guide(actions, layout)
         self.add_passage_row(layout)
+        for w in (self.roll, self.sheet):  # under Play and the version list, above the passage row
+            layout.insertWidget(layout.indexOf(self.passage_box), w, 3)
+        layout.setStretchFactor(self.report, 1)
 
         self.open.clicked.connect(self.choose)
         self.paste.clicked.connect(self.paste_mml)
@@ -154,8 +169,10 @@ class Window(QMainWindow):
         self.play.clicked.connect(self.play_or_pause)
         self.stop.clicked.connect(self.stop_playing)
         self.ticker.timeout.connect(self.show_where)
+        self.view.activated.connect(self.view_chosen)
         self.setAcceptDrops(True)  # a file dropped on the window opens like Open a song or score…
         self.busy(False)
+        self.show_where()  # no score yet: no notes to show
 
     def add_guide(self, actions, layout):
         """Find on Musical Nexus, beside Paste MML…, and the steps to get a score into the game, under the report."""
@@ -664,10 +681,16 @@ class Window(QMainWindow):
         self.show_where()
 
     def show_where(self):
-        """The time played and the song's length, such as 0:12 / 0:45, and Play or Pause to match."""
-        if self.hear_song.isChecked() and self.opened is not None:
-            return self.show_song_where()
+        """The time played and the song's length, such as 0:12 / 0:45, Play or Pause to match, and the notes
+        with the red line where the music is."""
+        song = self.hear_song.isChecked() and self.opened is not None
         ready = self.heard is not None and self.player is not None and self.player.score is self.heard
+        if song and self.shown is not None:  # the line follows the song you opened too
+            self.show_notes(compare.score_tick(self.shown.report["song_times"], self.opened.time))
+        else:
+            self.show_notes(self.player.tick if ready else 0)
+        if song:
+            return self.show_song_where()
         if self.heard is None:
             self.where.setText("")
         else:
@@ -677,6 +700,20 @@ class Window(QMainWindow):
             self.where.setText(f"{clock(played)} / {clock(seconds(end, self.heard.tempos))}"
                                + (f"   Only {alone} is playing. The other parts are still there." if alone else ""))
         self.show_playing(ready and self.player.playing)
+
+    def show_notes(self, tick):
+        """Show the notes of the score heard, the way the player chose, with the red line at this tick."""
+        view = self.view.currentData()
+        self.roll.setVisible(view == "roll" and self.heard is not None)
+        self.sheet.setVisible(view == "sheet" and self.heard is not None)
+        if self.roll.score is not self.heard:
+            self.roll.set_score(self.heard)
+        self.roll.set_tick(tick)
+        self.sheet.set_score(self.heard)  # writes it only when shown, and only when the score changed
+
+    def view_chosen(self):
+        instruments.save_setting("view", self.view.currentData())
+        self.show_where()
 
     def show_playing(self, playing):
         icon = QStyle.SP_MediaPause if playing else QStyle.SP_MediaPlay
@@ -1122,7 +1159,7 @@ def main():
     app = QApplication(sys.argv)
     app.setDesktopFileName("mabiscribe")  # matches the app menu entry, so the taskbar shows its icon
     window = Window()
-    window.resize(720, 460)
+    window.resize(860, 660)
     window.show()
     window.check_for_update()
     if len(sys.argv) > 1:  # opened with a file, e.g. "Open with mabiscribe" in the file manager

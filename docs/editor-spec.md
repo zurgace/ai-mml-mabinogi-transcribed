@@ -190,6 +190,30 @@ None. `.mmi` is the save format, so files keep working in other editors.
 - **Piano roll:** time across, pitch up. Each part has its own colour, and only the selected part
   can be edited. Bar lines follow the time signature. Tempo changes are shown in a strip above the
   roll.
+- Built so far, for looking only (no editing yet): **Show the notes**, a list right of Play, picks
+  one of the two views below, or none. It is kept in settings.json as `view` (`roll`, `sheet` or
+  `none`). The view shows under the Hear row once there is a score.
+  - **Bars beside a keyboard** (`PianoRoll` in `views.py`): the piano roll above, without the tempo
+    strip, drawn with QPainter. The keyboard stays at the left while the roll scrolls across, and
+    every row fits the height (two octaves at least, so there is no scrolling up and down). Blue is
+    the tune, green chord 1, orange chord 2; v0 notes are not drawn. A red line marks where the
+    music is. While it plays, the window's timer (every 40 ms) moves it, and when it passes 90% of
+    the width the view turns the page, so the line starts again near the left. With The song you
+    opened picked, the line goes through `song_times` to the same spot in the score. Seen in 3MLE
+    by a player using it (its piano roll scrolls with the music); no code or images were taken.
+  - **Sheet music** (`sheet.py`, `SheetMusic` in `views.py`): the score is written as Humdrum
+    **kern, one staff per part that has notes, Melody on top, and drawn by verovio (LGPL-3.0, a
+    separate library) as SVG. Notes and rests are cut at bar lines, then into lengths that have a
+    note value (dotted ones too, and triplets for lengths that are not a multiple of 3 ticks), and
+    tied. v0 notes are rests. A staff takes the treble clef when its middle note is middle C or
+    higher, else the bass clef. Each tempo change is a "♩ = 90" mark. There is no key signature, so
+    every sharp is written. verovio beams the notes (its `autobeam` filter) and shows triplets.
+  - Qt's SVG Tiny skips an `<svg>` inside another and a `<tspan>` inside another, which verovio
+    writes, so `sheet.flat()` turns the inner `<svg>` into a group and moves each text's words into
+    its `<text>`. The pages are drawn once into a picture on white paper (a dark theme too). A
+    5-minute, 150-bar song takes about a second, so it is drawn off the window's thread, only while
+    shown, and only when the score changed. It is laid out for the view's width at that moment.
+  - Still to do: the sheet music doesn't follow the music, and isn't laid out again on resize.
 - **MML text:** one box per part. Problems are underlined, with the reason shown on hover.
 - **Status:** characters per part against the chosen rank's limits, and the lowest rank that fits.
   Any part over its limit is shown in red.
