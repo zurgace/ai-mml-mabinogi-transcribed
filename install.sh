@@ -5,7 +5,7 @@
 # Options go after "sh -s --":
 #   --demucs      also install Demucs, which splits instruments before transcribing audio (about 5 GB);
 #                 later runs keep it
-#   --uninstall   remove mabiscribe and everything this script installed
+#   --uninstall   remove mabiscribe and everything this script installed, and yt-dlp and Deno if the window got them
 # MABISCRIBE_SOURCE installs from somewhere else, such as a checkout: file:///home/me/mabiscribe
 set -eu
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -41,6 +41,7 @@ curl -fsSL "https://github.com/astral-sh/uv/releases/latest/download/uv-$(uname 
 UV="$APP/uv/uv"
 
 # Its own Python, not the system's: a system update to a newer Python would break the install.
+# Only the Python starts over: $APP/tools, where the window puts yt-dlp and Deno for links, stays.
 rm -rf "$APP/venv"
 "$UV" venv -q --managed-python --python 3.14 "$APP/venv"
 PY="$APP/venv/bin/python"

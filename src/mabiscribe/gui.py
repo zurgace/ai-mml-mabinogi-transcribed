@@ -6,11 +6,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QProcess, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow,
-                               QMessageBox, QPlainTextEdit, QPushButton, QStyle, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                               QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStyle, QVBoxLayout, QWidget)
 
-from . import __version__, clock, convert, instruments, seconds, update
-from .audio import EXTENSIONS
+from . import __version__, clock, convert, instruments, link, seconds, update
+from .audio import EXTENSIONS, parse_time
 from .cli import summary
 from .mml import RANK_LIMITS
 from .score import TYPES, check_file, read_score, save_mml
@@ -24,6 +24,8 @@ class Window(QMainWindow):
     finished = Signal(object, object)  # the report's lines, and the game's MML (None for a checked score)
     found = Signal(object, bool)  # a newer release as GitHub describes it, None, or the error; and if asked for
     installed = Signal(object)  # None once an update is installed, or what went wrong
+    fetched = Signal(object)  # the song downloaded from a link, or what went wrong
+    said = Signal(str)  # what a download is doing, for the report
 
     def __init__(self):
         super().__init__()
@@ -81,6 +83,7 @@ class Window(QMainWindow):
         listen.addStretch()
         for row in (actions, options, listen):
             layout.addLayout(row)
+        self.add_link_rows(layout)
         layout.addWidget(self.report)
         layout.addLayout(bottom)
         central = QWidget()
@@ -154,6 +157,82 @@ class Window(QMainWindow):
             return
         self.run(path)  # checks the new score, so its problems and rank show
 
+    # ---- A song from a link, and the part of a recording to use ----------------------------------
+
+    def add_link_rows(self, layout):
+        """A box to paste a link into, and From and To times, as rows below the buttons."""
+        self.link = QLineEdit(placeholderText="Or paste a link to a video of the song, such as one on YouTube")
+        self.link.setClearButtonEnabled(True)
+        self.get = QPushButton(self.style().standardIcon(QStyle.SP_ArrowDown), "Get the song")
+        self.get.setToolTip("Download the video's sound and turn it into a score, like an opened song")
+        self.start, self.end = QLineEdit(), QLineEdit()
+        for box, hint in ((self.start, "the start"), (self.end, "the end")):
+            box.setPlaceholderText(hint)
+            box.setMaximumWidth(90)
+            box.setToolTip("A time in minutes and seconds, such as 1:30. Leave it empty for " + hint + ".")
+        part = QLabel("Use only part of a recording or video, from")
+        part.setToolTip("A video often runs 3 to 4 minutes, and a low Composing rank holds far less. "
+                        "Listen to the video, note where the part you want starts and ends, and type the times.")
+        row, times = QHBoxLayout(), QHBoxLayout()
+        row.addWidget(self.link)
+        row.addWidget(self.get)
+        for w in (part, self.start, QLabel("to"), self.end):
+            times.addWidget(w)
+        times.addStretch()
+        layout.insertLayout(1, row)
+        layout.insertLayout(2, times)
+        self.get.clicked.connect(self.get_song)
+        self.link.returnPressed.connect(self.get_song)
+        self.fetched.connect(self.got_song)
+        self.said.connect(self.report.setPlainText)
+
+    def times(self, path):
+        """The start and end the player typed, as convert's options; ValueError, in plain words, if wrong."""
+        try:
+            start, end = parse_time(self.start.text()), parse_time(self.end.text())
+        except ValueError as e:
+            raise ValueError(f"{e}. Or leave the box empty to use the whole song.") from None
+        if start is None and end is None or path.suffix.lower() not in SONGS:  # a score is checked whole
+            return {}
+        if path.suffix.lower() not in EXTENSIONS:
+            raise ValueError("The From and To times work on recordings and videos only. Empty both boxes "
+                             f"to open {path.name}.")
+        if start is not None and end is not None and end <= start:
+            raise ValueError(f"The end ({self.end.text().strip()}) must come after the start "
+                             f"({self.start.text().strip()}).")
+        return {"start": start, "end": end}
+
+    def get_song(self):
+        try:
+            url = link.as_link(self.link.text())
+        except ValueError as e:
+            self.report.setPlainText(str(e))
+            return
+        ask = link.offer()
+        if ask and QMessageBox.question(self, "mabiscribe", ask) != QMessageBox.Yes:
+            self.report.setPlainText("Nothing was downloaded. To turn a video into a score, mabiscribe needs "
+                                     "those programs: click Get the song again when you're ready.")
+            return
+        self.busy(True)
+        self.report.setPlainText("Getting the song…")
+
+        def work():
+            try:
+                if ask:
+                    link.get_tools(say=self.said.emit)
+                self.fetched.emit(link.get_song(url, say=self.said.emit))
+            except Exception as e:  # shown in the window rather than lost
+                self.fetched.emit(e)
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_song(self, result):
+        self.busy(False)
+        if isinstance(result, Exception):
+            self.report.setPlainText(str(result))
+            return
+        self.link.clear()
+        self.run(result)
+
     def load_instruments(self):
         """Fill the instrument list: from the game's own file when it is found, else mabiscribe's list."""
         game = instruments.game_sounds()
@@ -191,6 +270,11 @@ class Window(QMainWindow):
         self.report.setPlainText(f"Found {count} instruments in your game's sounds. Songs now play with them.")
 
     def run(self, path):
+        try:
+            times = self.times(path)
+        except ValueError as e:
+            self.report.setPlainText(str(e))
+            return
         self.stop_playing()
         self.path, self.mml, self.heard = path, None, None
         self.busy(True)
@@ -199,6 +283,7 @@ class Window(QMainWindow):
                        rank=list(RANK_LIMITS)[self.rank.currentIndex() - 1] if self.rank.currentIndex() else None,
                        separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS,
                        instrument=self.instrument.currentData())
+        options.update(times)
         threading.Thread(target=self.work, args=(path, options), daemon=True).start()
 
     def work(self, path, options):
@@ -335,6 +420,8 @@ class Window(QMainWindow):
         for w in (self.open, self.paste, self.upgrade, self.mode, self.rank, self.instrument, self.sounds):
             w.setEnabled(not busy)
         self.split.setEnabled(not busy and HAS_DEMUCS)
+        for w in (self.link, self.get, self.start, self.end):
+            w.setEnabled(not busy)
         self.again.setEnabled(not busy and self.path is not None)
         self.folder.setEnabled(not busy and self.path is not None)
         self.copy.setEnabled(not busy and self.mml is not None)

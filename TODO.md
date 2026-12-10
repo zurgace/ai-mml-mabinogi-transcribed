@@ -62,13 +62,22 @@ The items below keep to three rules:
     `ffmpeg_missing()`'s Windows message, which says these files don't open on Windows yet.
   - [ ] Fedora: check on a real install that `ffmpeg-free` reads m4a. The installer warns when
     ffmpeg has no AAC decoder, and points to RPM Fusion.
-- [ ] **YouTube links.** A box to paste a link into.
+- [x] **YouTube links.** A box to paste a link into.
   - The first time, download the official yt-dlp and Deno into mabiscribe's folder. Since yt-dlp
     2025.11.12, YouTube needs a JavaScript runtime, and Deno is the one yt-dlp recommends.
   - Keep yt-dlp up to date with `yt-dlp -U`, since YouTube breaks it every few weeks. If a download
     fails, update it and try once more.
   - Let the player choose where the song starts and ends: a video often runs 3 to 4 minutes.
   - Add to the README's Copyright section that YouTube's terms forbid downloading.
+  - Done on Linux, in `src/mabiscribe/link.py`. Each download is checked against its release's
+    checksum. yt-dlp also looks for its own update once a week. Start and end work for opened
+    recordings too (`--start`, `--end`), and the command line takes a link.
+  - [ ] Try it on a real Linux install against YouTube: tests use a fake yt-dlp and a local server.
+  - [ ] Windows: the code fetches `yt-dlp.exe` and Deno's Windows zip into
+    `%LOCALAPPDATA%\mabiscribe\tools`, untested. Remove that folder on uninstall (an
+    `[UninstallDelete]` entry in `packaging/mabiscribe.iss`). Cutting opus, m4a and video files
+    needs the ffmpeg item above, and YouTube serves only those.
+  - [ ] Maybe: a link dropped onto the window, as a file is.
 - [ ] **The instrument splitter from the window.** `--separate` makes the melody follow the singer,
   but Demucs isn't in the normal install: on Linux it takes `install.sh --demucs` in a terminal
   (about 5 GB), and Windows doesn't have it. Its checkbox, "Split instruments first", gets plain

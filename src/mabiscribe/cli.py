@@ -24,7 +24,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(
         prog="mabiscribe",
         description="Turn a MIDI or audio file into Mabinogi MML, saved as a MabiIcco (.mmi) score.")
-    p.add_argument("input", help="MIDI file (.mid), or audio or video file (.wav, .mp3, .flac, .ogg; with ffmpeg also .opus, .m4a, .webm, .mkv, .mp4)")
+    p.add_argument("input", help="MIDI file (.mid), or audio or video file (.wav, .mp3, .flac, .ogg; with ffmpeg also .opus, .m4a, .webm, .mkv, .mp4), "
+                                 "or a link to a video, such as one on YouTube (downloads yt-dlp and Deno the first time)")
     p.add_argument("-o", "--output", help="where to write the .mmi file (default: next to the input); "
                                           "a name ending in .mne writes a Musical Nexus Editor file")
     p.add_argument("--mode", choices=("melody", "chords"), default="melody",
@@ -36,6 +37,8 @@ def main(argv=None):
                    help="for a score without the song part: each part gets a third of the melody limit more")
     p.add_argument("--separate", action="store_true",
                    help="audio only: split the stems with Demucs first; a singer gets the melody")
+    p.add_argument("--start", help="audio only: use the recording from this time on, such as 0:45")
+    p.add_argument("--end", help="audio only: use the recording up to this time, such as 1:30")
     p.add_argument("--grid", type=int, default=16, help="snap notes to 1/N notes (default 16; 48 keeps triplets)")
     p.add_argument("--melody-track", type=int, help="take the melody from this MIDI track, or with --separate "
                                                     "this stem: 1 vocals, 2 other, 3 bass (listed by --json)")
@@ -53,8 +56,13 @@ def main(argv=None):
             if not found:
                 raise ValueError(f"there is no instrument {a.instrument!r}; mabiscribe instruments lists them")
             number = found.number
-        report = convert(a.input, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title,
-                         a.exclude_song, a.separate, number)
+        from .audio import parse_time
+        start, end = parse_time(a.start or ""), parse_time(a.end or "")
+        source = a.input
+        if a.input.lower().startswith(("http://", "https://")):
+            source = _download(a.input, a.json)
+        report = convert(source, a.output, a.mode, a.rank, limits, a.grid, a.melody_track, a.title,
+                         a.exclude_song, a.separate, number, start, end)
     except (OSError, EOFError, ValueError, ImportError) as e:  # mido raises the first three for bad MIDI
         if a.json:
             print(json.dumps({"error": str(e)}))
@@ -75,6 +83,18 @@ def summary(report):
     return [f"Wrote {report['output_path']} ({report['duration_s']} s)",
             f"Characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}{rank}",
             *(f"- {line}" for line in report["changes"])]
+
+
+def _download(url, quiet):
+    """The song at a link, downloaded with yt-dlp (fetched with Deno the first time) into link.songs_dir()."""
+    from . import link
+    say = (lambda _: None) if quiet else (lambda text: print(text, file=sys.stderr))
+    if link.missing():
+        say("Getting yt-dlp and Deno, which download songs from links, into " + str(link.tools_dir()))
+        link.get_tools(say=say)
+    path = link.get_song(link.as_link(url), say=say)
+    say(f"Saved the song as {path}")
+    return path
 
 
 def check(argv):

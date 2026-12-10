@@ -1,7 +1,7 @@
 # mabiscribe
 
-Turn a MIDI file, a recording (mp3, wav, flac, ogg, opus, m4a) or a video's sound (webm, mkv, mp4)
-into Mabinogi MML you can play in game.
+Turn a MIDI file, a recording (mp3, wav, flac, ogg, opus, m4a), a video's sound (webm, mkv, mp4)
+or a link to a video, such as one on YouTube, into Mabinogi MML you can play in game.
 mabiscribe writes a score (`.mmi`) or a Musical Nexus Editor file (`.mne`) that you open in an MML
 editor to listen to the result, tweak it and copy the MML from there. No editor comes with mabiscribe;
 see [Editors](#editors) for free ones.
@@ -27,6 +27,19 @@ page on [Musical Nexus](https://musicalnexus.net/): one part at a time, kept as 
 Play turns into **Pause**, which stops at that spot; Play goes on from there. **Stop** goes back to
 the start. The time next to them shows how far it has played and how long the song is, such as
 0:12 / 0:45.
+
+To use a song from YouTube, copy the video's address from your browser, paste it into the box under
+the buttons and click **Get the song**. The first time, mabiscribe asks before it downloads the two
+free programs it needs for this, about 85 MB: [yt-dlp](https://github.com/yt-dlp/yt-dlp), which
+downloads the video's sound, and [Deno](https://deno.com/), which yt-dlp needs to read YouTube. They
+go in `~/.local/share/mabiscribe/tools` and stay there when mabiscribe updates. yt-dlp keeps itself up
+to date: it looks for a newer version once a week, and again whenever a download fails, then tries
+once more. The song is saved in `~/Music/mabiscribe`, named after the video, with its score beside it.
+
+A video often runs 3 to 4 minutes, and a low Composing rank holds far less. To use only part of a
+recording or video, type where it starts and ends in the boxes next to **Use only part of a recording
+or video**, in minutes and seconds, such as 0:45 and 1:30. Leave a box empty for the very start or
+end. This works for links and for recordings and videos you open; a MIDI file is always used whole.
 
 - It needs only curl: no git or Python of your own. It brings its own Python, kept apart from the
   system's, so system updates don't break it. Everything goes in `~/.local/share/mabiscribe`, plus
@@ -155,6 +168,8 @@ mabiscribe song.mid --limits 1200,800,500  # or give the limits yourself
 mabiscribe song.mid --json                 # the report as JSON, with the MML@ text
 mabiscribe song.mp3                        # a recording: Basic Pitch hears the notes
 mabiscribe song.mp3 --separate             # split the stems first; the singer gets the melody
+mabiscribe song.mp3 --start 0:45 --end 1:30  # only that part of the recording
+mabiscribe 'https://youtu.be/...'          # a video's sound, saved in ~/Music/mabiscribe first
 mabiscribe check song.mmi                  # check the MML in a file: problems, characters, rank
 mabiscribe song.mid --instrument Lute      # for the lute: notes it can't play move by octaves
 mabiscribe instruments                     # the game's instruments, with their numbers and notes
@@ -315,6 +330,13 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 
 mabiscribe does not check what you feed it. Most songs are under copyright: arranging one for your
 own play may be fine where you live, but sharing the result can need the rights holder's permission.
+
+YouTube's [terms of service](https://www.youtube.com/t/terms) forbid downloading videos, except where
+YouTube offers a download button or link, or the rights holder agrees. Getting a song from a YouTube
+link breaks those terms; whether to do it is up to you. mabiscribe itself does not come with a
+downloader: it fetches yt-dlp and Deno from their own GitHub releases only when you agree. yt-dlp's
+code is under the Unlicense, but its ready-made programs include GPL code, so they are run as
+separate programs and never become part of mabiscribe. Deno is under the MIT license.
 
 ## License
 

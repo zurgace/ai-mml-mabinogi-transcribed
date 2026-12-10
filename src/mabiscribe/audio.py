@@ -2,6 +2,7 @@
 import contextlib
 import io
 import logging
+import re
 import shutil
 import statistics
 import subprocess
@@ -22,8 +23,10 @@ OVERTONES = {12, 19, 24, 28, 31, 34, 36}  # harmonics 2 to 8, in semitones above
 AUDIO_INSTALL = "pip install '.[audio]' && pip install --no-deps basic-pitch==0.4.0 (in the mabiscribe folder)"
 
 
-def read_audio(path, separate=False):
+def read_audio(path, separate=False, start=None, end=None):
     """Notes from a recording, shaped like read_midi's result: (notes, tempos, beat, tracks).
+
+    start and end, in seconds, keep only that part of the recording (see readable).
 
     Every beat librosa finds becomes a quarter note, so notes keep to the music's own beat even
     where the recording speeds up or slows down. The tempo is the average beat. Each track also
@@ -41,7 +44,7 @@ def read_audio(path, separate=False):
 
     with tempfile.TemporaryDirectory() as folder:
         shown = Path(path).name
-        path = readable(path, folder)  # everything below opens the file by its path
+        path = readable(path, folder, start, end)  # everything below opens the file by its path
         try:
             y, sr = librosa.load(str(path), sr=22050, mono=True)
         except Exception as e:  # soundfile raises many kinds of errors for bad files
@@ -71,25 +74,69 @@ def read_audio(path, separate=False):
     return notes, [(0, bpm)], (4, 4), tracks
 
 
-def readable(path, folder):
+def readable(path, folder, start=None, end=None):
     """A path librosa, Basic Pitch and Demucs can all open: the file itself when libsndfile reads it,
-    or else a WAV copy that to_wav writes in `folder`."""
+    or else a WAV copy that to_wav writes in `folder`.
+
+    start and end (seconds, either may be None) keep only that part of the sound, in a WAV copy.
+    libsndfile cuts the files it reads itself, so those need no ffmpeg.
+    """
     path = Path(path)
+    trim = start is not None or end is not None
+    if start is not None and end is not None and end <= start:
+        raise ValueError(f"the end ({clock(end)}) must come after the start ({clock(start)})")
     if path.suffix.lower() in NATIVE:
         import soundfile
         try:
-            soundfile.info(str(path))
-            return path
+            info = soundfile.info(str(path))
         except Exception:  # such as an .mp3 that is really something else: let ffmpeg try
             if not ffmpeg():
                 raise ValueError(f"could not read {path.name}: it may be damaged, or not really "
                                  f"{path.suffix.lower()[1:]} inside. {ffmpeg_missing(path)}") from None
-    return to_wav(path, Path(folder, "sound.wav"))
+        else:
+            if not trim:
+                return path
+            if start and start >= info.duration:
+                raise ValueError(too_late(start, info.duration))
+            rate = info.samplerate
+            sound, rate = soundfile.read(str(path), start=round((start or 0) * rate),
+                                         stop=None if end is None else round(end * rate), always_2d=True)
+            out = Path(folder, "sound.wav")
+            soundfile.write(str(out), sound, rate, subtype="PCM_16")
+            return out
+    out = to_wav(path, Path(folder, "sound.wav"), start, end)
+    if trim:
+        import soundfile
+        if soundfile.info(str(out)).frames == 0:
+            raise ValueError(too_late(start or 0))
+    return out
 
 
-def to_wav(path, out):
+def too_late(start, length=None):
+    long = f"only {clock(length)} long" if length is not None else "shorter than that"
+    return f"the song is {long}, so it can't start at {clock(start)}. Choose an earlier start"
+
+
+def clock(s):
+    return f"{int(s // 60)}:{int(s % 60):02d}"
+
+
+def parse_time(text):
+    """Seconds from a time the player typed: 1:30, 0:45, 1:02:03, or just 90. None when blank."""
+    text = text.strip()
+    if not text:
+        return None
+    if not re.fullmatch(r"\d+(\.\d+)?|(\d+:)?\d{1,2}:\d{1,2}(\.\d+)?", text.replace(" ", "")):
+        raise ValueError(f"{text!r} isn't a time. Write minutes and seconds with a colon, such as 1:30")
+    total = 0.0
+    for piece in text.replace(" ", "").split(":"):
+        total = total * 60 + float(piece)
+    return total
+
+
+def to_wav(path, out, start=None, end=None):
     """Write the sound of an audio or video file (opus, m4a, webm, mkv, mp4 and more) as a WAV
-    file at `out`, with ffmpeg, and return `out`.
+    file at `out`, with ffmpeg, and return `out`. start and end (seconds) keep only that part.
 
     Only the first sound track is kept, as 16-bit stereo at 44.1 kHz: what Demucs expects, and
     plenty for Basic Pitch, which listens at 22.05 kHz.
@@ -100,7 +147,8 @@ def to_wav(path, out):
         raise FileNotFoundError(ffmpeg_missing(path))
     if not path.is_file():
         raise FileNotFoundError(f"could not find {path}")
-    done = subprocess.run([tool, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(path),
+    cut = [*(["-ss", str(start)] if start else []), *(["-to", str(end)] if end is not None else [])]
+    done = subprocess.run([tool, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(path), *cut,
                            "-map", "0:a:0", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", str(out)],
                           capture_output=True, text=True, errors="replace")
     if done.returncode:
