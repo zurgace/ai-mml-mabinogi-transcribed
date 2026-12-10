@@ -28,6 +28,24 @@ Play turns into **Pause**, which stops at that spot; Play goes on from there. **
 the start. The time next to them shows how far it has played and how long the song is, such as
 0:12 / 0:45.
 
+Something sounds wrong in one spot? Press **Pause** right after it. The window then shows that
+passage as times, such as "the passage from 0:32 to 0:40", and lets you change it:
+
+- Choose which sound to change: **the tune**, **the higher backing part** or **the low backing
+  part** (the deepest notes). The backing parts are there with **Main tune and backing**.
+- **Try another note**: that part plays a different note there, the next one down (for the low
+  part, the next one up). Click again to go one note further. When the tune steps down, the high
+  note it gave up is left out, so a high instrument that covered the singer is gone.
+- **Leave it out here**: that part plays nothing there. The other parts play as before.
+- **Longer** and **Shorter** change the passage a bar at a time. Right after a change, the change
+  grows or shrinks with it.
+- **Undo** (or Ctrl+Z) takes back the last change. Keep clicking to go back to the first version.
+
+After each change, the song plays again from a little before the passage, so you hear it. The song
+is not heard again (a recording takes a while), only arranged again, so a change takes a moment.
+The report, Copy and the scrolls follow the changed version. Opening a song or clicking **Run
+again** starts afresh, without the changes.
+
 The first time you open a song, the window asks for your Composing skill's rank in the game, and
 remembers it. The rank sets how long one score scroll can be. A song too long for one scroll is
 split at bar lines into several, saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after
@@ -194,6 +212,7 @@ mabiscribe song.mid --json                 # the report as JSON, with the MML@ t
 mabiscribe song.mp3                        # a recording: Basic Pitch hears the notes
 mabiscribe song.mp3 --separate             # split the stems first; the singer gets the melody
 mabiscribe song.mp3 --start 0:45 --end 1:30  # only that part of the recording
+mabiscribe song.mid --mode chords --edit 12-16:chord1:next_note  # change one part for some bars
 mabiscribe check song.mmi                  # check the MML in a file: problems, characters, rank
 mabiscribe song.mid --instrument Lute      # for the lute: notes it can't play move by octaves
 mabiscribe instruments                     # the game's instruments, with their numbers and notes
@@ -210,6 +229,14 @@ problem. A `.mmi` file says whether it leaves out the song part; for other files
 `mabiscribe play` and `mabiscribe export` play the score as the game reads it, through
 [FluidSynth](https://www.fluidsynth.org/), on the instrument the score is for. Add `--sounds FILE` to
 use a sound bank of your own instead (SF2, SF3 or DLS).
+
+`--edit BARS:PART:CHOICE` changes which notes one part takes for some bars, as the window's passage
+buttons do. BARS is a bar or a range, counted from 1 in the score mabiscribe writes (the report's
+times and the scroll lines show where bars fall). PART is `melody`, `chord1` (the higher backing
+part) or `chord2` (the low one, in chords mode only). CHOICE is `next_note` (the next note down; for
+`chord2`, the next one up) or `leave_out` (the part is silent there). Give `--edit` again for more
+edits; they apply in order, and the report lists each one with its times. LLM agents pass the same
+edits as `edits`, a list of `{"first", "last", "part", "choice"}` (see `src/mabiscribe/passage.py`).
 
 ### The game's own sounds
 
@@ -279,7 +306,7 @@ Free editors that open what mabiscribe writes. None of them is part of mabiscrib
 ## Getting it into the game
 
 1. Listen to it with **Play** in the window. Not right? Choose the other way to arrange it in the
-   first list, and click **Run again**.
+   first list, and click **Run again**. Wrong in one spot only? Pause there and change that passage.
 2. Click the copy button under the report. (Without the window: open the `.mmi` or `.mne` file in an
    [editor](#editors) and copy the MML there, or take `mml` from the `--json` report.)
 3. In game, compose a score scroll (with the Composing skill) and click **Read from the Clipboard**.
@@ -306,6 +333,10 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
      equally well, or the track plays for less than a tenth of the song, the highest note is the
      melody as before. The report says which track it took, and why. `--melody-track N` picks
      another one.
+   - Passage edits change this rule for some bars (`--edit`, or the passage buttons in the window).
+     They are kept as data (`Edit` in `src/mabiscribe/passage.py`), and `arrange()` applies them
+     while it picks each part's notes, so a note one part gives up or takes changes what the next
+     part can take.
    - Japanese and Korean track names are often saved as Shift-JIS or EUC-KR, not UTF-8. mabiscribe
      reads them either way, so `--json` lists them as they were written.
 4. Spell each part in as few characters as possible: the best default length (`l`), ties (`&`) for

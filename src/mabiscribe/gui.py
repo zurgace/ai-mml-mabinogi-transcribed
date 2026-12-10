@@ -13,9 +13,10 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
                                QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
                                QStyle, QVBoxLayout, QWidget)
 
-from . import __version__, clock, convert, instruments, seconds, splitter, update
+from . import Song, __version__, clock, instruments, passage, seconds, splitter, update
 from .audio import AUDIO_INSTALL, EXTENSIONS, parse_time
 from .cli import summary
+from .midi import TPQN
 from .mml import RANK_LIMITS
 from .score import TYPES, check_file, read_score, save_mml
 
@@ -39,6 +40,7 @@ class Window(QMainWindow):
     installed = Signal(object)  # None once an update is installed, or what went wrong
     split_progress = Signal(int)  # how far the splitter's download has got, in percent
     split_added = Signal(object)  # None once the splitter is installed, or what went wrong
+    rearranged = Signal(object, object, object)  # a passage edit: what was asked, the report or error, the score
 
     def __init__(self):
         super().__init__()
@@ -122,6 +124,7 @@ class Window(QMainWindow):
         central.setLayout(layout)
         self.setCentralWidget(central)
         self.add_guide(actions, layout)
+        self.add_passage_row(layout)
 
         self.open.clicked.connect(self.choose)
         self.paste.clicked.connect(self.paste_mml)
@@ -334,23 +337,28 @@ class Window(QMainWindow):
         if path.suffix.lower() in SONGS and "rank" not in instruments.load_settings():
             self.ask_rank()
         self.path, self.mml, self.heard = path, None, None
+        self.forget_passage()
         self.scrolls, self.next_scroll = [], 0
         self.copied.setText("")
         self.show_copy()
         self.busy(True)
         self.report.setPlainText(f"Working on {path.name}…")
-        options = dict(mode=("melody", "chords")[self.mode.currentIndex()],
-                       rank=list(RANK_LIMITS)[self.rank.currentIndex() - 1] if self.rank.currentIndex() else None,
-                       separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS,
-                       instrument=self.instrument.currentData())
-        options.update(times)
-        threading.Thread(target=self.work, args=(path, options), daemon=True).start()
+        reading = dict(separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **times)
+        arranging = dict(mode=("melody", "chords")[self.mode.currentIndex()],
+                         rank=list(RANK_LIMITS)[self.rank.currentIndex() - 1] if self.rank.currentIndex() else None,
+                         instrument=self.instrument.currentData())
+        threading.Thread(target=self.work, args=(path, reading, arranging), daemon=True).start()
 
-    def work(self, path, options):
-        """Runs off the window's thread, so the window stays responsive; `finished` hands the result back."""
+    def work(self, path, reading, arranging):
+        """Runs off the window's thread, so the window stays responsive; `finished` hands the result back.
+
+        A song's notes are kept (self.song), so a passage edit arranges them again without hearing them again.
+        """
         try:
             if path.suffix.lower() in SONGS:
-                report = convert(path, **options)
+                song = Song(path, **reading)
+                report = song.arrange(**arranging)
+                self.song, self.arranging = song, arranging
                 self.heard = read_score(report["output_path"])[0]  # the whole song, however many scrolls
                 self.scrolls = [scroll["mml"] for scroll in report["scrolls"]]
                 self.finished.emit(summary(report), report["mml"])
@@ -382,6 +390,7 @@ class Window(QMainWindow):
             self.player.load(self.heard)
         if self.player.playing:
             self.player.pause()
+            self.mark_here()
         else:
             try:
                 self.player.play()
@@ -423,6 +432,210 @@ class Window(QMainWindow):
             self.player.close()
             self.player = None
         super().closeEvent(event)
+
+    # ---- Change the notes of one passage -------------------------------------------------------
+
+    def add_passage_row(self, layout):
+        """Buttons that change the notes where the player paused, with Undo; above the report.
+
+        The player hears something wrong and presses Pause: that spot is "here". The passage is that
+        bar and the one before it, shown as times. Each change arranges the kept notes again
+        (Song.arrange with self.edits) and plays the passage again from a little before it.
+        """
+        self.song = self.arranging = self.passage = self.here = None
+        self.edits, self.history = [], []  # the edits in force, and the lists before each change (for Undo)
+        self.edited_here = False  # the last edit was made on the passage shown, so Longer and Shorter move it
+        self.passage_where = QLabel()
+        self.longer = QPushButton("Longer")
+        self.longer.setToolTip("Make the passage a bit longer: one more bar at each end")
+        self.shorter = QPushButton("Shorter")
+        self.shorter.setToolTip("Make the passage a bit shorter")
+        self.which = QComboBox()
+        self.which.setToolTip("Which sound to change. The tune is the part you would hum. The backing parts "
+                              "play under it: the higher one, and the low one (the deepest notes).")
+        self.another = QPushButton("Try another note")
+        self.another.setToolTip("This part plays a different note here: the next one down (for the low backing "
+                                "part, the next one up). Click again to go one note further.")
+        self.leave = QPushButton("Leave it out here")
+        self.leave.setToolTip("This part plays nothing in this passage; the others play as before")
+        self.undo = QPushButton(self.style().standardIcon(QStyle.SP_ArrowBack), "Undo")
+        self.undo.setToolTip("Take back the last change (Ctrl+Z). Undo again to go back to the first version.")
+        QShortcut(QKeySequence.Undo, self, activated=lambda: self.undo.isEnabled() and self.undo.animateClick())
+        self.passage_note = QLabel(wordWrap=True)
+        top, bottom, box = QHBoxLayout(), QHBoxLayout(), QVBoxLayout()
+        for w in (self.passage_where, self.longer, self.shorter):
+            top.addWidget(w)
+        top.addStretch()
+        for w in (QLabel("Change"), self.which, self.another, self.leave, self.undo):
+            bottom.addWidget(w)
+        bottom.addStretch()
+        for row in (top, bottom):
+            box.addLayout(row)
+        box.addWidget(self.passage_note)
+        self.passage_box = QWidget(visible=False)
+        self.passage_box.setLayout(box)
+        layout.insertWidget(layout.indexOf(self.report), self.passage_box)
+        self.another.clicked.connect(lambda: self.edit_passage("next_note"))
+        self.leave.clicked.connect(lambda: self.edit_passage("leave_out"))
+        self.longer.clicked.connect(lambda: self.resize_passage(True))
+        self.shorter.clicked.connect(lambda: self.resize_passage(False))
+        self.undo.clicked.connect(self.undo_edit)
+        self.finished.connect(lambda lines, mml: self.show_passage())
+        self.rearranged.connect(self.show_rearranged)
+
+    def forget_passage(self):
+        """A new song or score: no notes kept, no passage, nothing to undo."""
+        self.song = self.arranging = self.passage = self.here = None
+        self.edits, self.history, self.edited_here = [], [], False
+        self.passage_note.setText("")
+        self.show_passage()
+
+    def song_bars(self):
+        bar = self.bar_ticks()
+        return -(-max((n.end for p in self.heard.parts for n in p), default=0) // bar)
+
+    def bar_ticks(self):
+        beat = self.heard.beat
+        return TPQN * 4 * beat[0] // beat[1]
+
+    def bar_time(self, bar):
+        """The time the bar (counted from 1) starts at, as 0:32."""
+        return clock(seconds((bar - 1) * self.bar_ticks(), self.heard.tempos))
+
+    def mark_here(self):
+        """The player paused: the passage is the bar they paused in and the one before, unless it is in the
+        passage already shown."""
+        if self.song is None or self.player is None or self.heard is None:
+            return
+        from .play import tick_at  # the paused time as a bar, counted from 1
+        bar = tick_at(self.player.time, self.heard.tempos) // self.bar_ticks() + 1
+        self.here = min(max(1, bar), self.song_bars())
+        if not (self.passage and self.passage[0] <= self.here <= self.passage[1]):
+            self.passage, self.edited_here = passage.around(self.here), False
+            self.passage_note.setText("")
+        self.show_passage()
+
+    def show_passage(self):
+        """Show the row once the window has made a score; enable the buttons once there is a passage."""
+        ready = self.song is not None and self.heard is not None
+        self.passage_box.setVisible(ready)
+        if ready:
+            parts = passage.PARTS if self.arranging["mode"] == "chords" else passage.PARTS[:1]
+            words = [passage.PART_WORDS[p] for p in parts]
+            if [self.which.itemText(i) for i in range(self.which.count())] != words:
+                self.which.clear()
+                self.which.addItems(words)
+        if ready and self.passage:
+            first, last = self.passage
+            end = self.bar_time(last + 1) if last < self.song_bars() else clock(
+                seconds(max(n.end for p in self.heard.parts for n in p), self.heard.tempos))
+            self.passage_where.setText(f"Sounds wrong? The passage from {self.bar_time(first)} to {end}:")
+        else:
+            self.passage_where.setText("Sounds wrong somewhere? Play the song, and press Pause right after it. "
+                                       "Then you can change the notes there.")
+        for w in (self.longer, self.shorter, self.which, self.another, self.leave):
+            w.setEnabled(bool(ready and self.passage))
+        self.shorter.setEnabled(bool(ready and self.passage and self.passage[0] < self.passage[1]))
+        self.undo.setEnabled(bool(ready and self.history))
+
+    def edit_passage(self, choice):
+        """Try another note, or leave the chosen part out, in the passage; then play it again."""
+        part = passage.PARTS[self.which.currentIndex()]
+        words = passage.PART_WORDS[part]
+
+        def done(changed):
+            if not changed:
+                self.passage_note.setText(
+                    f"That changed nothing: {words} has no other note to play here. Try another part, or Undo."
+                    if choice == "next_note" else f"That changed nothing: {words} plays nothing here already.")
+                return
+            self.edited_here = True
+            self.passage_note.setText(f"Changed: {words} {passage.CHOICE_WORDS[choice]} here. "
+                                      "Listen. Not better? Click Undo.")
+        self.rearrange(self.edits + [passage.Edit(*self.passage, part, choice)], done)
+
+    def resize_passage(self, grow):
+        """A bit longer or shorter. Right after a change here, the change follows, and plays again."""
+        new = passage.longer(self.passage, self.song_bars()) if grow else passage.shorter(self.passage, self.here)
+        if new == self.passage:
+            return
+        last = self.edits[-1] if self.edits else None
+        if not (self.edited_here and last and (last.first, last.last) == self.passage):
+            self.passage = new
+            self.show_passage()
+            return
+
+        def done(changed):
+            self.passage = new  # when it sounds the same, the change covers the new passage too
+            self.show_passage()
+        self.rearrange(self.edits[:-1] + [last.with_bars(*new)], done)
+
+    def undo_edit(self):
+        """Back to the version before the last change; Undo again goes on back to the first version."""
+        if not self.history:
+            return
+
+        def done(changed):
+            self.edited_here = False
+            self.passage_note.setText("Took back the last change." if self.history else "Back to the first version.")
+        self.rearrange(self.history[-1], done, undoing=True)
+
+    def rearrange(self, edits, done, undoing=False):
+        """Arrange the kept notes again with these edits, off the window's thread (splitting a long song into
+        scrolls takes a few seconds); `rearranged` hands the result to show_rearranged().
+
+        done(changed) is called after: changed is False when the new version sounds the same as the one
+        playing, and then nothing else changes. undoing: these are the edits before the last change, so the
+        change is dropped from the history instead of added to it.
+        """
+        self.busy(True)
+        self.passage_note.setText("Changing it…")
+        asked = (edits, done, undoing)
+
+        def work():
+            try:
+                report = self.song.arrange(**self.arranging, edits=edits)
+                self.rearranged.emit(asked, report, read_score(report["output_path"])[0])
+            except Exception as e:  # shown in plain words, like any other failure
+                self.rearranged.emit(asked, e, None)
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_rearranged(self, asked, report, heard):
+        edits, done, undoing = asked
+        self.busy(False)
+        if isinstance(report, Exception):
+            self.passage_note.setText("")
+            self.report.setPlainText("\n".join(plain_error(self.path, report)))
+            return
+        if not undoing and heard.parts == self.heard.parts and heard.tempos == self.heard.tempos:
+            done(False)
+            return
+        if undoing:
+            self.history.pop()
+        else:
+            self.history.append(self.edits)
+        self.edits = edits
+        self.heard, self.mml = heard, report["mml"]
+        self.scrolls, self.next_scroll = [scroll["mml"] for scroll in report["scrolls"]], 0
+        self.copied.setText("")
+        self.show_copy()
+        self.report.setPlainText("\n".join(summary(report)))
+        self.replay_passage()
+        done(True)
+        self.show_passage()
+
+    def replay_passage(self):
+        """Play the new version from a bar before the passage, so the player hears the change."""
+        if self.player is None:
+            return
+        self.player.load(self.heard)
+        if self.passage:
+            self.player.seek(max(0, self.passage[0] - 2) * self.bar_ticks())
+        try:
+            self.player.play()
+        except OSError:
+            pass  # Play says what to do about the sound output
+        self.show_where()
 
     def check_for_update(self, asked=False):
         """Asks GitHub for a newer release, off the window's thread: at start-up, or when the user clicks."""
@@ -539,6 +752,7 @@ class Window(QMainWindow):
         self.folder.setEnabled(not busy and self.path is not None)
         self.copy.setEnabled(not busy and self.mml is not None)
         self.play.setEnabled(not busy and self.heard is not None)
+        self.passage_box.setEnabled(not busy)
         self.stop.setEnabled(not busy and self.heard is not None)
 
 

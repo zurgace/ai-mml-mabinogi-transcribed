@@ -6,6 +6,7 @@ through it. No LLM code lives here.
 """
 from . import convert
 from .mml import LENGTHS, RANK_LIMITS
+from .passage import CHOICES, PARTS
 
 NAME = "mabiscribe_convert"
 DESCRIPTION = (
@@ -15,6 +16,24 @@ DESCRIPTION = (
     "rank it fits, and a list of everything that was changed or left out. With a rank or limits, a "
     "song too long for one scroll is split at bar lines into several scrolls, listed in \"scrolls\", "
     "to paste and play one after another; \"mml\" is then the first scroll.")
+
+EDIT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "first": {"type": "integer", "minimum": 1,
+                  "description": "The first bar it covers, counted from 1 in the written score."},
+        "last": {"type": "integer", "minimum": 1, "description": "The last bar it covers, included."},
+        "part": {"type": "string", "enum": list(PARTS),
+                 "description": "melody (the tune), chord1 (the higher backing part) or chord2 (the low "
+                                "backing part). chord1 and chord2 need mode chords."},
+        "choice": {"type": "string", "enum": list(CHOICES),
+                   "description": "next_note: the part takes the next note in line instead, down for melody "
+                                  "and chord1, up for chord2 (the same edit twice goes one further). "
+                                  "leave_out: the part is silent there."},
+    },
+    "required": ["first", "last", "part", "choice"],
+    "additionalProperties": False,
+}
 
 REQUEST_SCHEMA = {
     "type": "object",
@@ -50,6 +69,10 @@ REQUEST_SCHEMA = {
                        "description": "The game instrument the score is for, by the number .mmi files "
                                       "use (21 Piano; `mabiscribe instruments` lists them). Notes it "
                                       "can't play move by octaves. Default: Piano, notes kept as they are."},
+        "edits": {"type": ["array", "null"], "items": EDIT_SCHEMA,
+                  "description": "Passage edits, applied in order: each changes which notes one part takes "
+                                 "for some bars, where the song sounds wrong. The report's changes list them "
+                                 "with their times."},
     },
     "required": ["input_path"],
     "additionalProperties": False,
@@ -113,6 +136,7 @@ REPORT_SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "edits": {"type": "array", "items": EDIT_SCHEMA},
     },
     "required": ["output_path", "mml", "chars", "min_rank", "limits", "duration_s", "tempo_bpm",
                  "changes", "tracks", "instrument", "scrolls"],

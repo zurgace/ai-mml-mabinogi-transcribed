@@ -1,9 +1,11 @@
 """Read a MIDI file and arrange it into one-note-at-a-time Mabinogi parts."""
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import mido
+
+from .passage import as_edits
 
 TPQN = 96  # ticks per quarter note, as 3MLE, MabiIcco and Musical Nexus Editor use
 LOW, HIGH = 24, 108  # o1c..o8c as MIDI numbers: the game plays nothing above n96 (o8c)
@@ -101,7 +103,10 @@ def pick_melody(notes, tracks):
 
 
 def skyline(notes, top=True):
-    """Keep one note at a time, the highest (or lowest) winning. Returns (line, leftover)."""
+    """Keep one note at a time, the highest (or lowest) winning. Returns (line, leftover).
+
+    The line holds copies, since a note can be cut short there; the notes given are not changed.
+    """
     line, rest = [], []
     for n in sorted(notes, key=lambda n: (n.start, -n.pitch if top else n.pitch)):
         last = line[-1] if line else None
@@ -109,12 +114,40 @@ def skyline(notes, top=True):
             wins = n.pitch >= last.pitch if top else n.pitch <= last.pitch
             if wins and last.start < n.start:
                 last.end = n.start  # the new note cuts the one it interrupts
-                line.append(n)
+                line.append(replace(n))
             else:
                 rest.append(n)
         else:
-            line.append(n)
+            line.append(replace(n))
     return line, rest
+
+
+def pick(notes, top, edits, bar):
+    """One part's line, as skyline() picks it, changed by this part's passage edits (see passage.py).
+
+    Returns (line, leftover, left_out): leftover goes on to the next part; left_out are the notes the
+    edits took away from this part, which no part takes.
+    """
+    key = lambda n: (n.start, n.pitch)  # noqa: E731  arrange() keeps one note per start and pitch
+    banned, silent = set(), []
+    for e in edits:
+        a, b = e.ticks(bar)
+        if e.choice == "leave_out":
+            silent.append((a, b))
+            continue
+        usable = [n for n in notes if key(n) not in banned]
+        taken = {key(n) for n in skyline(usable, top)[0] if a <= n.start < b}
+        if any(a <= n.start < b and key(n) not in taken for n in usable):  # else there is no other note
+            banned |= taken
+    line, rest = skyline([n for n in notes if key(n) not in banned], top)
+    left_out = [n for n in notes if key(n) in banned]  # the notes it gave up: no other part takes them
+    for a, b in silent:
+        left_out += [n for n in line if a <= n.start < b]
+        line = [n for n in line if not a <= n.start < b]
+        for n in line:
+            if n.start < a < n.end:
+                n.end = a  # a note from before the passage stops where it starts
+    return line, rest, left_out
 
 
 def fill_gaps(lead, other, bar, end):
@@ -141,7 +174,7 @@ def fill_gaps(lead, other, bar, end):
     return lead + moved, kept, sorted(filled)
 
 
-def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4), fill=False):
+def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4), fill=False, edits=()):
     """Snap to the grid, fold into range and split into parts.
 
     Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
@@ -149,9 +182,11 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
     [(tick, bpm)] with game-legal values; log counts what had to change.
     With fill, wherever melody_track is silent for a bar or more the melody comes from the other
     tracks, and log["filled"] lists those (start, end) ticks.
+    edits: passage edits (passage.Edit or dicts), each changing one part's notes for some bars.
     """
     if mode not in ("melody", "chords"):
         raise ValueError("mode must be 'melody' or 'chords'")
+    edits = as_edits(edits, mode)
     log, seen, pool = Counter(), set(), []
     for n in sorted(notes, key=lambda n: n.track != melody_track):  # melody track wins doublings
         start, end = round(n.start / grid) * grid, round(n.end / grid) * grid
@@ -199,13 +234,16 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
             raise ValueError(f"track {melody_track} has no notes")
         if fill:
             lead, other, log["filled"] = fill_gaps(lead, other, bar, end)
-    melody, rest = skyline(lead)
+    def edits_of(part):
+        return [e for e in edits if e.part == part]
+    melody, rest, left_out = pick(lead, True, edits_of("melody"), bar)
     parts = [melody]
     if mode == "chords":
-        bass, rest = skyline(rest + other, top=False)
-        inner, rest = skyline(rest)
+        bass, rest, gone = pick(rest + other, False, edits_of("chord2"), bar)
+        inner, rest, more = pick(rest, True, edits_of("chord1"), bar)
         parts += [inner, bass]
+        left_out += gone + more
     else:
         rest += other
-    log["dropped"] = len(rest)
+    log["dropped"] = len(rest) + len(left_out)
     return parts, tempo_out, log

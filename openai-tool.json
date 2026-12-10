@@ -118,6 +118,52 @@
           ],
           "minimum": 0,
           "description": "The game instrument the score is for, by the number .mmi files use (21 Piano; `mabiscribe instruments` lists them). Notes it can't play move by octaves. Default: Piano, notes kept as they are."
+        },
+        "edits": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "first": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The first bar it covers, counted from 1 in the written score."
+              },
+              "last": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The last bar it covers, included."
+              },
+              "part": {
+                "type": "string",
+                "enum": [
+                  "melody",
+                  "chord1",
+                  "chord2"
+                ],
+                "description": "melody (the tune), chord1 (the higher backing part) or chord2 (the low backing part). chord1 and chord2 need mode chords."
+              },
+              "choice": {
+                "type": "string",
+                "enum": [
+                  "next_note",
+                  "leave_out"
+                ],
+                "description": "next_note: the part takes the next note in line instead, down for melody and chord1, up for chord2 (the same edit twice goes one further). leave_out: the part is silent there."
+              }
+            },
+            "required": [
+              "first",
+              "last",
+              "part",
+              "choice"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Passage edits, applied in order: each changes which notes one part takes for some bars, where the song sounds wrong. The report's changes list them with their times."
         }
       },
       "required": [
