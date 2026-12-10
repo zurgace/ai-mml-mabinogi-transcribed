@@ -6,8 +6,8 @@ import mido
 import pytest
 
 from mabiscribe import convert
-from mabiscribe.cli import main
-from mabiscribe.midi import arrange, read_midi
+from mabiscribe.cli import main, summary
+from mabiscribe.midi import arrange, name_rank, read_midi
 from mabiscribe.mml import encode
 from mabiscribe.read import read_part
 
@@ -85,6 +85,86 @@ def test_melody_track_wins_over_a_higher_track(tmp_path):
     r = convert(write_midi(tmp_path / "m.mid", pad, lead), melody_track=2)
     assert [n[2] for n in decode(parts(r)[0])[0]] == [60, 61, 62, 63]
     assert r["changes"] == ["Left out 1 note that did not fit 1 one-note-at-a-time part."]
+
+
+def name_tracks(path, *names):
+    """Give write_midi's tracks names. A bytes name is stored as those bytes, as Japanese and
+    Korean editors write them."""
+    mid = mido.MidiFile(path)
+    for track, name in zip(mid.tracks[1:], names):
+        name = name.decode("latin1") if isinstance(name, bytes) else name  # mido writes names as Latin-1
+        track.insert(0, mido.MetaMessage("track_name", name=name))
+    mid.save(path)
+    return path
+
+
+@pytest.mark.parametrize("name, rank", [
+    ("Vocal", 2), ("VOX", 2), ("Singer", 2), ("ボーカル", 2), ("歌", 2), ("보컬", 2),
+    ("Lead Vocal", 3), ("Main Vox", 3), ("Melody", 3), ("メロディ", 3), ("멜로디", 3),
+    ("Synth Lead", 1), ("Lead Guitar", 1),
+    ("Backing Vocals", 0), ("Chorus", 0), ("Vocal Harmony", 0), ("コーラス", 0), ("백보컬", 0),
+    ("Voice Oohs", 0), ("Strings", 0), ("Piano", 0), ("Single Coil Gtr", 0), ("Melodica", 0),
+])
+def test_track_names_that_mark_the_melody(name, rank):
+    assert name_rank(name)[0] == rank
+
+
+def test_a_vocal_track_by_name_wins_over_higher_strings(tmp_path):
+    strings = [(0, 8, 84)]
+    vocal = [(i, 1, 60 + i) for i in range(8)]
+    src = name_tracks(write_midi(tmp_path / "v.mid", strings, vocal), "Strings", "Lead Vocal")
+    r = convert(src)
+    assert [n[2] for n in decode(parts(r)[0])[0]] == list(range(60, 68))
+    assert r["melody"] == {"track": 2, "name": "Lead Vocal", "why": "its name says it is the lead singer",
+                           "silent": []}
+    assert summary(r)[2:4] == [
+        '- The melody is track 2, "Lead Vocal", because its name says it is the lead singer.',
+        "- To take the melody from another track, use --melody-track and the track's number. "
+        "--json lists the tracks."]
+
+
+def test_the_lead_vocal_wins_over_backing_vocals(tmp_path):
+    backing = [(i, 1, 72 + i) for i in range(8)]
+    vocal = [(i, 1, 60 + i) for i in range(8)]
+    src = name_tracks(write_midi(tmp_path / "b.mid", backing, vocal), "Backing Vocals", "Vocal")
+    assert convert(src)["melody"]["track"] == 2
+
+
+def test_two_tracks_named_alike_keep_the_highest_note(tmp_path):
+    src = name_tracks(write_midi(tmp_path / "a.mid", [(0, 4, 72)], [(0, 4, 60)]), "Vocal 1", "Vocal 2")
+    r = convert(src)
+    assert r["melody"] is None and decode(parts(r)[0])[0] == [(0, 384, 72)]
+    assert not any("--melody-track" in line for line in summary(r))
+
+
+def test_a_track_that_plays_only_a_few_notes_is_not_taken(tmp_path):
+    src = name_tracks(write_midi(tmp_path / "f.mid", [(0, 40, 72)], [(0, 1, 60)]), "Pad", "Vocal")
+    assert convert(src)["melody"] is None
+
+
+def test_the_other_tracks_fill_where_the_named_track_is_silent(tmp_path):
+    vocal = [(0, 4, 60), (12, 4, 62)]  # silent in bars 2 and 3
+    flute = [(0, 16, 72)] + [(i, 1, 67) for i in range(4, 12)]
+    src = name_tracks(write_midi(tmp_path / "s.mid", flute, vocal), "Flute", "Vocal")
+    r = convert(src)
+    assert [n[2] for n in decode(parts(r)[0])[0]] == [60] + [67] * 8 + [62]
+    assert r["melody"]["silent"] == ["bars 2-3 (0:02-0:06)"]
+    assert not any("No singing" in c for c in r["changes"])
+    assert summary(r)[2].endswith("Where it is silent for a bar or more (bars 2-3 (0:02-0:06)), "
+                                  "the melody follows the other tracks.")
+
+
+def test_a_chosen_melody_track_is_kept_as_it_is(tmp_path):
+    src = name_tracks(write_midi(tmp_path / "c.mid", [(0, 8, 72)], [(0, 8, 60)]), "Flute", "Vocal")
+    r = convert(src, melody_track=1)
+    assert r["melody"] is None and decode(parts(r)[0])[0] == [(0, 768, 72)]
+
+
+def test_japanese_and_korean_track_names_are_read(tmp_path):
+    notes = [(0, 8, 60)]
+    src = name_tracks(write_midi(tmp_path / "j.mid", notes, notes, notes, notes), "メロディ".encode("cp932"),
+                      "보컬".encode("euc-kr"), "歌".encode("utf-8"), "Mélodie".encode("latin1"))
+    assert [t["name"] for t in read_midi(src)[3]] == ["メロディ", "보컬", "歌", "Mélodie"]
 
 
 def test_out_of_range_notes_fold_by_octaves(tmp_path):

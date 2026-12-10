@@ -206,7 +206,7 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 | `--exclude-song` | off | For a score without the song part, which gives each part a third of the melody limit more. Changes `--rank` and the rank reported, and marks the `.mmi` file. |
 | `--grid N` | `16` | Snap notes to 1/N notes. Use 48 for music with triplets. |
 | `--separate` | off | Audio only: split the song with Demucs first (see [How it works](#how-it-works)). |
-| `--melody-track N` | none | Take the melody from this MIDI track, or with `--separate` this stem: 1 vocals, 2 other, 3 bass. `--json` lists them. |
+| `--melody-track N` | none | Take the melody from this MIDI track, or with `--separate` this stem: 1 vocals, 2 other, 3 bass. `--json` lists them. Without it, a MIDI track named for the singer or the tune is taken (see [How it works](#how-it-works)). |
 | `--title T` | file name | Title stored in the file. |
 | `-o PATH` | next to the input | Where to write: a `.mmi` file, or a `.mne` file for Musical Nexus Editor. |
 
@@ -251,6 +251,16 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
 2. Snap notes to the grid, move notes outside o1c to o8c by octaves, and drop empty bars at the start.
 3. Split the music into parts that play one note at a time. The melody is the highest note at each
    moment. In chords mode, chord 2 is the lowest of what is left and chord 1 the highest of the rest.
+   - A MIDI file's track names can say which track is the tune: names such as Vocal, Voice, Vox,
+     Sing, Lead or Melody, in any letter case, or メロディ, ボーカル, 歌, 멜로디 and 보컬. Then that
+     track is the melody, and where it is silent for a bar or more, the melody follows the other
+     tracks. A melody or lead vocal track wins over a plain vocal, and a vocal over a lead
+     instrument. Backing vocals, a chorus or a harmony track never count. If two tracks match
+     equally well, or the track plays for less than a tenth of the song, the highest note is the
+     melody as before. The report says which track it took, and why. `--melody-track N` picks
+     another one.
+   - Japanese and Korean track names are often saved as Shift-JIS or EUC-KR, not UTF-8. mabiscribe
+     reads them either way, so `--json` lists them as they were written.
 4. Spell each part in as few characters as possible: the best default length (`l`), ties (`&`) for
    odd lengths, and `<`, `>`, `b+` or `c-` for octave moves.
 5. Place tempo changes the way MabiIcco does. A `t` in any part sets the tempo for all three, so each

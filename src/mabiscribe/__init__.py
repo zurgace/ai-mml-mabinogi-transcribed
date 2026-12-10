@@ -5,6 +5,7 @@ from pathlib import Path
 from . import instruments
 from .audio import EXTENSIONS, read_audio
 from .midi import TPQN, arrange, read_midi
+from .midi import pick_melody
 from .mml import LENGTHS, RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits, write_mmi, write_mne
 
 __version__ = "0.0.1"  # the same as pyproject.toml's; the window compares it with releases
@@ -25,7 +26,9 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     character limits, or explicit (melody, chord 1, chord 2) counts. Without them nothing is cut.
     grid: snap notes to 1/grid notes (16 = sixteenths; 48 keeps triplets).
     melody_track: the MIDI track, or stem with separate, to take the melody from (see "tracks" in
-    the report).
+    the report). Without it, a MIDI track named as the singer or the tune, such as "Vocal" or
+    "Melody", is taken, and the other tracks fill in where it is silent for a bar or more (see
+    "melody" in the report).
     exclude_song: for a score without the song part, which the game gives a third of the melody
     limit more per part (MabiIcco's "exclude song part"). Changes rank limits and min_rank.
     separate: audio only. Split vocals, other and bass with Demucs first (drums are left out).
@@ -59,6 +62,7 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         limits = list(rank_limits(key, exclude_song))
 
     heard, fill = None, False
+    melody = None
     if audio:
         notes, tempos, beat, tracks = read_audio(src, separate)
         how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
@@ -73,6 +77,9 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
             heard += " Took the melody from the vocals."
     else:
         notes, tempos, beat, tracks = read_midi(src)
+        melody = pick_melody(notes, tracks) if melody_track is None else None
+        if melody:
+            melody_track, fill = melody["track"], True
     parts, tempos, log = arrange(notes, tempos, mode, TPQN * 4 // grid, melody_track, beat, fill)
     inst = instruments.instrument(21 if instrument is None else instrument)
     parts, moved = instruments.fit(parts, inst) if instrument is not None else (parts, 0)
@@ -104,6 +111,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         write_mmi(out, files, tempos, name, beat, exclude_song, program=inst.number)
     chars = [len(t) for t in texts]
     end = max((n.end for p in parts for n in p), default=0)
+    if melody:  # the report's melody line says where the track is silent, in place of "No singing"
+        melody["silent"] = [span(s, min(e, end), bar, tempos) for s, e in log.pop("filled", ()) if s < end]
     silent = [span(s, min(e, end), bar, tempos) for s, e in log.get("filled", ()) if s < end]
     changes = [
         heard,
@@ -131,6 +140,7 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         "tempo_bpm": tempos[0][1] if tempos and tempos[0][0] == 0 else 120,
         "changes": [c for c in changes if c],
         "tracks": tracks,
+        "melody": melody,
         "instrument": {"number": inst.number, "name": inst.name},
     }
 
