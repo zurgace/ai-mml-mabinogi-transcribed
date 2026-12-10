@@ -224,6 +224,11 @@ None. `.mmi` is the save format, so files keep working in other editors.
   the player's rank, saved as copies (`song-1.mmi`, `song-2.mmi`, ...). Each scroll starts the way
   the game starts one (tempo 120, octave 4, length 4), so it begins with the tempo in force there.
   Copy MML then copies each scroll in turn ("Copy scroll 2 of 3").
+- **Next steps:** after a score is made, the window lists how to get it into the game: listen, copy,
+  then in game compose a score scroll and click Read from the Clipboard.
+- **Find on Musical Nexus:** opens `https://musicalnexus.net/search?q=<title>` in the browser, with
+  a title the player can change (guessed from the file name). Never fetched in code: the site's
+  terms of service forbid scraping. A score found there comes in through Paste MML….
 
 ## 8. Sounds
 

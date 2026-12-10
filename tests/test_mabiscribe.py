@@ -84,7 +84,8 @@ def test_melody_track_wins_over_a_higher_track(tmp_path):
     pad = [(0, 4, 79), (2, 1, 62)]  # a high held note, and a doubling of the lead's third note
     r = convert(write_midi(tmp_path / "m.mid", pad, lead), melody_track=2)
     assert [n[2] for n in decode(parts(r)[0])[0]] == [60, 61, 62, 63]
-    assert r["changes"] == ["Left out 1 note that did not fit 1 one-note-at-a-time part."]
+    assert r["changes"] == ["Left out 1 note played at the same time as others: each part plays one note at a time, "
+                            "and this score has 1 part. Main tune and backing keeps more of them."]
 
 
 def name_tracks(path, *names):
@@ -170,7 +171,8 @@ def test_japanese_and_korean_track_names_are_read(tmp_path):
 def test_out_of_range_notes_fold_by_octaves(tmp_path):
     r = convert(write_midi(tmp_path / "f.mid", [(0, 1, 120), (1, 1, 12)]))
     assert [n[2] for n in decode(parts(r)[0])[0]] == [108, 24]
-    assert r["changes"] == ["Moved 2 notes by octaves into the playable range, o1c to o8c."]
+    assert r["changes"] == ["Moved 2 notes too high or too low for the game up or down by octaves (the same "
+                            "note, higher or lower), so the game can play them."]
 
 
 def test_tempo_change_inside_a_note_goes_in_a_free_part(tmp_path):
@@ -185,14 +187,14 @@ def test_tempo_change_every_part_holds_a_note_across_splits_the_melody(tmp_path)
     src = write_midi(tmp_path / "h.mid", *held, tempos=[(0, 90), (2, 140), (3, 60), (6, 200)])
     r = convert(src, mode="chords")
     assert parts(r)[0] == "t90>c2t140v0ct60cv8d2t200v0d2"
-    assert r["changes"] == ["Shortened 2 melody notes to end at a tempo change that every part "
-                            "holds a note across, as MabiIcco does."]
+    assert r["changes"] == ["Shortened 2 melody notes where the song changes speed: the game changes "
+                            "speed only between notes."]
 
 
 def test_tempo_is_clamped_to_the_game_range(tmp_path):
     r = convert(write_midi(tmp_path / "t.mid", [(0, 1, 60)], tempos=[(0, 20)]))
     assert r["mml"] == "MML@t32c,,;" and r["tempo_bpm"] == 32
-    assert r["changes"] == ["Clamped 1 tempo to the game's 32-255 BPM."]
+    assert r["changes"] == ["Changed 1 speed change to fit the game's speeds, 32 to 255 beats a minute."]
 
 
 def test_leading_empty_bars_are_removed(tmp_path):

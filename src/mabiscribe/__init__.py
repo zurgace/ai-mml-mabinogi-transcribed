@@ -74,8 +74,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
         why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
         faint = sum(t["faint"] for t in tracks)
-        heard = count(len(notes), "note", f"{how} {{}} with Basic Pitch, on a beat of {round(tempos[0][1])} BPM"
-                                          f", leaving out {faint} faint ones ({why}).")
+        heard = count(len(notes), "note", f"{how} {{}} with Basic Pitch, at a speed of {round(tempos[0][1])} "
+                                          f"beats a minute, leaving out {faint} faint ones ({why}).")
         vocals = tracks[0]["index"]
         sung = sum(n.end - n.start for n in notes if n.track == vocals) if separate else 0
         if melody_track is None and sung and sung * 10 >= max(n.end for n in notes):
@@ -124,16 +124,20 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
         heard,
         f"No singing in {', '.join(silent)}, so the melody follows the instruments there." if silent else None,
         count(log["empty_bars"], "empty bar", "Removed {} at the start."),
-        count(log["too_short"], "note", f"Dropped {{}} shorter than the 1/{grid}-note grid."),
-        count(log["folded"], "note", "Moved {} by octaves into the playable range, o1c to o8c."),
-        count(moved, "note", f"Moved {{}} by octaves into what the {inst.name} can play, "
-                             f"{instruments.note_name(inst.low)} to {instruments.note_name(inst.high)}."),
+        count(log["too_short"], "note", f"Dropped {{}} too short to write down (shorter than a 1/{grid} note)."),
+        count(log["folded"], "note", "Moved {} too high or too low for the game up or down by octaves (the same "
+                                     "note, higher or lower), so the game can play them."),
+        count(moved, "note", f"Moved {{}} up or down by octaves (the same note, higher or lower) into what the "
+                             f"{inst.name} can play, {instruments.note_name(inst.low)} to "
+                             f"{instruments.note_name(inst.high)}."),
         *(instruments.report(parts, inst) if instrument is not None else ()),
-        count(log["dropped"], "note", f"Left out {{}} that did not fit {len(parts)} "
-                                      f"one-note-at-a-time part{'s' * (len(parts) > 1)}."),
-        count(log["tempo_clamped"], "tempo", "Clamped {} to the game's 32-255 BPM."),
-        count(splits, "melody note", "Shortened {} to end at a tempo change that every part "
-                                     "holds a note across, as MabiIcco does."),
+        count(log["dropped"], "note", f"Left out {{}} played at the same time as others: each part plays one "
+                                      f"note at a time, and this score has {len(parts)} part{'s' * (len(parts) > 1)}."
+                                      + (" Main tune and backing keeps more of them." if len(parts) == 1 else "")),
+        count(log["tempo_clamped"], "speed change", "Changed {} to fit the game's speeds, 32 to 255 beats a "
+                                                     "minute."),
+        count(splits, "melody note", "Shortened {} where the song changes speed: the game changes "
+                                     "speed only between notes."),
         split_note,
     ]
     return {
