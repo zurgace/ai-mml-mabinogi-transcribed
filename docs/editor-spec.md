@@ -262,7 +262,16 @@ None. `.mmi` is the save format, so files keep working in other editors.
   (`Window.keep_edit()`); Undo back to no changes drops it. Each version keeps the notes, arranging
   choices and edits it was made with, so after picking one the passage buttons go on changing it,
   and Undo takes its edits back one by one.
-- Mute or play each part alone.
+- **Hear only this part**, built: a tick box beside the part list in the passage row plays only the
+  part chosen there; choosing another part plays that one instead. `Player.play_alone()` in
+  `play.py` leaves the other parts' notes out of the MIDI file it writes at each play(), and keeps
+  the choice through load(), so Play, Pause, Stop, Space, picking a version and the passage replay
+  after an edit all follow it. The window's score is never changed (several places check
+  `player.score is self.heard`), so Copy, the saved files and the report keep every part. Turning
+  it on or off while music plays goes on from the same spot. The time beside Play says which part is
+  playing alone. It is hidden with Main tune only (one part), and disabled while The song you opened
+  is picked.
+- Still to build: muting one part while the others play (not asked for yet).
 - What you hear follows section 3: one note at a time per part, with tempo changes for the whole
   score scroll.
 

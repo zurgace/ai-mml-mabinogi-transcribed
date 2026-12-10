@@ -186,6 +186,7 @@ class Player:
 
     It has no Qt in it, so anything that wants to play a score (such as comparing two versions at the
     same spot) can use it: load() a score, play(), pause(), stop(), seek(); `tick` is where it is.
+    play_alone() plays one part and leaves the others out, until it is told None.
     Every call is made from one thread; nothing here blocks while music plays.
     """
 
@@ -197,6 +198,7 @@ class Player:
         self._folder = tempfile.TemporaryDirectory()
         self._player = None
         self.score, self.end, self._tick, self._from = None, 0, 0, 0.0
+        self.alone = None  # the one part that plays (0 the tune, 1 and 2 the backing parts), or None for all
 
     def load(self, score):
         """The score to play from now on, from its start. Any music playing stops."""
@@ -249,7 +251,10 @@ class Player:
         if self._tick >= self.end:
             self._tick = 0
         path = os.path.join(self._folder.name, "rest.mid")
-        to_midi(from_tick(self.score, self._tick), instruments.is_game_bank(self._sounds)).save(path)
+        rest = from_tick(self.score, self._tick)
+        if self.alone is not None:
+            rest = replace(rest, parts=[p if i == self.alone else [] for i, p in enumerate(rest.parts)])
+        to_midi(rest, instruments.is_game_bank(self._sounds)).save(path)
         self._player, self._from = start_player(self._fluidsynth, self.synth, path), time.monotonic()
 
     def pause(self):
@@ -270,6 +275,14 @@ class Player:
         self._tick = max(0, min(int(tick), self.end))
         if playing:
             self.play()
+
+    def play_alone(self, part):
+        """Play only this part from now on (an index into score.parts), or every part with None. It lasts
+        through load(). Music playing goes on from the same spot. The score itself doesn't change."""
+        if part != self.alone:
+            self.alone = part
+            if self._player is not None:
+                self.seek(self._now())
 
     def close(self):
         """Stop, and free the synthesizer and the sound output."""

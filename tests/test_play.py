@@ -147,6 +147,32 @@ def test_player_plays_pauses_and_goes_on_from_the_same_spot(tmp_path, monkeypatc
     assert peak(tmp_path / "fluidsynth.wav") > 1000
 
 
+@needs_fluidsynth
+def test_player_plays_one_part_alone(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    played = []
+    to_midi = play.to_midi
+    monkeypatch.setattr(play, "to_midi", lambda s, game=False: played.append(s) or to_midi(s, game))
+    player = play.Player(drivers=("file",))
+    try:
+        s = score("MML@t60l1cdef,l1o3cdef,l1o2cdef;")  # 16 seconds
+        player.play_alone(1)
+        player.load(s)  # it lasts through load()
+        player.play()
+        assert played[-1].parts[0] == played[-1].parts[2] == [] and len(played[-1].parts[1]) == 4
+        assert player.end == 4 * 384 and s.parts[0]  # the score itself keeps every part
+        player.pause()
+        player.seek(500)
+        player.play()
+        player.play_alone(None)  # every part again, going on from the same spot
+        assert player.playing and all(played[-1].parts) and 500 <= player.tick < 600
+        assert len(played[-1].parts[0]) == 3  # from the second note on
+        player.play_alone(None)  # no change: the music isn't started again
+        assert len(played) == 3
+    finally:
+        player.close()
+
+
 def test_player_without_pyfluidsynth_says_how_to_install(monkeypatch):
     monkeypatch.setitem(sys.modules, "fluidsynth", None)
     with pytest.raises(ImportError, match="apt install libfluidsynth3 fluid-soundfont-gm"):

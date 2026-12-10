@@ -44,6 +44,12 @@ passage as times, such as "the passage from 0:32 to 0:40", and lets you change i
 
 - Choose which sound to change: **the tune**, **the higher backing part** or **the low backing
   part** (the deepest notes). The backing parts are there with **Main tune and backing**.
+- **Hear only this part**: tick it to hear the part you chose alone, and choose another part to
+  hear that one instead. This way you can tell which part sounds wrong. Untick it to hear all the
+  parts again. The music goes on from the same spot, and the time beside Play says "Only the tune
+  is playing" while it's on. It changes only what you hear: Copy and the saved files keep every
+  part. It isn't there with **Main tune only**, and it does nothing while **The song you opened**
+  is picked.
 - **Try another note**: that part plays a different note there, the next one down (for the low
   part, the next one up). Click again to go one note further. When the tune steps down, the high
   note it gave up is left out, so a high instrument that covered the singer is gone.

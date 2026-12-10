@@ -37,6 +37,11 @@ NEXT_STEPS = ("<b>Next, to play it in Mabinogi:</b><ol style='margin: 0'>"
               "<b>Read from the Clipboard</b>.</li></ol>")
 
 
+ALONE_HELP = ("Play only the part chosen here, to hear whether it is the one that sounds wrong. Pick another "
+              "part to hear that one. Untick to hear all the parts again. This changes only what you hear: "
+              "Copy and the saved score keep every part.")
+
+
 class Window(QMainWindow):
     finished = Signal(object, object)  # the report's lines, and the game's MML (None for a checked score)
     found = Signal(object, bool)  # a newer release as GitHub describes it, None, or the error; and if asked for
@@ -435,6 +440,7 @@ class Window(QMainWindow):
                 if playing:
                     self.play_score()
         self.show_where()
+        self.show_passage()  # Hear only this part has nothing to do while the song you opened is picked
 
     def song_ready(self):
         """The player for the song you opened, made the first time; None, once the player is told why, if not."""
@@ -648,6 +654,7 @@ class Window(QMainWindow):
                 QMessageBox.warning(self, "mabiscribe", f"mabiscribe can't play music on this computer yet.\n\n{e}")
                 return False
             self.player.load(self.heard)
+            self.hear_alone()
         return True
 
     def stop_playing(self):
@@ -666,7 +673,9 @@ class Window(QMainWindow):
         else:
             end = max((n.end for part in self.heard.parts for n in part), default=0)
             played = self.player.time if ready else 0
-            self.where.setText(f"{clock(played)} / {clock(seconds(end, self.heard.tempos))}")
+            alone = self.alone_words()
+            self.where.setText(f"{clock(played)} / {clock(seconds(end, self.heard.tempos))}"
+                               + (f"   Only {alone} is playing. The other parts are still there." if alone else ""))
         self.show_playing(ready and self.player.playing)
 
     def show_playing(self, playing):
@@ -707,6 +716,8 @@ class Window(QMainWindow):
         self.which = QComboBox()
         self.which.setToolTip("Which sound to change. The tune is the part you would hum. The backing parts "
                               "play under it: the higher one, and the low one (the deepest notes).")
+        self.alone = QCheckBox("Hear only this part")
+        self.alone.setToolTip(ALONE_HELP)
         self.another = QPushButton("Try another note")
         self.another.setToolTip("This part plays a different note here: the next one down (for the low backing "
                                 "part, the next one up). Click again to go one note further.")
@@ -720,7 +731,7 @@ class Window(QMainWindow):
         for w in (self.passage_where, self.longer, self.shorter):
             top.addWidget(w)
         top.addStretch()
-        for w in (QLabel("Change"), self.which, self.another, self.leave, self.undo):
+        for w in (QLabel("Change"), self.which, self.alone, self.another, self.leave, self.undo):
             bottom.addWidget(w)
         bottom.addStretch()
         for row in (top, bottom):
@@ -734,8 +745,23 @@ class Window(QMainWindow):
         self.longer.clicked.connect(lambda: self.resize_passage(True))
         self.shorter.clicked.connect(lambda: self.resize_passage(False))
         self.undo.clicked.connect(self.undo_edit)
+        self.alone.toggled.connect(self.hear_alone)
+        self.which.currentIndexChanged.connect(self.hear_alone)
         self.finished.connect(lambda lines, mml: self.show_passage())
         self.rearranged.connect(self.show_rearranged)
+
+    def hear_alone(self, *_):
+        """Hear only this part, the one chosen to change, or all parts again. Music playing goes on."""
+        if self.player is not None:
+            index = self.which.currentIndex()
+            self.player.play_alone(index if self.alone.isChecked() and index >= 0 else None)
+        self.show_where()
+
+    def alone_words(self):
+        """The part heard alone, as words such as "the tune"; None when every part plays."""
+        if self.alone.isChecked() and self.which.currentIndex() >= 0:
+            return self.which.currentText()
+        return None
 
     def forget_passage(self):
         """A new song or score: no notes kept, no passage, nothing to undo."""
@@ -787,8 +813,17 @@ class Window(QMainWindow):
         else:
             self.passage_where.setText("Sounds wrong somewhere? Play the song, and press Pause right after it. "
                                        "Then you can change the notes there.")
-        for w in (self.longer, self.shorter, self.which, self.another, self.leave):
+        for w in (self.longer, self.shorter, self.another, self.leave):
             w.setEnabled(bool(ready and self.passage))
+        self.which.setEnabled(ready)
+        # Main tune only has one part, so there is nothing to hear alone. The song you opened has no parts.
+        backing = ready and self.arranging["mode"] == "chords"
+        if not backing and self.alone.isChecked():
+            self.alone.setChecked(False)
+        self.alone.setVisible(backing)
+        self.alone.setEnabled(backing and not self.hear_song.isChecked())
+        self.alone.setToolTip(ALONE_HELP if not self.hear_song.isChecked() else
+                              "Pick The score next to Hear to use this. The song you opened plays as it is.")
         self.shorter.setEnabled(bool(ready and self.passage and self.passage[0] < self.passage[1]))
         self.undo.setEnabled(bool(ready and self.history))
 
