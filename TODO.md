@@ -83,7 +83,7 @@ The items below keep to three rules:
   - [ ] Try it on a real Linux desktop: tick the box, watch the progress bar, then split a song.
   - [ ] Windows, after Linux: the app can't install Python packages into itself, so build a separate
     download for Windows.
-- [ ] **Split long songs across several scrolls.** Today a song over the rank's limits is cut short.
+- [x] **Split long songs across several scrolls.** Today a song over the rank's limits is cut short.
   Cut it at bar lines into scrolls that each fit, to play one after another, and copy each scroll's
   MML in turn.
   - Put the rank list ("Fit rank 5") in plain words. Ask for the player's Composing rank once and

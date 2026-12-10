@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "mabiscribe_convert",
-    "description": "Turn a local MIDI (.mid) or audio or video (.wav, .mp3, .flac, .ogg, .opus, .m4a, .webm, .mkv, .mp4) file into Mabinogi MML and save it as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing rank it fits, and a list of everything that was changed or left out.",
+    "description": "Turn a local MIDI (.mid) or audio or video (.wav, .mp3, .flac, .ogg, .opus, .m4a, .webm, .mkv, .mp4) file into Mabinogi MML and save it as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing rank it fits, and a list of everything that was changed or left out. With a rank or limits, a song too long for one scroll is split at bar lines into several scrolls, listed in \"scrolls\", to paste and play one after another; \"mml\" is then the first scroll.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -52,7 +52,7 @@
             "1",
             null
           ],
-          "description": "Cut the song at a bar line to fit this Composing rank's character limits. Not with limits. Default: nothing is cut."
+          "description": "Split the song at bar lines into scrolls that each fit this Composing rank's character limits. Not with limits. Default: one scroll, however long."
         },
         "limits": {
           "type": [
@@ -65,7 +65,7 @@
           },
           "minItems": 1,
           "maxItems": 3,
-          "description": "Cut the song to fit these character limits: melody, chord 1, chord 2. Not with rank."
+          "description": "Split the song into scrolls that each fit these character limits: melody, chord 1, chord 2. Not with rank."
         },
         "grid": {
           "type": "integer",

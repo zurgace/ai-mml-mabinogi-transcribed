@@ -14,6 +14,16 @@ from test_mabiscribe import write_midi  # noqa: E402
 app = QApplication.instance() or QApplication([])
 
 
+@pytest.fixture(autouse=True)
+def settings(tmp_path, monkeypatch):
+    """Each test starts with no saved choices, and the rank question is answered "I don't know"."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    asked = []
+    monkeypatch.setattr("mabiscribe.gui.QInputDialog.getItem",
+                        lambda parent, title, text, items, current, editable: asked.append(items) or (items[0], True))
+    return asked
+
+
 def run(window, path):
     window.run(path)
     deadline = time.monotonic() + 30
@@ -295,3 +305,36 @@ def test_ticking_follow_the_singer_asks_then_installs_the_splitter(monkeypatch):
     window.split_ready("Could not download the part that follows the singer. Check that this computer is "
                        "online, then tick the box again.\n\nDetails, for someone helping you:\nFailed to fetch")
     assert window.split_note.text().endswith("tick the box again.") and "Failed to fetch" in window.split_note.toolTip()
+
+
+def test_the_rank_is_asked_once_and_remembered(tmp_path, monkeypatch, settings):
+    from mabiscribe import instruments
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 60)])
+    window = Window()
+    assert window.rank.currentText() == "Don't split into scrolls"
+    monkeypatch.setattr("mabiscribe.gui.QInputDialog.getItem", lambda *a: settings.append(a[3]) or (a[3][3], True))
+    run(window, song)
+    assert len(settings) == 1 and settings[0][0] == "I don't know (don't split)"
+    assert window.rank.currentText() == "Composing rank: E" and instruments.load_settings()["rank"] == "E"
+    run(window, song)
+    assert len(settings) == 1  # not asked again
+    assert Window().rank.currentText() == "Composing rank: E"
+
+
+def test_copy_gives_each_scroll_in_turn(tmp_path):
+    from mabiscribe import instruments
+    instruments.save_setting("rank", "Practice")  # 200 characters of melody per scroll
+    song = write_midi(tmp_path / "long.mid", [(i / 2, 0.5, 60 + i * 7 % 12) for i in range(32 * 8)])
+    window = Window()
+    report = run(window, song)
+    n = len(window.scrolls)
+    assert n > 1 and f"Split the song into {n} scrolls" in report
+    assert window.copy.text() == f"Copy scroll 1 of {n}" and window.mml == window.scrolls[0]
+    assert window.heard.parts[0][-1].end == 32 * 4 * 96  # Play still plays the whole song
+    window.copy.click()
+    assert window.copied.text().startswith(f"Scroll 1 of {n} is on the clipboard")
+    assert QApplication.clipboard().text() in (window.scrolls[0], "")
+    assert window.copy.text() == f"Copy scroll 2 of {n}"
+    for _ in range(n - 1):
+        window.copy.click()
+    assert window.copied.text().startswith(f"Scroll {n} of {n}") and window.copy.text() == f"Copy scroll 1 of {n}"

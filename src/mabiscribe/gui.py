@@ -5,8 +5,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QProcess, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow,
-                               QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QStyle, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
+                               QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QStyle,
+                               QVBoxLayout, QWidget)
 
 from . import __version__, clock, convert, instruments, seconds, splitter, update
 from .audio import EXTENSIONS
@@ -16,6 +17,10 @@ from .score import TYPES, check_file, read_score, save_mml
 
 SONGS = (".mid", ".midi", *EXTENSIONS)
 SCORES = (".mmi", ".mne", ".txt")
+NO_RANK = "Don't split into scrolls"
+RANK_HELP = ("Your Composing skill's rank in Mabinogi sets how long one score scroll can be. A song too "
+             "long for one scroll is split into several, to play one after another. Your rank is in the "
+             "game's Skills window.")
 
 
 class Window(QMainWindow):
@@ -41,7 +46,12 @@ class Window(QMainWindow):
         self.mode = QComboBox()
         self.mode.addItems(["Melody only", "Melody and chords"])
         self.rank = QComboBox()
-        self.rank.addItems(["Any length"] + [f"Fit rank {r}" for r in RANK_LIMITS])
+        self.rank.addItems([NO_RANK] + [f"Composing rank: {r}" for r in RANK_LIMITS])
+        self.rank.setToolTip(RANK_HELP)
+        saved = instruments.load_settings().get("rank")
+        self.rank.setCurrentIndex(list(RANK_LIMITS).index(saved) + 1 if saved in RANK_LIMITS else 0)
+        self.rank.activated.connect(self.save_rank)
+        self.scrolls, self.next_scroll = [], 0  # each scroll's game MML, and the one Copy copies next
         self.split = QCheckBox("Melody follows the singer (recordings)")
         self.split.setToolTip("Picks the singer's voice out of a recording first, so the melody follows the voice "
                               "and not a higher instrument. A 3-minute song takes about a minute longer.")
@@ -59,6 +69,7 @@ class Window(QMainWindow):
                                        "Mabinogi MML, or a .mmi or .mne score to check its MML. Copied MML, such as "
                                        "a part from Musical Nexus? Paste it to save it as a score.")
         self.copy = QPushButton("Copy MML for the game")
+        self.copied = QLabel()  # which scroll is on the clipboard
         self.folder = QPushButton("Open folder")
         self.play = QPushButton()
         # Space plays and pauses. Not the button's own shortcut: each setText() clears that.
@@ -76,7 +87,7 @@ class Window(QMainWindow):
         for w in (self.mode, self.rank, self.split, self.instrument, self.sounds):
             options.addWidget(w)
         bottom = QHBoxLayout()
-        for w in (self.copy, self.folder):
+        for w in (self.copy, self.copied, self.folder):
             bottom.addWidget(w)
         listen = QHBoxLayout()
         for w in (self.play, self.stop, self.where):
@@ -99,7 +110,7 @@ class Window(QMainWindow):
         self.instrument.activated.connect(
             lambda: instruments.save_setting("instrument", self.instrument.currentData()))
         self.again.clicked.connect(lambda: self.run(self.path))
-        self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.mml))
+        self.copy.clicked.connect(self.copy_scroll)
         self.folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path.parent))))
         self.finished.connect(self.show_report)
         self.upgrade.clicked.connect(lambda: self.check_for_update(asked=True))
@@ -199,9 +210,47 @@ class Window(QMainWindow):
         self.load_instruments()
         self.report.setPlainText(f"Found {count} instruments in your game's sounds. Songs now play with them.")
 
+    def save_rank(self):
+        i = self.rank.currentIndex()
+        instruments.save_setting("rank", list(RANK_LIMITS)[i - 1] if i else "")
+
+    def ask_rank(self):
+        """The first time a song is opened, ask for the player's Composing rank, and remember it."""
+        items = ["I don't know (don't split)"] + [self.rank.itemText(i) for i in range(1, self.rank.count())]
+        item, ok = QInputDialog.getItem(self, "Your Composing rank", RANK_HELP + "\n\nWhat is your rank? "
+                                        "You can change it later in the list next to the instrument.",
+                                        items, self.rank.currentIndex(), False)
+        if ok:
+            self.rank.setCurrentIndex(items.index(item))
+        self.save_rank()  # asked once, even when the player closes the question
+
+    def copy_scroll(self):
+        """Copy the next scroll's MML for the game; with one scroll, the song's MML."""
+        n, i = len(self.scrolls), self.next_scroll
+        QApplication.clipboard().setText(self.scrolls[i] if self.scrolls else self.mml)
+        if n > 1:
+            self.copied.setText(f"Scroll {i + 1} of {n} is on the clipboard.")
+            self.copied.setToolTip("Paste it into a score scroll in game, then come back for the next one.")
+            self.next_scroll = (i + 1) % n
+        else:
+            self.copied.setText("The MML is on the clipboard.")
+        self.show_copy()
+
+    def show_copy(self):
+        n = len(self.scrolls)
+        self.copy.setText(f"Copy scroll {self.next_scroll + 1} of {n}" if n > 1 else "Copy MML for the game")
+        self.copy.setToolTip("The song is too long for one scroll at your rank. Copy each scroll in turn, "
+                             "and paste it into its own score scroll in game." if n > 1 else
+                             "Copy the MML, to paste into a score scroll in game")
+
     def run(self, path):
         self.stop_playing()
+        if path.suffix.lower() in SONGS and "rank" not in instruments.load_settings():
+            self.ask_rank()
         self.path, self.mml, self.heard = path, None, None
+        self.scrolls, self.next_scroll = [], 0
+        self.copied.setText("")
+        self.show_copy()
         self.busy(True)
         self.report.setPlainText(f"Working on {path.name}…")
         options = dict(mode=("melody", "chords")[self.mode.currentIndex()],
@@ -215,7 +264,8 @@ class Window(QMainWindow):
         try:
             if path.suffix.lower() in SONGS:
                 report = convert(path, **options)
-                self.heard = read_score(report["output_path"])[0]
+                self.heard = read_score(report["output_path"])[0]  # the whole song, however many scrolls
+                self.scrolls = [scroll["mml"] for scroll in report["scrolls"]]
                 self.finished.emit(summary(report), report["mml"])
             else:
                 if path.suffix.lower() in TYPES:
@@ -226,6 +276,7 @@ class Window(QMainWindow):
 
     def show_report(self, lines, mml):
         self.mml = mml
+        self.show_copy()
         self.report.setPlainText("\n".join(lines))
         if self.player and self.heard:
             self.player.load(self.heard)

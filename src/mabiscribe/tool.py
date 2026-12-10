@@ -12,7 +12,9 @@ DESCRIPTION = (
     "Turn a local MIDI (.mid) or audio or video (.wav, .mp3, .flac, .ogg, .opus, .m4a, .webm, .mkv, "
     ".mp4) file into Mabinogi MML and save it as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's "
     "path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing "
-    "rank it fits, and a list of everything that was changed or left out.")
+    "rank it fits, and a list of everything that was changed or left out. With a rank or limits, a "
+    "song too long for one scroll is split at bar lines into several scrolls, listed in \"scrolls\", "
+    "to paste and play one after another; \"mml\" is then the first scroll.")
 
 REQUEST_SCHEMA = {
     "type": "object",
@@ -25,12 +27,13 @@ REQUEST_SCHEMA = {
         "mode": {"type": "string", "enum": ["melody", "chords"], "default": "melody",
                  "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass)."},
         "rank": {"type": ["string", "null"], "enum": [*RANK_LIMITS, None],
-                 "description": "Cut the song at a bar line to fit this Composing rank's character "
-                                "limits. Not with limits. Default: nothing is cut."},
+                 "description": "Split the song at bar lines into scrolls that each fit this Composing "
+                                "rank's character limits. Not with limits. Default: one scroll, "
+                                "however long."},
         "limits": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1},
                    "minItems": 1, "maxItems": 3,
-                   "description": "Cut the song to fit these character limits: melody, chord 1, chord 2. "
-                                  "Not with rank."},
+                   "description": "Split the song into scrolls that each fit these character limits: "
+                                  "melody, chord 1, chord 2. Not with rank."},
         "grid": {"type": "integer", "enum": list(LENGTHS), "default": 16,
                  "description": "Snap notes to 1/grid notes. 48 keeps triplets."},
         "melody_track": {"type": ["integer", "null"], "minimum": 0,
@@ -92,9 +95,27 @@ REPORT_SCHEMA = {
             "required": ["track", "name", "why", "silent"],
             "additionalProperties": False,
         },
+        "scrolls": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"}, "mml": {"type": "string"},
+                    "chars": {"type": "object",
+                              "properties": {k: {"type": "integer", "minimum": 0}
+                                             for k in ("melody", "chord1", "chord2")},
+                              "required": ["melody", "chord1", "chord2"], "additionalProperties": False},
+                    "bars": {"type": "array", "items": {"type": "integer", "minimum": 1},
+                             "minItems": 2, "maxItems": 2},
+                    "start_s": {"type": "number"}, "end_s": {"type": "number"},
+                },
+                "required": ["path", "mml", "chars", "bars", "start_s", "end_s"],
+                "additionalProperties": False,
+            },
+        },
     },
     "required": ["output_path", "mml", "chars", "min_rank", "limits", "duration_s", "tempo_bpm",
-                 "changes", "tracks", "instrument"],
+                 "changes", "tracks", "instrument", "scrolls"],
     "additionalProperties": False,
 }
 
