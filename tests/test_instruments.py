@@ -150,7 +150,8 @@ def test_convert_fits_and_saves_the_instrument(tmp_path):
     src = write_midi(tmp_path / "s.mid", [(0, 1, 24), (1, 1, 64)])  # o1c is below the lute's o1e
     r = convert(src, tmp_path / "s.mmi", instrument=0)
     assert r["instrument"] == {"number": 0, "name": "Lute"}
-    assert "Moved 1 note by octaves into what the Lute can play, o1e to o7e." in r["changes"]
+    assert ("Moved 1 note up or down by octaves (the same note, higher or lower) into what the Lute can play, "
+            "o1e to o7e.") in r["changes"]
     score = read_score(tmp_path / "s.mmi")[0]
     assert score.program == 0 and [n.pitch for n in score.parts[0]] == [36, 64]
     r = convert(src, tmp_path / "s.mne", instrument=23)

@@ -25,8 +25,10 @@ The items below keep to three rules:
     (`tick`, `time`, `bar`) and can `seek()`, for the passage edits and Compare by ear.
   - [ ] Try it on Windows: Play, Pause, Stop and Space with the download's own FluidSynth and
     SoundFont, and its default sound output (`DRIVERS` is empty there).
-- [ ] **Plain words in the window.** Explain or replace "Melody and chords" and "MML". Errors say
-  what to do next. The rank list and "Split instruments first" are part of the several-scrolls and
+- [x] **Plain words in the window.** Explain or replace "Melody and chords" and "MML". Errors say
+  what to do next. Done: "Main tune only" and "Main tune and backing", with tooltips; MML is
+  explained where it appears; `plain_error()` in `src/mabiscribe/gui.py` turns each failure into what
+  happened and what to do; `summary()` and the report's change lines are reworded. The rank list and "Split instruments first" are part of the several-scrolls and
   splitter items below.
 - [ ] **The game's own instruments.** Built on Linux (`src/mabiscribe/instruments.py`,
   docs/editor-spec.md section 8.1); what's left needs the game's own file.
@@ -98,7 +100,7 @@ The items below keep to three rules:
     listen again.
   - In the window, offer buttons such as "try the other note", then Play.
   - Every change can be undone.
-- [ ] **A "Find on Musical Nexus" button.** It opens `https://musicalnexus.net/search?q=<title>` in
+- [x] **A "Find on Musical Nexus" button.** It opens `https://musicalnexus.net/search?q=<title>` in
   the browser. If someone already arranged the song, their MML beats any transcription, and
   **Paste MML…** already takes it. Don't fetch from the site in code: its
   [terms of service](https://musicalnexus.net/page/terms-of-service) forbid scraping.
@@ -150,5 +152,7 @@ takes the highest instrument notes. The report says in which bars. The code is `
 
 - [ ] How easily MabiIcco's piano roll deletes a single note. On Windows it may already cover part
   of "Change the notes of one passage".
-- [ ] Finish the workflow for a user with no music experience: what they do after mabiscribe has
-  built the score (step 3 onward).
+- [x] Finish the workflow for a user with no music experience: what they do after mabiscribe has
+  built the score (step 3 onward). The window lists the steps under the report after each score:
+  listen with Play, copy it, then in game compose a score scroll and click Read from the Clipboard.
+  - [ ] Check the in-game words on a real install: how a player starts composing a score scroll.

@@ -35,7 +35,10 @@ def test_window_converts_checks_and_reports_failures(tmp_path):
     assert not window.copy.isEnabled()  # a saved score's MML is spelled for editors, not the game
 
     (tmp_path / "bad.mid").write_text("not a midi file")
-    assert run(window, tmp_path / "bad.mid").startswith("Could not read bad.mid:")
+    assert run(window, tmp_path / "bad.mid").splitlines() == [
+        "Could not make a score from bad.mid.",
+        "bad.mid isn't a MIDI file mabiscribe can read. It may be damaged, or not really a MIDI file. "
+        "Try another copy of the song."]
     assert window.again.isEnabled() and window.open.isEnabled()
 
 
@@ -59,7 +62,7 @@ def test_paste_saves_the_clipboard_as_a_score(tmp_path, monkeypatch):
 
     QApplication.clipboard().setText("no mml here")
     window.paste.click()
-    assert window.report.toPlainText().startswith("The clipboard holds no MML@")
+    assert window.report.toPlainText().startswith("What you copied isn't MML")
 
 
 def test_scan_for_updates_says_what_it_found_and_asks_before_updating(monkeypatch):
@@ -89,7 +92,8 @@ def test_scan_for_updates_says_what_it_found_and_asks_before_updating(monkeypatc
 
     def offline():
         raise OSError("no network")
-    assert scan(offline) == ["Could not check for updates:\nno network"]
+    assert scan(offline) == ["Could not check for updates. Check that this computer is online, then click "
+                             "Scan for updates again."]
 
     assert scan(lambda: release) == [f"mabiscribe v9.9.9 is out; you have {__version__}. Update now?"]
     assert window.upgrade.text() == "Update to v9.9.9" and not opened  # said no: nothing installed
@@ -98,7 +102,8 @@ def test_scan_for_updates_says_what_it_found_and_asks_before_updating(monkeypatc
     assert [u.toString() for u in opened] == ["https://example.invalid/v9.9.9"]
 
     window.restart("no network")  # an update that failed leaves the window usable and says why
-    assert window.report.toPlainText().startswith("Could not update mabiscribe:\nno network")
+    assert window.report.toPlainText().startswith("Could not update mabiscribe, so this version stays.")
+    assert window.report.toPlainText().endswith("(What went wrong: no network)")
     assert window.open.isEnabled()
 
 
@@ -129,7 +134,7 @@ def test_instrument_list_comes_from_the_game_file(tmp_path, monkeypatch):
     assert window.sounds.text() == "Game sounds ✓"
     window.instrument.setCurrentIndex(0)
     song = write_midi(tmp_path / "song.mid", [(0, 1, 24)])  # o1c: below what the lute plays
-    assert "Moved 1 note by octaves into what the Lute can play" in run(window, song)
+    assert "Moved 1 note up or down by octaves (the same note, higher or lower) into what the Lute" in run(window, song)
     assert "program=0" in (tmp_path / "song.mmi").read_text()
 
     (tmp_path / "bad.dls").write_text("not a sound bank")
@@ -250,3 +255,76 @@ def test_a_file_dropped_on_the_window_opens(tmp_path):
         time.sleep(0.01)
     assert window.report.toPlainText().startswith(f"Wrote {tmp_path / 'song.mmi'}")
     assert window.mml == "MML@ce,,;"
+
+
+def test_find_on_musical_nexus_searches_for_the_song_in_the_browser(tmp_path, monkeypatch):
+    from mabiscribe.gui import search_title
+    assert search_title(None) == ""
+    assert search_title(tmp_path / "01 - Mabinogi_Theme (Official Video) [HD].mp3") == "Mabinogi Theme"
+    assert search_title(tmp_path / "Tir Chonaill.mid") == "Tir Chonaill"
+    opened, asked = [], []
+    monkeypatch.setattr("mabiscribe.gui.QDesktopServices.openUrl", opened.append)
+    answer = ["Tir Chonaill & more", True]
+    monkeypatch.setattr("mabiscribe.gui.QInputDialog.getText",
+                        lambda parent, title, label, text: asked.append(text) or tuple(answer))
+    window = Window()
+    run(window, write_midi(tmp_path / "02. Tir_Chonaill (live).mid", [(0, 1, 60)]))
+    window.nexus.click()
+    assert asked == ["Tir Chonaill"]  # the guess from the file name, for the player to change
+    assert [u.toString() for u in opened] == ["https://musicalnexus.net/search?q=Tir+Chonaill+%26+more"]
+    assert "Paste MML…" in window.report.toPlainText()
+    answer[1] = False  # Cancel opens nothing
+    window.nexus.click()
+    assert len(opened) == 1
+
+
+def test_steps_to_the_game_show_after_a_score_is_made(tmp_path):
+    window = Window()
+    window.show()
+    assert not window.steps.isVisible()
+    run(window, write_midi(tmp_path / "song.mid", [(0, 1, 60)]))
+    assert window.steps.isVisible() and "Read from the Clipboard" in window.steps.text()
+    run(window, tmp_path / "song.mmi")  # a score opened to listen to: the Copy button is off, so no steps
+    assert not window.steps.isVisible()
+    window.close()
+
+
+def test_errors_say_what_to_do_next_in_plain_words(tmp_path):
+    from pathlib import Path
+
+    from mabiscribe.gui import plain_error
+
+    def raised(e, song="song.mp3"):
+        try:
+            raise e
+        except Exception as caught:
+            return plain_error(Path(tmp_path / song), caught)
+
+    gone = raised(FileNotFoundError(2, "No such file", str(tmp_path / "song.mp3")))
+    assert gone == ["Could not make a score from song.mp3.", "song.mp3 isn't there any more. It may have been "
+                    "moved, renamed or deleted. Open it again from where it is now."]
+    assert "allowed to save" in raised(PermissionError(13, "Permission denied", str(tmp_path / "song.mmi")))[1]
+    assert "disk is full" in raised(OSError(28, "No space left on device"))[1]
+    assert raised(ValueError("no playable notes found"), "drums.mid")[1].startswith("There are no notes in drums.mid")
+    assert "higher rank" in raised(ValueError("these limits are too small for even the first bar"))[1]
+    assert "can't listen to recordings" in raised(ImportError("audio input needs Basic Pitch (x)"))[1]
+    assert raised(ValueError("there is no MML@ text in it"), "notes.txt") == [
+        "Could not open notes.txt.",
+        "There is no MML in notes.txt. MML is the text the game reads a song from, and it starts with MML@."]
+    odd = raised(KeyError("tempo"))  # from nowhere mabiscribe knows: say so, with a detail to report
+    assert odd[1].startswith("Something went wrong") and odd[1].endswith("KeyError: 'tempo'")
+    assert "Traceback" not in "\n".join(odd)
+
+
+def test_mabiscribes_own_messages_are_shown_as_they_are(tmp_path, monkeypatch):
+    from mabiscribe import audio
+    from mabiscribe.gui import plain_error
+    monkeypatch.setattr(audio, "ffmpeg", lambda: None)
+    song = tmp_path / "clip.webm"
+    song.write_bytes(b"not a video")
+    try:
+        audio.to_wav(song, tmp_path / "clip.wav")
+    except FileNotFoundError as e:  # no file name in it: mabiscribe's own words, which say what to install
+        lines = plain_error(song, e)
+    assert lines[0] == "Could not make a score from clip.webm."
+    assert lines[1].startswith("To read webm files, mabiscribe needs a program called ffmpeg")

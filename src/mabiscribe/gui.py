@@ -1,16 +1,20 @@
 """The mabiscribe window: open a song (MIDI or audio) to turn it into MML, or a score to check it."""
+import errno
 import importlib.util
+import re
 import sys
 import threading
+import traceback
 from pathlib import Path
+from urllib.parse import urlencode
 
 from PySide6.QtCore import QProcess, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow,
-                               QMessageBox, QPlainTextEdit, QPushButton, QStyle, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
+                               QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStyle, QVBoxLayout, QWidget)
 
 from . import __version__, clock, convert, instruments, seconds, update
-from .audio import EXTENSIONS
+from .audio import AUDIO_INSTALL, EXTENSIONS
 from .cli import summary
 from .mml import RANK_LIMITS
 from .score import TYPES, check_file, read_score, save_mml
@@ -18,6 +22,12 @@ from .score import TYPES, check_file, read_score, save_mml
 SONGS = (".mid", ".midi", *EXTENSIONS)
 SCORES = (".mmi", ".mne", ".txt")
 HAS_DEMUCS = importlib.util.find_spec("demucs") is not None
+NEXUS = "https://musicalnexus.net/search?"  # only opened in the browser: the site's terms forbid scraping
+NEXT_STEPS = ("<b>Next, to play it in Mabinogi:</b><ol style='margin: 0'>"
+              "<li>Listen with Play. Not right? Choose another way to arrange it in the first list above, and click Run again.</li>"
+              "<li>Click the Copy button below. It copies the score for the game.</li>"
+              "<li>In the game, compose a score scroll (with the Composing skill), and click "
+              "<b>Read from the Clipboard</b>.</li></ol>")
 
 
 class Window(QMainWindow):
@@ -35,11 +45,15 @@ class Window(QMainWindow):
         self.open = QPushButton("Open a song or score…")
         self.paste = QPushButton("Paste MML…")
         self.paste.setShortcut(QKeySequence.Paste)
-        self.paste.setToolTip("Save the MML@...; on the clipboard as a score, "
-                              "such as a part copied from Musical Nexus (Ctrl+V)")
+        self.paste.setToolTip("MML is the text the game reads a song from. It starts with MML@. Copied a "
+                              "song's MML, such as from Musical Nexus? Click here to save it as a score you "
+                              "can play and check here (Ctrl+V)")
         self.again = QPushButton("Run again")
         self.mode = QComboBox()
-        self.mode.addItems(["Melody only", "Melody and chords"])
+        self.mode.addItems(["Main tune only", "Main tune and backing"])
+        self.mode.setToolTip("How to arrange the song. Main tune only: one part plays the tune you would hum. "
+                             "Main tune and backing: two more parts play under it, for a fuller sound. "
+                             "Try both and listen to which sounds better.")
         self.rank = QComboBox()
         self.rank.addItems(["Any length"] + [f"Fit rank {r}" for r in RANK_LIMITS])
         self.split = QCheckBox("Split instruments first (audio only)")
@@ -52,9 +66,12 @@ class Window(QMainWindow):
         self.sounds.setToolTip("Find your game's MSXSpirits.DLS (in its MP3 folder), so songs sound as in game")
         self.load_instruments()
         self.report = QPlainTextEdit(readOnly=True)
-        self.report.setPlaceholderText("Open a MIDI, audio or video file, or drop one here, to turn it into "
-                                       "Mabinogi MML, or a .mmi or .mne score to check its MML. Copied MML, such as "
-                                       "a part from Musical Nexus? Paste it to save it as a score.")
+        self.report.setPlaceholderText("Open a song to turn it into a score for Mabinogi: a recording, a video "
+                                       "or a MIDI file. You can also drop one here.\n\n"
+                                       "Someone may already have made this song for the game. Click Find on "
+                                       "Musical Nexus to look. If it's there, copy its MML (the text the game "
+                                       "reads a song from), then click Paste MML… to save it.\n\n"
+                                       "To listen to a score you saved before (.mmi or .mne), open it too.")
         self.copy = QPushButton("Copy MML for the game")
         self.folder = QPushButton("Open folder")
         self.play = QPushButton()
@@ -86,6 +103,7 @@ class Window(QMainWindow):
         central = QWidget()
         central.setLayout(layout)
         self.setCentralWidget(central)
+        self.add_guide(actions, layout)
 
         self.open.clicked.connect(self.choose)
         self.paste.clicked.connect(self.paste_mml)
@@ -104,6 +122,33 @@ class Window(QMainWindow):
         self.ticker.timeout.connect(self.show_where)
         self.setAcceptDrops(True)  # a file dropped on the window opens like Open a song or score…
         self.busy(False)
+
+    def add_guide(self, actions, layout):
+        """Find on Musical Nexus, beside Paste MML…, and the steps to get a score into the game, under the report."""
+        self.nexus = QPushButton("Find on Musical Nexus")
+        self.nexus.setToolTip("Look for this song on Musical Nexus, a website where players share songs they made "
+                              "for the game. A song someone made by hand often sounds better than one made here.")
+        self.nexus.clicked.connect(self.find_on_nexus)
+        actions.insertWidget(actions.indexOf(self.paste) + 1, self.nexus)
+        self.steps = QLabel(NEXT_STEPS, wordWrap=True, visible=False)
+        layout.insertWidget(layout.indexOf(self.report) + 1, self.steps)
+        self.finished.connect(lambda lines, mml: self.steps.setVisible(mml is not None))
+        self.open.setToolTip("Choose a song (a recording, a video or a MIDI file) to make a score from, "
+                             "or a score you saved before, to listen to it")
+        self.again.setToolTip("Make the score again from the same song, after changing the choices below")
+        self.folder.setToolTip("Show the folder the score was saved in")
+
+    def find_on_nexus(self):
+        """Ask which song, with a guess from the file's name, and search Musical Nexus for it in the browser."""
+        title, ok = QInputDialog.getText(self, "Find on Musical Nexus",
+                                         "Which song? Type its name, as it is usually written:",
+                                         text=search_title(self.path))
+        if ok and title.strip():
+            QDesktopServices.openUrl(QUrl(NEXUS + urlencode({"q": " ".join(title.split())})))
+            self.report.setPlainText(
+                "Musical Nexus opens in your web browser. If the song is there, open it, copy its MML with its "
+                "copy button (one part at a time), then come back and click Paste MML… to save it. Not there? "
+                "Open the song here to make a score from it.")
 
     def choose(self):
         patterns = " ".join(f"*{e}" for e in SONGS + SCORES)
@@ -133,8 +178,9 @@ class Window(QMainWindow):
     def paste_mml(self):
         text = QApplication.clipboard().text()
         if "MML@" not in text.upper():
-            self.report.setPlainText("The clipboard holds no MML@...; text. Copy a part's MML first, "
-                                     "such as with a song's copy button on Musical Nexus.")
+            self.report.setPlainText("What you copied isn't MML, the text the game reads a song from. It starts "
+                                     "with MML@. On Musical Nexus, click a song's copy button, then click "
+                                     "Paste MML… again.")
             return
         start = self.path.parent if self.path else Path.home()
         path, kind = QFileDialog.getSaveFileName(self, "Save the pasted MML as", str(start / "song.mmi"),
@@ -150,7 +196,7 @@ class Window(QMainWindow):
         try:
             save_mml(text, path)
         except (OSError, ValueError) as e:
-            self.report.setPlainText(f"Could not save {path.name}: {e}")
+            self.report.setPlainText("\n".join(plain_error(path, e, "save")))
             return
         self.run(path)  # checks the new score, so its problems and rank show
 
@@ -212,8 +258,8 @@ class Window(QMainWindow):
                 if path.suffix.lower() in TYPES:
                     self.heard = read_score(path)[0]
                 self.finished.emit(check_file(path)[0], None)
-        except Exception as e:  # any failure is shown in the window rather than lost
-            self.finished.emit([f"Could not read {path.name}: {e}"], None)
+        except Exception as e:  # any failure is shown in the window, in plain words, rather than lost
+            self.finished.emit(plain_error(path, e), None)
 
     def show_report(self, lines, mml):
         self.mml = mml
@@ -238,8 +284,10 @@ class Window(QMainWindow):
         else:
             try:
                 self.player.play()
-            except OSError as e:
-                QMessageBox.warning(self, "mabiscribe", f"Could not play the song: {e}")
+            except OSError:
+                QMessageBox.warning(self, "mabiscribe", "Could not play the song: no sound comes out. Check that "
+                                    "your speakers or headphones are plugged in and turned up, close other "
+                                    "programs that play sound, and click Play again.")
         self.show_where()
 
     def stop_playing(self):
@@ -298,7 +346,8 @@ class Window(QMainWindow):
             return
         self.busy(False)
         if failed:
-            QMessageBox.warning(self, "mabiscribe", f"Could not check for updates:\n{release}")
+            QMessageBox.warning(self, "mabiscribe", "Could not check for updates. Check that this computer is "
+                                "online, then click Scan for updates again.")
         elif not release:
             QMessageBox.information(self, "mabiscribe", f"No newer mabiscribe is out: you have {__version__}.")
         elif QMessageBox.question(self, "mabiscribe", f"mabiscribe {release['tag_name']} is out; you have "
@@ -323,8 +372,9 @@ class Window(QMainWindow):
 
     def restart(self, error):
         if error:
-            self.report.setPlainText(f"Could not update mabiscribe:\n{error}\n\n"
-                                     f"To update by hand, see {update.RELEASES}")
+            self.report.setPlainText(f"Could not update mabiscribe, so this version stays. Check that this "
+                                     f"computer is online, and click the update button again. Or download the "
+                                     f"newest version yourself from {update.RELEASES}\n\n(What went wrong: {error})")
             self.busy(False)
             return
         if update.installed_by() == "linux":  # Windows: the installer opens the new window itself
@@ -340,6 +390,67 @@ class Window(QMainWindow):
         self.copy.setEnabled(not busy and self.mml is not None)
         self.play.setEnabled(not busy and self.heard is not None)
         self.stop.setEnabled(not busy and self.heard is not None)
+
+
+def search_title(path):
+    """A guess at a song's title from its file name, for a search: "01 - Song (Official Video)" -> "Song"."""
+    if not path:
+        return ""
+    name = re.sub(r"[\(\[][^)\]]*[\)\]]", " ", Path(path).stem)  # (Official Video), [HD], (Remastered)
+    name = re.sub(r"[_]+", " ", name)
+    name = re.sub(r"^\s*\d{1,3}\s*[-.]\s*", "", name)  # a track number at the start
+    return " ".join(name.split()).strip(" -")
+
+
+def plain_error(path, e, doing="read"):
+    """What went wrong, and what to do next, in plain words: lines for the report, never a raw traceback."""
+    name, said = path.name, str(e)
+    kind = path.suffix.lower()[1:]
+    if doing == "save":
+        head = f"Could not save {name}."
+    elif path.suffix.lower() in SONGS:
+        head = f"Could not make a score from {name}."
+    else:
+        head = f"Could not open {name}."
+    where = [f.filename for f in traceback.extract_tb(e.__traceback__)]
+    if isinstance(e, PermissionError):
+        saving = doing == "save" or Path(e.filename or "").suffix.lower() in TYPES
+        why = (f"mabiscribe isn't allowed to save in that folder ({Path(e.filename or path).parent}). Copy the song "
+               "into a folder of your own, such as Music or Documents, and open it from there." if saving else
+               f"mabiscribe isn't allowed to open {name}. Copy it into a folder of your own, such as Music or "
+               "Documents, and open it from there.")
+    elif isinstance(e, FileNotFoundError) and e.filename:
+        why = (f"{name} isn't there any more. It may have been moved, renamed or deleted. "
+               "Open it again from where it is now.")
+    elif isinstance(e, OSError) and e.errno == errno.ENOSPC:
+        why = "The disk is full. Delete some files you don't need, then try again."
+    elif isinstance(e, MemoryError):
+        why = "The computer ran out of memory. Close other programs, or try a shorter song."
+    elif any("mido" in Path(f).parts for f in where):  # the MIDI reader: the file is damaged, or not MIDI
+        why = (f"{name} isn't a MIDI file mabiscribe can read. It may be damaged, or not really a MIDI file. "
+               "Try another copy of the song.")
+    elif isinstance(e, ImportError) and "Basic Pitch" in said:
+        why = ("This copy of mabiscribe can't listen to recordings: the part that hears the notes is missing. "
+               "Install mabiscribe again to repair it. MIDI files and pasted MML still work.\n"
+               f"(If you installed it from source: {AUDIO_INSTALL})")
+    elif said == "no playable notes found":
+        why = (f"There are no notes in {name} that the game can play. A MIDI file with only drums does this, "
+               "or a recording with no music in it. Try another file.")
+    elif said == "these limits are too small for even the first bar":
+        why = ("Even the start of the song is too long for a score scroll at the Composing rank you chose. "
+               "Choose a higher rank, or let it be any length, and click Run again.")
+    elif said == "there is no MML@ text in it":
+        why = f"There is no MML in {name}. MML is the text the game reads a song from, and it starts with MML@."
+    elif isinstance(e, (ValueError, OSError, ImportError)) and any("mabiscribe" in Path(f).parts for f in where[-1:]):
+        why = said[:1].upper() + said[1:]  # mabiscribe's own messages already say what to do
+        if why.startswith(f"Could not read {name}:") and "ffmpeg" not in why:
+            why = (f"{name} may be damaged, or not really {kind} inside. Try another copy of the song, "
+                   "or the same song in another kind of file.")
+    else:
+        why = ("Something went wrong, and mabiscribe doesn't know what. Try again, or try another file. If it keeps "
+               "happening, please tell us on GitHub (Issues), and copy in this detail:\n"
+               f"{type(e).__name__}: {said}")
+    return [head, why]
 
 
 def main():

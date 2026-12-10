@@ -28,6 +28,21 @@ Play turns into **Pause**, which stops at that spot; Play goes on from there. **
 the start. The time next to them shows how far it has played and how long the song is, such as
 0:12 / 0:45.
 
+The window speaks plainly, for players who know no music:
+
+- The first list says how to arrange the song. **Main tune only** plays just the tune you would hum.
+  **Main tune and backing** adds two lower parts under it, for a fuller sound. Listen to both.
+- After a score is made, the window lists the steps to get it into the game (see
+  [Getting it into the game](#getting-it-into-the-game)).
+- **Find on Musical Nexus** asks for the song's name (it guesses from the file name) and searches
+  [Musical Nexus](https://musicalnexus.net/) for it in your browser. A song another player made by
+  hand often sounds better than a transcription. If it's there, copy its MML and click
+  **Paste MML…**. mabiscribe only opens the page: the site's terms forbid reading it from code.
+- When something goes wrong, the window says what happened and what to do next, such as "this file
+  isn't a MIDI file mabiscribe can read; try another copy of the song". The report's lines are
+  plainer too, on the command line as well: "Fits on a score scroll at Composing rank F or higher"
+  instead of "fits rank F".
+
 - It needs only curl: no git or Python of your own. It brings its own Python, kept apart from the
   system's, so system updates don't break it. Everything goes in `~/.local/share/mabiscribe`, plus
   the app menu entry and the `mabiscribe` commands in `~/.local/bin`
@@ -235,9 +250,13 @@ Free editors that open what mabiscribe writes. None of them is part of mabiscrib
 
 ## Getting it into the game
 
-1. Open the `.mmi` or `.mne` file in an [editor](#editors) and listen to it.
-2. Copy the MML from the editor, or take `mml` from the `--json` report.
-3. In game, compose a score scroll and click **Read from the Clipboard**.
+1. Listen to it with **Play** in the window. Not right? Choose the other way to arrange it in the
+   first list, and click **Run again**.
+2. Click the copy button under the report. (Without the window: open the `.mmi` or `.mne` file in an
+   [editor](#editors) and copy the MML there, or take `mml` from the `--json` report.)
+3. In game, compose a score scroll (with the Composing skill) and click **Read from the Clipboard**.
+
+The window shows these steps each time it makes a score.
 
 MabiIcco writes its own game MML when it opens a file, so its character counts can differ from
 mabiscribe's, by up to about a tenth either way in tests. Close to a rank's limit, go by the rank

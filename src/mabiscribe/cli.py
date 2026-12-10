@@ -71,9 +71,10 @@ def main(argv=None):
 def summary(report):
     """What a conversion did, as lines of text."""
     c = report["chars"]
-    rank = f", fits rank {report['min_rank']}" if report["min_rank"] else ", over rank 1 limits"
-    return [f"Wrote {report['output_path']} ({report['duration_s']} s)",
-            f"Characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}{rank}",
+    rank = (f"Fits on a score scroll at Composing rank {report['min_rank']} or higher." if report["min_rank"] else
+            "Too long for a score scroll at any Composing rank.")
+    return [f"Wrote {report['output_path']} (the score, {clock(report['duration_s'])} long)",
+            f"Length in characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}. {rank}",
             *(f"- {line}" for line in report["changes"])]
 
 
