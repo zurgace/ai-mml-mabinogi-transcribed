@@ -1,4 +1,4 @@
-# mabiscribe
+# mabiscribe (in alpha, barely playtest ready)
 
 Turn a MIDI file, a recording (mp3, wav, flac, ogg, opus, m4a) or a video's sound (webm, mkv, mp4)
 into Mabinogi MML you can play in game.
