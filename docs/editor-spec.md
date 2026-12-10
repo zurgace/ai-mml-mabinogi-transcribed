@@ -221,6 +221,8 @@ None. `.mmi` is the save format, so files keep working in other editors.
     instrument, splits into scrolls and writes again, without hearing a recording again. That takes
     a few seconds at most (a busy 4-minute song split into 55 scrolls: 5 seconds), off the window's
     thread.
+  - Run again reuses the kept notes too, unless the file or the reading choices (Melody follows the
+    singer, From and To) changed. It drops the passage edits.
 
 ### 7.3 Playback
 

@@ -47,6 +47,7 @@ class Window(QMainWindow):
         self.setWindowTitle("mabiscribe")
         self.path = self.mml = self.release = None
         self.heard = self.player = None  # the score Play plays, and what plays it (made at the first Play)
+        self.kept = None  # (song_key(), Song): the last song's notes, for Run again (see work())
         self.upgrade = QPushButton(self.style().standardIcon(QStyle.SP_ArrowUp), "Scan for updates")
         self.upgrade.setToolTip("See whether a newer mabiscribe is out, and install it if you agree")
         self.open = QPushButton("Open a song or score…")
@@ -342,21 +343,27 @@ class Window(QMainWindow):
         self.copied.setText("")
         self.show_copy()
         self.busy(True)
-        self.report.setPlainText(f"Working on {path.name}…")
         reading = dict(separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **times)
         arranging = dict(mode=("melody", "chords")[self.mode.currentIndex()],
                          rank=list(RANK_LIMITS)[self.rank.currentIndex() - 1] if self.rank.currentIndex() else None,
                          instrument=self.instrument.currentData())
-        threading.Thread(target=self.work, args=(path, reading, arranging), daemon=True).start()
+        key = song_key(path, reading)
+        kept = self.kept[1] if key and self.kept and self.kept[0] == key else None
+        self.report.setPlainText(f"Arranging {path.name} again, without listening to it again…" if kept else
+                                 f"Working on {path.name}…")
+        threading.Thread(target=self.work, args=(path, reading, arranging, key, kept), daemon=True).start()
 
-    def work(self, path, reading, arranging):
+    def work(self, path, reading, arranging, key=None, kept=None):
         """Runs off the window's thread, so the window stays responsive; `finished` hands the result back.
 
         A song's notes are kept (self.song), so a passage edit arranges them again without hearing them again.
+        They are also kept in self.kept with the file and the reading choices they came from (song_key()),
+        so Run again with other arranging choices (mode, rank, instrument) reuses them: kept is that Song.
         """
         try:
             if path.suffix.lower() in SONGS:
-                song = Song(path, **reading)
+                song = kept or Song(path, **reading)
+                self.kept = (key, song) if key else None
                 report = song.arrange(**arranging)
                 self.song, self.arranging = song, arranging
                 self.heard = read_score(report["output_path"])[0]  # the whole song, however many scrolls
@@ -754,6 +761,16 @@ class Window(QMainWindow):
         self.play.setEnabled(not busy and self.heard is not None)
         self.passage_box.setEnabled(not busy)
         self.stop.setEnabled(not busy and self.heard is not None)
+
+
+def song_key(path, reading):
+    """What a song's kept notes depend on: the file as it is now (its size and when it last changed) and
+    the reading choices (Melody follows the singer, From and To). None when the file can't be looked at."""
+    try:
+        info = path.stat()
+        return str(path.resolve()), info.st_size, info.st_mtime_ns, tuple(sorted(reading.items()))
+    except OSError:
+        return None
 
 
 def search_title(path):

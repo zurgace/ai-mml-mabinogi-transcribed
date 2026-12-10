@@ -46,6 +46,11 @@ is not heard again (a recording takes a while), only arranged again, so a change
 The report, Copy and the scrolls follow the changed version. Opening a song or clicking **Run
 again** starts afresh, without the changes.
 
+**Run again** after changing how to arrange the song, your rank or the instrument doesn't listen to
+a recording again: it uses the notes it heard the first time, so it takes a moment instead of a
+while. It listens again only when the file has changed, or when you change **Melody follows the
+singer** or the From and To times.
+
 The first time you open a song, the window asks for your Composing skill's rank in the game, and
 remembers it. The rank sets how long one score scroll can be. A song too long for one scroll is
 split at bar lines into several, saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after

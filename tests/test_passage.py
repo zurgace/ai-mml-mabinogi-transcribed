@@ -205,3 +205,33 @@ def test_a_new_song_forgets_the_edits(tmp_path, monkeypatch):
     assert window.edits == [] and window.passage is None and not window.undo.isEnabled()
     assert not window.another.isEnabled()
     window.close()
+
+
+def test_run_again_reuses_the_kept_notes(tmp_path, monkeypatch):
+    import mabiscribe.gui
+    window, app = window_with_song(tmp_path, monkeypatch)
+    song_path = window.path
+    made = []
+    real = mabiscribe.gui.Song
+    monkeypatch.setattr(mabiscribe.gui, "Song", lambda *a, **k: made.append(a) or real(*a, **k))
+
+    window.mode.setCurrentIndex(0)  # Main tune only: arranged again from the kept notes
+    window.again.clicked.emit()
+    assert window.report.toPlainText().startswith("Arranging song.mid again, without listening to it again")
+    settle(window, app)
+    assert made == [] and window.mml == "MML@l1>cccccc,,;"
+    window.mode.setCurrentIndex(1)
+    click(window.again, app)
+    assert made == [] and window.mml.count(",") == 2 and window.mml != "MML@l1>cccccc,,;"
+
+    window.start.setText("0:01")  # a reading choice changed: read again (here an error: MIDI is used whole)
+    click(window.again, app)
+    assert made == [] and window.report.toPlainText().startswith("The From and To times work on recordings")
+    window.start.setText("")
+
+    os.utime(song_path, ns=(1, 1))  # the file changed: read it again
+    click(window.again, app)
+    assert len(made) == 1 and window.report.toPlainText().startswith("Wrote")
+    click(window.again, app)
+    assert len(made) == 1
+    window.close()

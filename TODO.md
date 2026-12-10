@@ -112,9 +112,11 @@ The items below keep to three rules:
   - [ ] Windows, after Linux.
   - [ ] Once Compare by ear is merged, add each edited version as a version to compare (one call in
     `show_rearranged()` in `src/mabiscribe/gui.py`).
-  - [ ] Run again could reuse the kept notes (`self.song`) when only the arranging choices changed
-    (mode, rank, instrument), instead of hearing a recording again. It also could keep the edits that
-    still make sense; today it starts afresh.
+  - [x] Run again reuses the kept notes when only the arranging choices changed (mode, rank,
+    instrument). It reads the song again when the file changed (its size or time) or the reading
+    choices did (Melody follows the singer, From and To). `song_key()` in `src/mabiscribe/gui.py`.
+  - [ ] Run again could also keep the passage edits that still make sense (a chord part's edits
+    don't, in Main tune only). Today it starts afresh.
   - [ ] Decide whether the tune also needs "the next note up", for a singer covered by a lower,
     louder instrument line. Today the tune only steps down.
   - [ ] Let the player hear one part alone, so they can tell which part sounds wrong before they
