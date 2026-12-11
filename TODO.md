@@ -23,6 +23,9 @@ The items below keep to three rules:
     and pauses.
   - Done on Linux. `Player` in `src/mabiscribe/play.py` keeps the paused spot in time and in bars
     (`tick`, `time`, `bar`) and can `seek()`, for the passage edits and Compare by ear.
+  - [x] Pause, seek and Play no longer crash now and then (found on 2026-12-10, about one time in
+    twenty): the sound output stops while FluidSynth's player is made or deleted, as its documentation
+    asks. See docs/editor-spec.md section 7.3.
   - [ ] Try it on Windows: Play, Pause, Stop and Space with the download's own FluidSynth and
     SoundFont, and its default sound output (`DRIVERS` is empty there).
 - [x] **Plain words in the window.** Explain or replace "Melody and chords" and "MML". Errors say

@@ -280,6 +280,14 @@ None. `.mmi` is the save format, so files keep working in other editors.
   there. `Player` in `play.py` does this without Qt: it plays from any tick by writing the rest of the
   score as a new MIDI file, because FluidSynth 2.3's own pause, resume and seek corrupt its memory
   (tested on Ubuntu 24.04's FluidSynth 2.3.4: a resume or a seek, then deleting the player).
+  - FluidSynth must not make or delete a player while the sound output runs: its documentation for
+    `delete_fluid_player` says so, because the output's thread runs the player's timer. Pausing,
+    seeking and Play did that, and crashed about one time in twenty on FluidSynth 2.6.3 (a test that
+    seeks 400 times crashed every run). So the output runs only while a player plays:
+    `start_player()` makes the player and then starts the output, and `halt_player()` stops the
+    output, then deletes the player and silences every channel at once, so no fading note is heard
+    when the output starts again. Restarting the PipeWire output takes about 3 ms. The 2.3.4
+    trouble above may have been the same thing; FluidSynth's own seek is not tried again yet.
 - **Compare by ear**, built: under Play, **Hear: The score / The song you opened**. Play, Pause, Stop
   and Space work on the one picked, and switching keeps the spot and keeps music playing.
   `src/mabiscribe/compare.py` does it without drawing anything:
