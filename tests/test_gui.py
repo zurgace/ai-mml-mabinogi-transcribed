@@ -254,6 +254,18 @@ def test_the_notes_show_as_bars_or_sheet_music_and_the_line_follows_the_music(tm
         app.processEvents()
         time.sleep(0.01)
     assert not window.sheet.page.pixmap().isNull(), window.sheet.page.text()
+    line = window.sheet.line
+    assert line.isVisible() and line.height() > 0
+    start = line.geometry()
+    window.play.click()
+    window.player.tick = 96  # the second note
+    window.show_where()
+    assert line.x() > start.x() and line.y() == start.y()
+    window.player.tick = 96 * 39
+    window.show_where()
+    assert line.y() > start.y()  # on a lower line of music
+    window.stop.click()
+    assert line.geometry() == start
     assert instruments.load_settings()["view"] == "sheet" and Window().view.currentData() == "sheet"
 
     window.view.setCurrentIndex(window.view.findData("none"))

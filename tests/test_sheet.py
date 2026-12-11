@@ -53,8 +53,11 @@ def test_pages_are_svg_qt_can_draw():
     thread = threading.Thread(target=lambda: drawn.append(sheet.pages(song, 600)))
     thread.start()
     thread.join()
-    pages = sheet.pages(song, 600)
-    assert len(pages) == 1 and len(drawn[0]) == 1  # (the ids in each drawing differ)
+    pages, times = sheet.pages(song, 600)
+    assert len(pages) == 1 and len(drawn[0][0]) == 1  # (the ids in each drawing differ)
+    assert [t[0] for t in times] == [0, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 7.5, 8]  # in quarter notes
+    assert len(times[0][1]) == 2 and times[-1][1] == []  # both parts start; the end
+    assert all(id in pages[0] for _, ids, bar in times for id in ids + [bar])
     svg = pages[0]
     assert svg.count("<svg") == 1 and "<tspan" not in svg  # Qt skips both when nested
     assert re.search(r">\s*Melody\s*<", svg)

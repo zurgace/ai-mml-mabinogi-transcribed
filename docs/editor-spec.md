@@ -213,7 +213,15 @@ None. `.mmi` is the save format, so files keep working in other editors.
     its `<text>`. The pages are drawn once into a picture on white paper (a dark theme too). A
     5-minute, 150-bar song takes about a second, so it is drawn off the window's thread, only while
     shown, and only when the score changed. It is laid out for the view's width at that moment.
-  - Still to do: the sheet music doesn't follow the music, and isn't laid out again on resize.
+  - The sheet music has the same red line. verovio's timemap says when each note and rest starts,
+    in quarter notes, with its id and its bar's id (`sheet.onsets()`); Qt's `QSvgRenderer` finds
+    each id's box on the page (`boundsOnElement` and `transformForElement`). The line stands on a
+    note as it starts (where several parts start at once, the leftmost) and slides on to the next
+    one; after the last note on a line of music it slides to the line's end. A new line of music
+    starts where a note's place goes back to the left, and the red line is as tall as that line's
+    bars together, every part's staff. When it goes out of sight the view scrolls, with that line
+    of music at the top. Finding the places takes about a third of a second for 150 bars, once.
+  - Still to do: the sheet music isn't laid out again on resize.
 - **MML text:** one box per part. Problems are underlined, with the reason shown on hover.
 - **Status:** characters per part against the chosen rank's limits, and the lowest rank that fits.
   Any part over its limit is shown in red.

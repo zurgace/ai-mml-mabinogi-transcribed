@@ -1,10 +1,11 @@
 """Two ways the window shows a score's notes: bars beside a piano keyboard, and sheet music."""
 import threading
+from bisect import bisect_right
 
 from PySide6.QtCore import QByteArray, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QAbstractScrollArea, QLabel, QScrollArea
+from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QScrollArea
 
 from . import sheet
 from .midi import TPQN
@@ -15,7 +16,7 @@ ROLL_HELP = ("Each bar is a note. Higher bars are higher notes, and longer bars 
              "The keyboard at the left shows which piano key each row is. The red line shows where the "
              "music is, and moves across as it plays.")
 SHEET_HELP = ("The notes written as sheet music, for players who read music. Melody, Chord 1 and Chord 2 are "
-              "the score scroll's three parts.")
+              "the score scroll's three parts. The red line shows where the music is, and moves along as it plays.")
 
 
 class PianoRoll(QAbstractScrollArea):
@@ -121,16 +122,21 @@ class PianoRoll(QAbstractScrollArea):
 class SheetMusic(QScrollArea):
     """The score as sheet music, drawn by verovio off the window's thread (a long song takes a second).
 
-    It draws only while shown, and only when the score changed: set_score() any time.
+    It draws only while shown, and only when the score changed: set_score() any time. set_tick() moves the
+    red line from note to note, and turns the page when the line goes out of sight.
     """
-    drawn = Signal(object, object)  # the score drawn, and its SVG pages or what went wrong
+    drawn = Signal(object, object)  # the score drawn, and sheet.pages() or what went wrong
     lock = threading.Lock()  # verovio is drawn one score at a time
 
     def __init__(self):
         super().__init__()
         self.score = self.shown = None
-        self.page = QLabel(alignment=Qt.AlignHCenter | Qt.AlignTop, wordWrap=True, margin=12)
+        self.tick, self.marks, self.rows, self.end = 0, [], [], 0
+        self.page = QLabel(alignment=Qt.AlignLeft | Qt.AlignTop, wordWrap=True, margin=12)
         self.page.setStyleSheet("background: white; color: black")  # paper, in a dark theme too
+        self.line = QFrame(self.page)
+        self.line.setStyleSheet("background: red")
+        self.line.hide()
         self.setWidget(self.page)
         self.setWidgetResizable(True)
         self.setToolTip(SHEET_HELP)
@@ -151,10 +157,13 @@ class SheetMusic(QScrollArea):
             return
         self.shown = score = self.score
         self.page.setPixmap(QPixmap())
+        self.marks = []
+        self.line.hide()
         self.page.setText("Writing the sheet music…" if score else "")
         if score is None:
             return
-        width = max(400, self.viewport().width() - 30)  # shortcut: drawn for this width; not again on resize
+        bar = self.verticalScrollBar().sizeHint().width()  # room for the scroll bar a long song needs
+        width = max(400, self.viewport().width() - bar - 30)  # shortcut: drawn for this width; not again on resize
 
         def work():
             try:
@@ -164,15 +173,16 @@ class SheetMusic(QScrollArea):
                 self.drawn.emit(score, e)
         threading.Thread(target=work, daemon=True).start()
 
-    def show_pages(self, score, pages):
+    def show_pages(self, score, drawn):
         if score is not self.shown:  # another score was asked for since
             return
-        if isinstance(pages, ImportError):
+        if isinstance(drawn, ImportError):
             return self.page.setText("Sheet music can't be shown: a part of mabiscribe is missing. Install "
                                      f"mabiscribe again to repair it.\n\n({sheet.INSTALL})")
-        if isinstance(pages, Exception):
+        if isinstance(drawn, Exception):
             return self.page.setText("Something went wrong while writing the sheet music. Please tell us on "
-                                     f"GitHub (Issues), and copy in this detail:\n{type(pages).__name__}: {pages}")
+                                     f"GitHub (Issues), and copy in this detail:\n{type(drawn).__name__}: {drawn}")
+        pages, times = drawn
         if not pages:
             return self.page.setText("There are no notes to show.")
         drawings = [QSvgRenderer(QByteArray(svg.encode())) for svg in pages]
@@ -182,9 +192,58 @@ class SheetMusic(QScrollArea):
         picture = QPixmap(round(width * ratio), round(height * ratio))
         picture.setDevicePixelRatio(ratio)
         picture.fill(QColor("white"))
-        p, y = QPainter(picture), 0
+        p, tops = QPainter(picture), [0]
         for d in drawings:
-            d.render(p, QRectF(0, y, d.defaultSize().width(), d.defaultSize().height()))
-            y += d.defaultSize().height()
+            d.render(p, QRectF(0, tops[-1], d.defaultSize().width(), d.defaultSize().height()))
+            tops.append(tops[-1] + d.defaultSize().height())
         p.end()
         self.page.setPixmap(picture)
+        self.find_notes(drawings, tops, times)
+
+    def find_notes(self, drawings, tops, times):
+        """Where each note and rest is on the picture, for the red line: marks is [(tick, x, row)], in time
+        order, and rows has each line of music's box (its bars, every part's staff)."""
+        def box(id):
+            for d, top in zip(drawings, tops):
+                if d.elementExists(id):
+                    scale = d.defaultSize().width() / d.viewBoxF().width()
+                    to_picture = (d.transformForElement(id) * QTransform.fromScale(scale, scale)
+                                  * QTransform.fromTranslate(0, top))
+                    return to_picture.mapRect(d.boundsOnElement(id))
+
+        self.marks, self.rows = [], []
+        *starts, (end, _, _) = times
+        for quarter, ids, bar in starts:
+            found = [b.center().x() for b in map(box, ids) if b]
+            if not found or box(bar) is None:
+                continue
+            x = min(found)  # where the parts' notes line up
+            if not self.marks or x < self.marks[-1][1]:  # back at the left: a new line of music
+                self.rows.append(box(bar))
+            self.rows[-1] = self.rows[-1].united(box(bar))
+            self.marks.append((round(quarter * TPQN), x, len(self.rows) - 1))
+        self.end = round(end * TPQN)
+        self.place_line()
+
+    def set_tick(self, tick):
+        if tick != self.tick:
+            self.tick = tick
+            self.place_line()
+
+    def place_line(self):
+        """Put the red line where the music is: on each note as it starts, sliding on to the next one."""
+        if not self.marks:
+            return self.line.hide()
+        i = max(0, bisect_right(self.marks, self.tick, key=lambda mark: mark[0]) - 1)
+        start, x, row = self.marks[i]
+        end, ahead, next_row = self.marks[i + 1] if i + 1 < len(self.marks) else (self.end, None, None)
+        if next_row != row:
+            ahead = self.rows[row].right()  # the last note on its line: on to the line's end
+        x += (ahead - x) * min(1, max(0, (self.tick - start) / max(1, end - start)))
+        margin = self.page.margin()  # the picture's place on the page, as it's at the top left
+        box = self.rows[row].translated(margin, margin)
+        self.line.setGeometry(round(x + margin) - 1, round(box.top()), 2, round(box.height()))
+        self.line.show()
+        bar = self.verticalScrollBar()
+        if box.top() < bar.value() or box.bottom() > bar.value() + self.viewport().height():
+            bar.setValue(round(box.top()) - margin)  # turn the page: the line of music at the top

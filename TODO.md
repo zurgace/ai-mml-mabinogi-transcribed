@@ -155,8 +155,10 @@ The items below keep to three rules:
     collected by `packaging/mabiscribe.spec`).
   - [ ] Try both views with real songs on a real desktop: is the line smooth, is a busy 4-minute
     song readable, and do players find the choice?
-  - [ ] Maybe: the sheet music follows the music too (verovio can say which notes sound when).
-    Draw it again when the window is resized. A key signature, so fewer sharps are written.
+  - [x] The sheet music has the red line too (asked for on 2026-12-10). It stands on each note as
+    it starts, slides on to the next one, and the view scrolls down a line of music at a time.
+  - [ ] Maybe: draw the sheet music again when the window is resized. A key signature, so fewer
+    sharps are written.
   - [ ] Maybe: click the bars to move where Play starts, and grey out the parts not heard while
     **Hear only this part** is ticked.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into

@@ -709,6 +709,7 @@ class Window(QMainWindow):
         if self.roll.score is not self.heard:
             self.roll.set_score(self.heard)
         self.roll.set_tick(tick)
+        self.sheet.set_tick(tick)
         self.sheet.set_score(self.heard)  # writes it only when shown, and only when the score changed
 
     def view_chosen(self):

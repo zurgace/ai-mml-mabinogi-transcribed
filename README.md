@@ -38,8 +38,9 @@ window remembers your choice:
   and the view turns the page to keep it in sight. It follows **The song you opened** too.
 - **As sheet music**, for players who read music: a staff for each part (Melody, Chord 1 and Chord
   2, as the score scroll names them), with the tempo, bar numbers, and notes tied across bar lines.
-  It is drawn by [verovio](https://www.verovio.org/) (LGPL). It doesn't follow the music yet, and it
-  has no key signature: every sharp is written beside its note.
+  The same red line stands on each note as it plays, and the view scrolls down to keep it in
+  sight. It is drawn by [verovio](https://www.verovio.org/) (LGPL). It has no key signature yet:
+  every sharp is written beside its note.
 
 To compare by ear, pick **The song you opened** under Play: Play, Pause and Stop then play the
 recording, video or MIDI file you opened, at the same spot as the score. Pick **The score** to go
