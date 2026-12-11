@@ -136,6 +136,9 @@ The items below keep to three rules:
     choices did (Melody follows the singer, From and To). `song_key()` in `src/mabiscribe/gui.py`.
   - [x] Run again keeps the passage edits when it reuses the kept notes. In Main tune only, it keeps
     only the tune's.
+  - [x] Picking another way in the first list is heard at once, from the same spot, without Run
+    again (asked for on 2026-12-10). A way already made comes back from the Version list.
+  - [ ] Maybe: the instrument and rank lists could do the same.
   - [ ] "The next note up" for the tune, only if testers run into it (decided on 2026-12-10). Today
     the tune only steps down, and Undo goes back up.
   - [x] Let the player hear one part alone, so they can tell which part sounds wrong before they

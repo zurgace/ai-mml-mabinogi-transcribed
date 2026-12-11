@@ -87,8 +87,11 @@ changed by hand", and the next ones change it. Pick the version before it to hea
 **Run again** keeps your changes when it uses the notes it already heard (see below). With **Main
 tune only**, only the changes to the tune stay. Opening another song starts afresh.
 
-**Run again** after changing how to arrange the song, your rank or the instrument doesn't listen to
-a recording again: it uses the notes it heard the first time, so it takes a moment instead of a
+Pick another way in the first list, such as **Mabi parts** after **Full music**, and you hear it at
+once, from the same spot: the music plays on while it changes. A way you tried already comes back
+from the **Version** list; a new one takes a moment and is added to it.
+
+**Run again** after changing your rank or the instrument doesn't listen to a recording again: it uses the notes it heard the first time, so it takes a moment instead of a
 while. It listens again only when the file has changed, or when you change **Melody follows the
 singer** or the From and To times.
 
@@ -359,8 +362,8 @@ Free editors that open what mabiscribe writes. None of them is part of mabiscrib
 ## Getting it into the game
 
 1. Listen to it with **Play** in the window, and pick **The song you opened** to hear the same spot
-   of the song. Not right? Choose another way to arrange it in the first list, and click
-   **Run again**. Each try is kept in the **Version** list: hear them in turn and pick the best.
+   of the song. Not right? Choose another way to arrange it in the first list: you hear it at once,
+   from the same spot. Each try is kept in the **Version** list: hear them in turn and pick the best.
    Wrong in one spot only? Pause there and change that passage.
 2. Click the copy button under the report. (Without the window: open the `.mmi` or `.mne` file in an
    [editor](#editors) and copy the MML there, or take `mml` from the `--json` report.)
