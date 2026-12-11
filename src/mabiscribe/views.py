@@ -7,25 +7,33 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QScrollArea
 
-from . import sheet
+from . import instruments, sheet
 from .midi import TPQN
 
-COLOURS = ("#2f6fdf", "#2a9d4b", "#e07b10")  # the tune, the higher backing part, the low backing part
+COLOURS = ("#2f6fdf", "#8e44ad", "#e07b10")  # the tune, the higher backing part, the low backing part
+OTHER = "#a0a0a0"  # Full music's other notes, which the game's three parts leave out
+OUT = sheet.OUT  # notes the instrument can't play, and the lines past which they are
+LINE = "#00b000"  # where the music is
 BLACK_KEYS = (1, 3, 6, 8, 10)  # C#, D#, F#, G# and A#, counted up from C
 ROLL_HELP = ("Each bar is a note. Higher bars are higher notes, and longer bars are held longer. "
-             "The keyboard at the left shows which piano key each row is. The red line shows where the "
-             "music is, and moves across as it plays.")
+             "The keyboard at the left shows which piano key each row is. The green line shows where the "
+             "music is, and moves across as it plays. Click anywhere to move the music there. Red notes, "
+             "past a red line, are too high or too low for the instrument. Grey notes are heard here only: "
+             "the game plays at most three notes at once.")
 SHEET_HELP = ("The notes written as sheet music, for players who read music. Melody, Chord 1 and Chord 2 are "
-              "the score scroll's three parts. The red line shows where the music is, and moves along as it plays.")
+              "the score scroll's three parts. The green line shows where the music is, and moves along as it "
+              "plays. Click a note to move the music there. Red notes are too high or too low for the instrument.")
 
 
 class PianoRoll(QAbstractScrollArea):
     """The notes as bars, time across and pitch up, with a keyboard at the left that stays put.
 
-    set_score() shows a score (or None); set_tick() moves the red line, and turns the page when the line
-    goes past the right edge, so it stays in sight while music plays. Every row fits the height.
+    set_score() shows a score (or None); set_tick() moves the green line, and turns the page when the line
+    goes past the right edge, so it stays in sight while music plays. Every row fits the height. A click
+    sends `clicked` with the tick there.
     """
     KEYS, BEAT = 46, 36  # the keyboard's width, and the pixels a quarter note takes
+    clicked = Signal(int)
 
     def __init__(self):
         super().__init__()
@@ -69,6 +77,12 @@ class PianoRoll(QAbstractScrollArea):
     def x(self, tick):
         return self.KEYS + tick * self.BEAT / TPQN - self.horizontalScrollBar().value()
 
+    def mousePressEvent(self, event):
+        x = event.position().x()
+        if self.score is not None and x >= self.KEYS:
+            tick = (x - self.KEYS + self.horizontalScrollBar().value()) * TPQN / self.BEAT
+            self.clicked.emit(round(min(tick, self.end)))
+
     def paintEvent(self, event):
         view = self.viewport()
         width, height, colours = view.width(), view.height(), self.palette()
@@ -86,16 +100,32 @@ class PianoRoll(QAbstractScrollArea):
             for tick in range(first, last, beat):
                 p.setPen(colours.text().color() if tick % bar == 0 else colours.mid().color())
                 p.drawLine(round(self.x(tick)), 0, round(self.x(tick)), height)
-            for colour, part in reversed(list(zip(COLOURS, self.score.parts))):  # the tune drawn last, on top
-                p.setPen(QColor(colour).darker(140))
-                p.setBrush(QColor(colour))
+            inst = instruments.instrument(self.score.program)
+            fills = COLOURS + (OTHER,) * (len(self.score.parts) - 3)
+            for colour, part in reversed(list(zip(fills, self.score.parts))):  # the tune drawn last, on top
                 for n in part:
                     if n.volume and n.end > first and n.start < last:
+                        fill = QColor(colour if inst.low <= n.pitch <= inst.high else OUT)
+                        p.setPen(fill.darker(140))
+                        p.setBrush(fill)
                         p.drawRect(QRectF(self.x(n.start), (self.high - n.pitch) * row,
                                           (n.end - n.start) * self.BEAT / TPQN, row))
-        p.setPen(QPen(QColor("red"), 2))
+            self.paint_limits(p, inst, row, width)
+        p.setPen(QPen(QColor(LINE), 2))
         p.drawLine(round(self.x(self.tick)), 0, round(self.x(self.tick)), height)
         self.paint_keys(p, row, height)
+
+    def paint_limits(self, p, inst, row, width):
+        """A red line above the highest note the instrument plays and below the lowest, where they are in sight."""
+        p.setPen(QPen(QColor(OUT), 2))
+        for shown, y, words in ((self.low <= inst.high < self.high, (self.high - inst.high) * row, "above"),
+                                (self.low < inst.low <= self.high, (self.high - inst.low + 1) * row, "below")):
+            if shown:
+                p.drawLine(self.KEYS, round(y), width, round(y))
+                box = QRectF(self.KEYS + 6, y - 16 if words == "above" else y + 2, width, 14)
+                p.drawText(box, Qt.AlignLeft | (Qt.AlignBottom if words == "above" else Qt.AlignTop),
+                           f"Notes {words} this line are too {'high' if words == 'above' else 'low'} "
+                           f"for the {inst.name}")
 
     def paint_keys(self, p, row, height):
         """The keyboard: a white or black key for each row, with each C named, as C4 for the C in the
@@ -123,9 +153,11 @@ class SheetMusic(QScrollArea):
     """The score as sheet music, drawn by verovio off the window's thread (a long song takes a second).
 
     It draws only while shown, and only when the score changed: set_score() any time. set_tick() moves the
-    red line from note to note, and turns the page when the line goes out of sight.
+    green line from note to note, and turns the page when the line goes out of sight. A click sends
+    `clicked` with the tick there.
     """
     drawn = Signal(object, object)  # the score drawn, and sheet.pages() or what went wrong
+    clicked = Signal(int)
     lock = threading.Lock()  # verovio is drawn one score at a time
 
     def __init__(self):
@@ -135,7 +167,7 @@ class SheetMusic(QScrollArea):
         self.page = QLabel(alignment=Qt.AlignLeft | Qt.AlignTop, wordWrap=True, margin=12)
         self.page.setStyleSheet("background: white; color: black")  # paper, in a dark theme too
         self.line = QFrame(self.page)
-        self.line.setStyleSheet("background: red")
+        self.line.setStyleSheet(f"background: {LINE}")
         self.line.hide()
         self.setWidget(self.page)
         self.setWidgetResizable(True)
@@ -201,7 +233,7 @@ class SheetMusic(QScrollArea):
         self.find_notes(drawings, tops, times)
 
     def find_notes(self, drawings, tops, times):
-        """Where each note and rest is on the picture, for the red line: marks is [(tick, x, row)], in time
+        """Where each note and rest is on the picture, for the green line: marks is [(tick, x, row)], in time
         order, and rows has each line of music's box (its bars, every part's staff)."""
         def box(id):
             for d, top in zip(drawings, tops):
@@ -231,7 +263,7 @@ class SheetMusic(QScrollArea):
             self.place_line()
 
     def place_line(self):
-        """Put the red line where the music is: on each note as it starts, sliding on to the next one."""
+        """Put the green line where the music is: on each note as it starts, sliding on to the next one."""
         if not self.marks:
             return self.line.hide()
         i = max(0, bisect_right(self.marks, self.tick, key=lambda mark: mark[0]) - 1)
@@ -247,3 +279,21 @@ class SheetMusic(QScrollArea):
         bar = self.verticalScrollBar()
         if box.top() < bar.value() or box.bottom() > bar.value() + self.viewport().height():
             bar.setValue(round(box.top()) - margin)  # turn the page: the line of music at the top
+
+    def mousePressEvent(self, event):
+        if self.marks:
+            spot = self.page.mapFrom(self.viewport(), event.position().toPoint())
+            margin = self.page.margin()
+            self.clicked.emit(self.tick_at(spot.x() - margin, spot.y() - margin))
+
+    def tick_at(self, x, y):
+        """The tick at this spot of the picture: place_line() the other way round. A spot between two lines
+        of music is on the lower one."""
+        row = next((i for i, box in enumerate(self.rows) if y <= box.bottom()), len(self.rows) - 1)
+        here = [i for i, mark in enumerate(self.marks) if mark[2] == row]
+        i = max((i for i in here if self.marks[i][1] <= x), default=here[0])
+        start, left, _ = self.marks[i]
+        end, right, next_row = self.marks[i + 1] if i + 1 < len(self.marks) else (self.end, None, None)
+        if next_row != row:
+            right = self.rows[row].right()
+        return round(start + (end - start) * min(1, max(0, (x - left) / max(1, right - left))))

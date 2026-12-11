@@ -377,9 +377,10 @@ def saved_files(report):
 EDITED = ", changed by hand"  # ends the name of a version changed with the passage buttons
 
 
-def describe(mode, instrument, separate=False, start=None, end=None):
-    """How a version was made, in plain words, such as "Main tune and backing, Lute, from 0:30 to 1:15"."""
-    words = ["Main tune only" if mode == "melody" else "Main tune and backing", instrument]
+def describe(way, instrument, separate=False, start=None, end=None):
+    """How a version was made, in plain words, such as "Mabi parts, Lute, from 0:30 to 1:15"; way is the
+    choice in the window's first list."""
+    words = [way, instrument]
     if separate:
         words.append("follows the singer")
     if start is not None or end is not None:

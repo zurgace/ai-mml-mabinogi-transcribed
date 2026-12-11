@@ -84,7 +84,7 @@ class Song:
     again (another mode, rank, instrument or passage edit) without hearing it again.
 
     notes, tempos, beat and tracks are what read_midi() or read_audio() returned. See convert() for
-    the arguments.
+    the arguments. left_out holds the notes the last arrange() gave no part, for the window's Full music.
     """
 
     def __init__(self, input_path, melody_track=None, separate=False, start=None, end=None):
@@ -124,10 +124,11 @@ class Song:
         self.melody_track = melody_track
 
     def arrange(self, output_path=None, mode="melody", rank=None, limits=None, grid=16, title=None,
-                exclude_song=False, instrument=None, edits=None):
+                exclude_song=False, instrument=None, edits=None, fit=True):
         """Arrange, fit the instrument, split into scrolls and write; returns convert()'s report.
 
         Fast: nothing is heard again. Each call writes the output (and its scrolls) afresh.
+        fit: False keeps the notes the instrument can't play where they are; the report counts them.
         """
         src = self.path
         out = Path(output_path) if output_path else src.with_suffix(".mmi")
@@ -143,8 +144,9 @@ class Song:
 
         parts, tempos, log = arrange(self.notes, tempos, mode, TPQN * 4 // grid, self.melody_track, beat,
                                      self.fill, edits)
+        self.left_out = log.pop("left_out")
         inst = instruments.instrument(21 if instrument is None else instrument)
-        parts, moved = instruments.fit(parts, inst) if instrument is not None else (parts, 0)
+        parts, moved = instruments.fit(parts, inst) if instrument is not None and fit else (parts, 0)
         texts, splits = encode(parts, tempos)
 
         bar = TPQN * 4 * beat[0] // beat[1]
@@ -193,7 +195,7 @@ class Song:
               f"(bar{f's {e.first}-{e.last}' if e.last > e.first else f' {e.first}'})." for e in edits),
             count(log["dropped"], "note", f"Left out {{}} played at the same time as others: each part plays one "
                                           f"note at a time, and this score has {len(parts)} part{'s' * (len(parts) > 1)}."
-                                          + (" Main tune and backing keeps more of them." if len(parts) == 1 else "")),
+                                          + (" Mabi parts keeps more of them." if len(parts) == 1 else "")),
             count(log["tempo_clamped"], "speed change", "Changed {} to fit the game's speeds, 32 to 255 beats a "
                                                          "minute."),
             count(splits, "melody note", "Shortened {} where the song changes speed: the game changes "

@@ -6,7 +6,7 @@ import pytest
 
 import mabiscribe.instruments as ins
 import mabiscribe.play as play
-from mabiscribe import convert
+from mabiscribe import Song, convert
 from mabiscribe.cli import main
 from mabiscribe.read import read_mml
 from mabiscribe.score import Score, read_score
@@ -154,6 +154,9 @@ def test_convert_fits_and_saves_the_instrument(tmp_path):
             "o1e to o7e.") in r["changes"]
     score = read_score(tmp_path / "s.mmi")[0]
     assert score.program == 0 and [n.pitch for n in score.parts[0]] == [36, 64]
+    kept = Song(src).arrange(tmp_path / "k.mmi", instrument=0, fit=False)  # as the window's Full music
+    assert "1 note is outside what the Lute can play (o1e to o7e)." in kept["changes"]
+    assert [n.pitch for n in read_score(tmp_path / "k.mmi")[0].parts[0]] == [24, 64]
     r = convert(src, tmp_path / "s.mne", instrument=23)
     assert read_score(tmp_path / "s.mne")[0].program == 23
     assert convert(src, tmp_path / "p.mmi")["instrument"] == {"number": 21, "name": "Piano"}

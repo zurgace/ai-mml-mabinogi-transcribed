@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
 from . import Song, __version__, clock, compare, instruments, passage, seconds, splitter, update
 from .audio import AUDIO_INSTALL, EXTENSIONS, parse_time
 from .cli import summary
-from .midi import TPQN
+from .midi import TPQN, voices
 from .mml import RANK_LIMITS
 from .score import TYPES, check_file, read_score, save_mml
 from .views import PianoRoll, SheetMusic
@@ -38,9 +38,25 @@ NEXT_STEPS = ("<b>Next, to play it in Mabinogi:</b><ol style='margin: 0'>"
               "<b>Read from the Clipboard</b>.</li></ol>")
 
 
+# The first list: its words, then how Song.arrange makes it (mode, fit), and whether the window also plays
+# and shows the notes the score's three parts leave out.
+MODES = (("Full music", "chords", False, True),
+         ("Mabi parts", "chords", False, False),
+         ("Mabi parts, notes moved to fit", "chords", True, False),
+         ("Main tune only", "melody", False, False),
+         ("Main tune only, notes moved to fit", "melody", True, False))
+MODE_HELP = ("How to arrange the song. Full music: every note of the song, to hear and see here. A score scroll "
+             "plays at most three notes at once, so Copy copies only the Mabi parts, and the other notes are grey. "
+             "Mabi parts: the three parts a score scroll holds, the tune and two parts under it, as the game "
+             "plays them. Main tune only: one part, the tune you would hum. Notes moved to fit: the instrument "
+             "can't play every note (those are red), so those move up or down to the same note higher or lower, "
+             "which it can play. Try a few, and listen to which sounds best.")
+FULL_NOTE = ("- Full music: you hear every note of the song. A score scroll plays at most three at once, so the "
+             "grey notes are left out of what Copy copies. Pick Mabi parts to hear only what the game plays.")
 VIEWS = {"roll": "as bars beside a piano keyboard", "sheet": "as sheet music", "none": "no"}
-VIEW_HELP = ("Show the notes as bars beside a piano keyboard: each bar is a note, and a red line moves across "
-             "as the music plays. Or as sheet music, for players who read music. Or not at all.")
+VIEW_HELP = ("Show the notes as bars beside a piano keyboard: each bar is a note, and a green line moves across "
+             "as the music plays. Or as sheet music, for players who read music. Or not at all. Click the notes "
+             "to move the music there.")
 ALONE_HELP = ("Play only the part chosen here, to hear whether it is the one that sounds wrong. Pick another "
               "part to hear that one. Untick to hear all the parts again. This changes only what you hear: "
               "Copy and the saved score keep every part.")
@@ -70,10 +86,8 @@ class Window(QMainWindow):
                               "can play and check here (Ctrl+V)")
         self.again = QPushButton("Run again")
         self.mode = QComboBox()
-        self.mode.addItems(["Main tune only", "Main tune and backing"])
-        self.mode.setToolTip("How to arrange the song. Main tune only: one part plays the tune you would hum. "
-                             "Main tune and backing: two more parts play under it, for a fuller sound. "
-                             "Try both and listen to which sounds better.")
+        self.mode.addItems([m[0] for m in MODES])
+        self.mode.setToolTip(MODE_HELP)
         self.rank = QComboBox()
         self.rank.addItems([NO_RANK] + [f"Composing rank: {r}" for r in RANK_LIMITS])
         self.rank.setToolTip(RANK_HELP)
@@ -88,8 +102,9 @@ class Window(QMainWindow):
         self.split_bar = QProgressBar(maximum=100, visible=False)
         self.split_note = QLabel(visible=False, wordWrap=True)
         self.instrument = QComboBox()
-        self.instrument.setToolTip("The instrument you will play the song on in game. Notes it can't reach "
-                                   "move up or down to ones it can.")
+        self.instrument.setToolTip("The instrument you will play the song on in game. Notes it can't play show "
+                                   "in red. To move them up or down to ones it can, pick a way ending in "
+                                   "\"notes moved to fit\" in the first list.")
         self.sounds = QPushButton("Game sounds…")
         self.sounds.setToolTip("Find your game's MSXSpirits.DLS (in its MP3 folder), so songs sound as in game")
         self.load_instruments()
@@ -110,13 +125,15 @@ class Window(QMainWindow):
         self.stop.setToolTip("Stop the music and go back to the start")
         self.where = QLabel()
         self.where.setToolTip("How far the music has played, and how long the song is")
-        self.ticker = QTimer(self, interval=40)  # moves the time and the red line along while music plays
+        self.ticker = QTimer(self, interval=40)  # moves the time and the green line along while music plays
         self.view = QComboBox()
         for key, words in VIEWS.items():
             self.view.addItem(words, key)
         self.view.setToolTip(VIEW_HELP)
         self.view.setCurrentIndex(max(0, self.view.findData(instruments.load_settings().get("view"))))
         self.roll, self.sheet = PianoRoll(), SheetMusic()
+        self.roll.clicked.connect(self.go_to)
+        self.sheet.clicked.connect(self.go_to)
         self.show_playing(False)
 
         options, actions, layout = QHBoxLayout(), QHBoxLayout(), QVBoxLayout()
@@ -327,7 +344,7 @@ class Window(QMainWindow):
             times = self.times(path)
         except ValueError:
             times = {}
-        label = compare.describe(("melody", "chords")[self.mode.currentIndex()], self.instrument.currentText(),
+        label = compare.describe(self.mode.currentText(), self.instrument.currentText(),
                                  self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **times)
         if self.edits:  # Run again kept the passage edits
             label += compare.EDITED
@@ -365,7 +382,7 @@ class Window(QMainWindow):
         """After a passage edit, keep it in the Version list. The version shown changes in place if it was
         changed by hand already; else the edit makes one new version from it, "..., changed by hand", which
         the next edits change. Undo back to no changes drops that version, and shows the one it came from."""
-        version, lines = self.shown, summary(report)
+        version, lines = self.shown, self.lines(report)
         if version is None:
             return
         try:
@@ -594,7 +611,8 @@ class Window(QMainWindow):
         self.show_copy()
         self.busy(True)
         reading = dict(separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **times)
-        arranging = dict(mode=("melody", "chords")[self.mode.currentIndex()],
+        _, mode, fit, full = MODES[self.mode.currentIndex()]
+        arranging = dict(mode=mode, fit=fit, full=full,
                          rank=list(RANK_LIMITS)[self.rank.currentIndex() - 1] if self.rank.currentIndex() else None,
                          instrument=self.instrument.currentData())
         key = song_key(path, reading)
@@ -619,20 +637,30 @@ class Window(QMainWindow):
             if path.suffix.lower() in SONGS:
                 song = kept or Song(path, **reading)
                 self.kept = (key, song) if key else None
-                report = song.arrange(**arranging, edits=list(edits))
+                report, self.heard = arrange(song, arranging, edits)
                 self.song, self.arranging = song, arranging
                 self.edits = list(edits)
                 self.history = [self.edits[:i] for i in range(len(self.edits))]  # Undo takes them back one by one
-                self.heard = read_score(report["output_path"])[0]  # the whole song, however many scrolls
                 self.scrolls = [scroll["mml"] for scroll in report["scrolls"]]
                 self.made = report  # kept as a version (keep_version)
-                self.finished.emit(summary(report), report["mml"])
+                self.finished.emit(self.lines(report), report["mml"])
             else:
                 if path.suffix.lower() in TYPES:
                     self.heard = read_score(path)[0]
                 self.finished.emit(check_file(path)[0], None)
         except Exception as e:  # any failure is shown in the window, in plain words, rather than lost
             self.finished.emit(plain_error(path, e), None)
+
+    def lines(self, report):
+        """The report's lines for the score heard, with what the window adds: Full music, and the red notes."""
+        lines = summary(report) + [FULL_NOTE] * (len(self.heard.parts) > 3)  # Full music, with notes left out
+        inst = instruments.instrument(self.heard.program)
+        if not self.arranging["fit"] and any(not inst.low <= n.pitch <= inst.high
+                                             for part in self.heard.parts[:3] for n in part if n.volume):
+            lines.append(f"- The red notes are too high or too low for the {inst.name}. To move them up or down "
+                         "to the same note higher or lower, which it can play, pick a way ending in \"notes moved "
+                         "to fit\" in the first list, and click Run again.")
+        return lines
 
     def show_report(self, lines, mml):
         self.mml = mml
@@ -661,6 +689,16 @@ class Window(QMainWindow):
                                     "programs that play sound, and click Play again.")
         self.show_where()
 
+    def go_to(self, tick):
+        """The player clicked the notes: the music moves there, and plays on from there if it was playing."""
+        if self.hear_song.isChecked() and self.opened is not None and self.shown is not None:
+            self.opened.seek(compare.song_second(self.shown.report["song_times"], tick))
+        elif self.heard is not None and self.make_player():
+            self.player.seek(tick)
+            if not self.player.playing:
+                self.mark_here()  # the passage to change is where the music now waits
+        self.show_where()
+
     def make_player(self):
         """The score's player, made at the first Play; False, once the player has been told why, if it can't be."""
         if self.player is None:
@@ -682,7 +720,7 @@ class Window(QMainWindow):
 
     def show_where(self):
         """The time played and the song's length, such as 0:12 / 0:45, Play or Pause to match, and the notes
-        with the red line where the music is."""
+        with the green line where the music is."""
         song = self.hear_song.isChecked() and self.opened is not None
         ready = self.heard is not None and self.player is not None and self.player.score is self.heard
         if song and self.shown is not None:  # the line follows the song you opened too
@@ -702,7 +740,7 @@ class Window(QMainWindow):
         self.show_playing(ready and self.player.playing)
 
     def show_notes(self, tick):
-        """Show the notes of the score heard, the way the player chose, with the red line at this tick."""
+        """Show the notes of the score heard, the way the player chose, with the green line at this tick."""
         view = self.view.currentData()
         self.roll.setVisible(view == "roll" and self.heard is not None)
         self.sheet.setVisible(view == "sheet" and self.heard is not None)
@@ -921,8 +959,7 @@ class Window(QMainWindow):
 
         def work():
             try:
-                report = self.song.arrange(**self.arranging, edits=edits)
-                self.rearranged.emit(asked, report, read_score(report["output_path"])[0])
+                self.rearranged.emit(asked, *arrange(self.song, self.arranging, edits))
             except Exception as e:  # shown in plain words, like any other failure
                 self.rearranged.emit(asked, e, None)
         threading.Thread(target=work, daemon=True).start()
@@ -946,7 +983,7 @@ class Window(QMainWindow):
         self.scrolls, self.next_scroll = [scroll["mml"] for scroll in report["scrolls"]], 0
         self.copied.setText("")
         self.show_copy()
-        self.report.setPlainText("\n".join(summary(report)))
+        self.report.setPlainText("\n".join(self.lines(report)))
         self.keep_edit(report)
         self.replay_passage()
         done(True)
@@ -1083,6 +1120,18 @@ class Window(QMainWindow):
         self.passage_box.setEnabled(not busy)
         self.stop.setEnabled(not busy and self.heard is not None)
         self.enable_compare(not busy)
+
+
+def arrange(song, arranging, edits):
+    """Arrange the song with the window's choices: (report, the score Play plays). Full music adds the notes
+    the score's three parts leave out, as more parts that only the window plays and shows."""
+    options = dict(arranging)
+    full = options.pop("full")
+    report = song.arrange(**options, edits=list(edits))
+    score = read_score(report["output_path"])[0]  # the whole song, however many scrolls
+    if full:
+        score.parts += voices(song.left_out)
+    return report, score
 
 
 def song_key(path, reading):

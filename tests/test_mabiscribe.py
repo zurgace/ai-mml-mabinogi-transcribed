@@ -5,9 +5,9 @@ from pathlib import Path
 import mido
 import pytest
 
-from mabiscribe import convert
+from mabiscribe import Song, convert
 from mabiscribe.cli import main, summary
-from mabiscribe.midi import arrange, name_rank, read_midi
+from mabiscribe.midi import Note, arrange, name_rank, read_midi, voices
 from mabiscribe.mml import encode
 from mabiscribe.read import read_part
 
@@ -74,6 +74,14 @@ def test_chords_mode_splits_melody_inner_voice_and_bass(tmp_path):
     assert [n[2] for n in bass] == [60, 65]
 
 
+def test_the_notes_no_part_takes_are_kept_and_split_into_lines(tmp_path):
+    song = Song(write_midi(tmp_path / "c.mid", [(0, 4, p) for p in (48, 55, 60, 64, 67)]))
+    song.arrange(mode="chords")  # the tune 67, the higher backing part 64, the low one 48
+    assert sorted(n.pitch for n in song.left_out) == [55, 60]
+    lines = voices([Note(0, 96, 60), Note(0, 192, 64), Note(96, 192, 62), Note(192, 288, 59)])
+    assert [[n.pitch for n in line] for line in lines] == [[64, 59], [60, 62]]  # each note whole
+
+
 def test_higher_note_cuts_the_held_melody_note(tmp_path):
     r = convert(write_midi(tmp_path / "s.mid", [(0, 4, 60), (1, 1, 67)]))
     assert decode(parts(r)[0])[0] == [(0, 96, 60), (96, 192, 67)]
@@ -85,7 +93,7 @@ def test_melody_track_wins_over_a_higher_track(tmp_path):
     r = convert(write_midi(tmp_path / "m.mid", pad, lead), melody_track=2)
     assert [n[2] for n in decode(parts(r)[0])[0]] == [60, 61, 62, 63]
     assert r["changes"] == ["Left out 1 note played at the same time as others: each part plays one note at a time, "
-                            "and this score has 1 part. Main tune and backing keeps more of them."]
+                            "and this score has 1 part. Mabi parts keeps more of them."]
 
 
 def name_tracks(path, *names):

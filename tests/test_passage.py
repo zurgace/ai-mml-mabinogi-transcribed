@@ -123,7 +123,7 @@ def window_with_song(tmp_path, monkeypatch):
             self.sought = tick
     monkeypatch.setattr("mabiscribe.play.Player", Player)
     window = Window()
-    window.mode.setCurrentIndex(1)  # Main tune and backing
+    window.mode.setCurrentIndex(1)  # Mabi parts
     song = write_midi(tmp_path / "song.mid", [(b * 4, 4, p) for b in range(6) for p in CHORD])
     run_window(window, song)
     return window, app
@@ -204,8 +204,8 @@ def test_run_again_keeps_the_edits_and_a_new_song_forgets_them(tmp_path, monkeyp
     click(window.leave, app)  # and the low backing part
     click(window.again, app)  # the same song, read the same way: the edits stay, and Undo takes them back
     assert len(window.edits) == 2 and window.undo.isEnabled() and "Changed by hand" in window.report.toPlainText()
-    assert window.version_list.currentText() == "3. Main tune and backing, Piano, changed by hand"
-    window.mode.setCurrentIndex(0)
+    assert window.version_list.currentText() == "3. Mabi parts, Piano, changed by hand"
+    window.mode.setCurrentIndex(3)
     click(window.again, app)  # Main tune only has no backing parts: only the tune's edit stays
     assert window.edits == [Edit(1, 1, "melody", "leave_out")]
     click(window.undo, app)  # no changes left: the version is named as a plain run
@@ -226,7 +226,7 @@ def test_changes_are_kept_as_one_version(tmp_path, monkeypatch):
     window.play.click()  # the passage is bars 2 and 3
     window.which.setCurrentIndex(1)
     click(window.another, app)
-    assert titles() == ["1. Main tune and backing, Piano", "2. Main tune and backing, Piano, changed by hand"]
+    assert titles() == ["1. Mabi parts, Piano", "2. Mabi parts, Piano, changed by hand"]
     window.which.setCurrentIndex(0)
     click(window.leave, app)  # the next change changes that version, rather than making another
     assert len(titles()) == 2 and window.shown.edits == window.edits and len(window.edits) == 2
@@ -239,7 +239,7 @@ def test_changes_are_kept_as_one_version(tmp_path, monkeypatch):
     click(window.undo, app)
     assert len(titles()) == 2 and len(window.shown.edits) == 1
     click(window.undo, app)  # no changes left: that version goes, and the one it came from shows
-    assert titles() == ["1. Main tune and backing, Piano"] and window.shown is window.versions.items[0]
+    assert titles() == ["1. Mabi parts, Piano"] and window.shown is window.versions.items[0]
     window.close()
 
 
@@ -251,7 +251,7 @@ def test_run_again_reuses_the_kept_notes(tmp_path, monkeypatch):
     real = mabiscribe.gui.Song
     monkeypatch.setattr(mabiscribe.gui, "Song", lambda *a, **k: made.append(a) or real(*a, **k))
 
-    window.mode.setCurrentIndex(0)  # Main tune only: arranged again from the kept notes
+    window.mode.setCurrentIndex(3)  # Main tune only: arranged again from the kept notes
     window.again.clicked.emit()
     assert window.report.toPlainText().startswith("Arranging song.mid again, without listening to it again")
     settle(window, app)
@@ -301,7 +301,7 @@ def test_hear_only_one_part(tmp_path, monkeypatch):
     window.hear_score.setChecked(True)
     assert window.alone.isEnabled() and player.alone == 2
 
-    window.mode.setCurrentIndex(0)  # Main tune only: one part, nothing to choose
+    window.mode.setCurrentIndex(3)  # Main tune only: one part, nothing to choose
     click(window.again, app)
     assert not window.alone.isVisibleTo(window) and not window.alone.isChecked() and player.alone is None
     window.close()
