@@ -89,9 +89,10 @@ tune only**, only the changes to the tune stay. Opening another song starts afre
 
 Pick another way in the first list, such as **Mabi parts** after **Full music**, and you hear it at
 once, from the same spot: the music plays on while it changes. A way you tried already comes back
-from the **Version** list; a new one takes a moment and is added to it.
+from the **Version** list; a new one takes a moment and is added to it. Picking another instrument
+works the same way.
 
-**Run again** after changing your rank or the instrument doesn't listen to a recording again: it uses the notes it heard the first time, so it takes a moment instead of a
+**Run again** after changing your rank doesn't listen to a recording again: it uses the notes it heard the first time, so it takes a moment instead of a
 while. It listens again only when the file has changed, or when you change **Melody follows the
 singer** or the From and To times.
 
