@@ -106,26 +106,19 @@ def _synth(sounds, **settings):
 def play(score, sounds=None):
     """Play the score on this computer's speakers until it ends; Ctrl+C stops it early."""
     sounds = sounds_to_use(sounds, score.program)
-    fluidsynth, synth = _synth(sounds)
+    fluidsynth, synth = open_output(sounds)
     try:
-        for driver in (*DRIVERS, synth.get_setting("audio.driver")):
-            synth.setting("audio.driver", driver)
-            synth.audio_driver = fluidsynth.new_fluid_audio_driver(synth.settings, synth.synth)
-            if synth.audio_driver:
-                break
-        else:
-            raise OSError("FluidSynth found no sound output (tried PipeWire, PulseAudio, ALSA and its default)")
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "song.mid")
             to_midi(score, instruments.is_game_bank(sounds)).save(path)
-            synth.play_midi_file(path)
+            player = start_player(fluidsynth, synth, path)
             try:
                 # Polling rather than fluid_player_join, which would block Ctrl+C until the song ends.
                 # The player is done once the last note has died away.
-                while fluidsynth.fluid_player_get_status(synth.player) == fluidsynth.FLUID_PLAYER_PLAYING:
+                while fluidsynth.fluid_player_get_status(player) == fluidsynth.FLUID_PLAYER_PLAYING:
                     time.sleep(0.1)
             finally:
-                synth.play_midi_stop()
+                halt_player(fluidsynth, synth, player)
     finally:
         synth.delete()
 
@@ -306,13 +299,15 @@ class Player:
 
 
 def open_output(sounds, drivers=None):
-    """A synthesizer with this sound bank, playing through this computer's sound output: (fluidsynth, synth)."""
+    """A synthesizer with this sound bank, and a sound output of this computer that works: (fluidsynth, synth).
+    The output found is stopped again until start_player() needs it."""
     fluidsynth, synth = _synth(sounds)
     try:
         for driver in (*(DRIVERS if drivers is None else drivers), synth.get_setting("audio.driver")):
             synth.setting("audio.driver", driver)
             synth.audio_driver = fluidsynth.new_fluid_audio_driver(synth.settings, synth.synth)
             if synth.audio_driver:
+                quiet(fluidsynth, synth)
                 return fluidsynth, synth
         raise OSError("FluidSynth found no sound output (tried PipeWire, PulseAudio, ALSA and its default). "
                       "Check that this computer's sound works, then try again.")
@@ -322,20 +317,34 @@ def open_output(sounds, drivers=None):
 
 
 def start_player(fluidsynth, synth, path):
-    """Start a FluidSynth player on the MIDI file at `path`, and return it."""
+    """Start a FluidSynth player on the MIDI file at `path`, then the sound output, and return the player.
+
+    FluidSynth must not make or delete a player while the sound output runs (see delete_fluid_player in
+    its documentation): the output's thread runs the player's timer, and it crashed about one pause or
+    seek in twenty. So the output runs only while a player plays, and halt_player() stops it first.
+    """
     player = fluidsynth.new_fluid_player(synth.synth)
-    if not player or fluidsynth.fluid_player_add(player, str(path).encode()) == fluidsynth.FLUID_FAILED:
-        if player:
-            fluidsynth.delete_fluid_player(player)
-        raise OSError("FluidSynth could not start playing")
-    fluidsynth.fluid_player_play(player)
-    return player
+    if player and fluidsynth.fluid_player_add(player, str(path).encode()) != fluidsynth.FLUID_FAILED:
+        fluidsynth.fluid_player_play(player)
+        synth.audio_driver = fluidsynth.new_fluid_audio_driver(synth.settings, synth.synth)
+        if synth.audio_driver:
+            return player
+    if player:
+        fluidsynth.delete_fluid_player(player)
+    raise OSError("FluidSynth could not start playing")
+
+
+def quiet(fluidsynth, synth):
+    """Stop the sound output; FluidSynth waits for its thread to end."""
+    if synth.audio_driver:
+        fluidsynth.delete_fluid_audio_driver(synth.audio_driver)
+        synth.audio_driver = None
 
 
 def halt_player(fluidsynth, synth, player):
-    """Stop and free a player from start_player(), and release the keys it was holding."""
+    """Stop the sound output, then a player from start_player(), and free the player."""
     if player is not None:
         fluidsynth.fluid_player_stop(player)
+        quiet(fluidsynth, synth)
         fluidsynth.delete_fluid_player(player)
-        for channel in range(16):
-            synth.all_notes_off(channel)
+        synth.all_sounds_off(-1)  # at once: notes left fading would be heard when the output starts again

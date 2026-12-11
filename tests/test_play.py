@@ -179,6 +179,24 @@ def test_player_plays_one_part_alone(tmp_path, monkeypatch):
         player.close()
 
 
+@needs_fluidsynth
+def test_seeking_again_and_again_while_playing_does_not_crash(tmp_path, monkeypatch):
+    import random
+    import time
+    monkeypatch.chdir(tmp_path)
+    player = play.Player(drivers=("file",))
+    try:
+        player.load(score("MML@t60l1cdef,l1o3cdef,l1o2cdef;"))
+        player.play()
+        random.seed(1)
+        for _ in range(300):  # each seek deletes FluidSynth's player and starts another: this crashed every time
+            player.seek(random.randint(0, 1500))
+            time.sleep(random.random() * 0.005)
+        assert player.playing
+    finally:
+        player.close()
+
+
 def test_player_without_pyfluidsynth_says_how_to_install(monkeypatch):
     monkeypatch.setitem(sys.modules, "fluidsynth", None)
     with pytest.raises(ImportError, match="apt install libfluidsynth3 fluid-soundfont-gm"):
