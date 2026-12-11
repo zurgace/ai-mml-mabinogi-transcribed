@@ -138,7 +138,8 @@ The items below keep to three rules:
     only the tune's.
   - [x] Picking another way in the first list is heard at once, from the same spot, without Run
     again (asked for on 2026-12-10). A way already made comes back from the Version list.
-  - [ ] Maybe: the instrument and rank lists could do the same.
+  - [x] The instrument list does the same (asked for on 2026-12-10).
+  - [ ] Maybe: the rank list could do the same. It changes only where the song is split, not its sound.
   - [ ] "The next note up" for the tune, only if testers run into it (decided on 2026-12-10). Today
     the tune only steps down, and Undo goes back up.
   - [x] Let the player hear one part alone, so they can tell which part sounds wrong before they

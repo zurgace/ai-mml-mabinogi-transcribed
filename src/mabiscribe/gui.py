@@ -175,6 +175,7 @@ class Window(QMainWindow):
         self.sounds.clicked.connect(self.choose_sounds)
         self.instrument.activated.connect(
             lambda: instruments.save_setting("instrument", self.instrument.currentData()))
+        self.instrument.activated.connect(self.switch_way)  # after the save: heard at once, like a way
         self.again.clicked.connect(lambda: self.run(self.path))
         self.copy.clicked.connect(self.copy_scroll)
         self.folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path.parent))))
@@ -639,9 +640,10 @@ class Window(QMainWindow):
         return reading, arranging, key, kept, edits
 
     def switch_way(self):
-        """Another way picked in the first list: hear it at once, from the same spot. A way made already is
-        picked from the Version list; else the kept notes are arranged again while the music plays on. When
-        the song would have to be heard again (its file or reading choices changed), it waits for Run again."""
+        """Another way picked in the first list, or another instrument: hear it at once, from the same spot.
+        A way made already is picked from the Version list; else the kept notes are arranged again while the
+        music plays on. When the song would have to be heard again (its file or reading choices changed), it
+        waits for Run again."""
         if self.shown is None:  # no score made from a song yet
             return
         try:

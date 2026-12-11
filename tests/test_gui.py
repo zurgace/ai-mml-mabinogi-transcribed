@@ -338,6 +338,13 @@ def test_another_way_is_heard_at_once_from_the_same_spot(tmp_path, monkeypatch):
     assert window.version_list.currentText() == "3. Main tune only, Piano" and window.player.score is window.heard
     assert not window.player.playing and window.player.tick == 96 * 5
 
+    window.play.click()
+    window.instrument.setCurrentIndex(window.instrument.findText("Violin"))
+    window.instrument.activated.emit(window.instrument.currentIndex())  # another instrument: heard at once too
+    wait(window)
+    assert window.version_list.currentText() == "4. Main tune only, Violin" and window.heard.program == 22
+    assert window.player.score is window.heard and window.player.playing and window.player.tick == 96 * 5
+
 
 def test_play_without_fluidsynth_says_what_to_install(tmp_path, monkeypatch):
     from mabiscribe.gui import QMessageBox
