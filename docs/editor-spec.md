@@ -265,6 +265,11 @@ None. `.mmi` is the save format, so files keep working in other editors.
   - Run again reuses the kept notes too, unless the file or the reading choices (Melody follows the
     singer, From and To) changed. Then it keeps the passage edits too, since the bars are the same;
     in Main tune only, only the tune's. Reading the song again drops them.
+  - Picking another way in the first list (`switch_way()`) does Run again at once when the kept
+    notes can be used, and the music plays on while it arranges; the new version goes on from the
+    same spot. A version already made with the same song, choices and edits is picked instead, so
+    flipping between two ways adds no versions. When the song would have to be read again, it
+    waits for Run again.
 
 ### 7.3 Playback
 

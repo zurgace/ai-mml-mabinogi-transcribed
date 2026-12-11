@@ -31,8 +31,9 @@ RANK_HELP = ("Your Composing skill's rank in Mabinogi sets how long one score sc
 NEXUS = "https://musicalnexus.net/search?"  # only opened in the browser: the site's terms forbid scraping
 NEXT_STEPS = ("<b>Next, to play it in Mabinogi:</b><ol style='margin: 0'>"
               "<li>Listen with Play. To compare, pick <b>The song you opened</b> and hear the same spot of the "
-              "song. Not right? Choose another way to arrange it in the first list above, and click Run again. "
-              "Each try is kept in the Version list, so you can hear them in turn and pick the best.</li>"
+              "song. Not right? Choose another way to arrange it in the first list above: you hear it at once, from "
+              "the same spot. Each try is kept in the Version list, so you can hear them in turn and pick the "
+              "best.</li>"
               "<li>Click the Copy button below. It copies the score for the game.</li>"
               "<li>In the game, compose a score scroll (with the Composing skill), and click "
               "<b>Read from the Clipboard</b>.</li></ol>")
@@ -88,6 +89,7 @@ class Window(QMainWindow):
         self.mode = QComboBox()
         self.mode.addItems([m[0] for m in MODES])
         self.mode.setToolTip(MODE_HELP)
+        self.mode.activated.connect(self.switch_way)
         self.rank = QComboBox()
         self.rank.addItems([NO_RANK] + [f"Composing rank: {r}" for r in RANK_LIMITS])
         self.rank.setToolTip(RANK_HELP)
@@ -405,7 +407,7 @@ class Window(QMainWindow):
     def show_version(self, version):
         """Make this version the one shown, played and copied. Music playing goes on at the same spot."""
         spot, playing = None, False
-        if self.player is not None and self.shown is not None and self.player.score is self.heard:
+        if self.player is not None and self.shown is not None and self.player.score is self.shown.score:
             if self.player.playing or self.player.tick:
                 spot = compare.song_second(self.shown.report["song_times"], self.player.tick)
                 playing = self.player.playing
@@ -594,23 +596,36 @@ class Window(QMainWindow):
                              "and paste it into its own score scroll in game." if n > 1 else
                              "Copy the MML, to paste into a score scroll in game")
 
-    def run(self, path):
+    def run(self, path, going_on=False):
+        """Make a score from the file, or check a score. going_on: the music plays on while it is made, and
+        the new version goes on from the same spot (see switch_way())."""
         try:
-            times = self.times(path)
+            self.times(path)
         except ValueError as e:
             self.report.setPlainText(str(e))
             return
-        self.stop_playing()
+        if not going_on:
+            self.stop_playing()
         if path.suffix.lower() in SONGS and "rank" not in instruments.load_settings():
             self.ask_rank()
-        carry, song = self.edits, self.song  # Run again keeps the passage edits that still fit (see below)
-        self.path, self.mml, self.heard = path, None, None
+        reading, arranging, key, kept, edits = self.choices(path)
+        self.path, self.mml = path, None
+        if not going_on:
+            self.heard = None
         self.forget_passage()
         self.scrolls, self.next_scroll = [], 0
         self.copied.setText("")
         self.show_copy()
         self.busy(True)
-        reading = dict(separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **times)
+        self.report.setPlainText(f"Arranging {path.name} again, without listening to it again…" if kept else
+                                 f"Working on {path.name}…")
+        threading.Thread(target=self.work, args=(path, reading, arranging, key, kept, edits), daemon=True).start()
+
+    def choices(self, path):
+        """What Run does with this file, from the choices in the window: (reading, arranging, key, kept, edits).
+        kept is the song's notes when they can be arranged again without hearing the song again, else None;
+        edits are the passage edits that still fit. ValueError, in plain words, when the times are wrong."""
+        reading = dict(separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **self.times(path))
         _, mode, fit, full = MODES[self.mode.currentIndex()]
         arranging = dict(mode=mode, fit=fit, full=full,
                          rank=list(RANK_LIMITS)[self.rank.currentIndex() - 1] if self.rank.currentIndex() else None,
@@ -619,11 +634,28 @@ class Window(QMainWindow):
         kept = self.kept[1] if key and self.kept and self.kept[0] == key else None
         # The same song, read the same way, has the same bars, so its passage edits still fit. Main tune only
         # has no backing parts to change.
-        edits = ([e for e in carry if arranging["mode"] == "chords" or e.part == "melody"]
-                 if kept and kept is song else [])
-        self.report.setPlainText(f"Arranging {path.name} again, without listening to it again…" if kept else
-                                 f"Working on {path.name}…")
-        threading.Thread(target=self.work, args=(path, reading, arranging, key, kept, edits), daemon=True).start()
+        edits = ([e for e in self.edits if arranging["mode"] == "chords" or e.part == "melody"]
+                 if kept and kept is self.song else [])
+        return reading, arranging, key, kept, edits
+
+    def switch_way(self):
+        """Another way picked in the first list: hear it at once, from the same spot. A way made already is
+        picked from the Version list; else the kept notes are arranged again while the music plays on. When
+        the song would have to be heard again (its file or reading choices changed), it waits for Run again."""
+        if self.shown is None:  # no score made from a song yet
+            return
+        try:
+            _, arranging, _, kept, edits = self.choices(self.path)
+        except ValueError:
+            return  # Run again says what is wrong with the times
+        if kept is None:
+            return
+        made = next((v for v in self.versions.items if v.song is kept and (v.arranging, v.edits) == (arranging, edits)),
+                    None)
+        if made is not None:
+            self.pick_version(made)
+        else:
+            self.run(self.path, going_on=True)
 
     def work(self, path, reading, arranging, key=None, kept=None, edits=()):
         """Runs off the window's thread, so the window stays responsive; `finished` hands the result back.
@@ -666,7 +698,7 @@ class Window(QMainWindow):
         self.mml = mml
         self.show_copy()
         self.report.setPlainText("\n".join(lines))
-        if self.player and self.heard:
+        if self.player and self.heard and self.player.score is not self.heard:  # show_version may have loaded it
             self.player.load(self.heard)
         self.show_where()
         self.busy(False)

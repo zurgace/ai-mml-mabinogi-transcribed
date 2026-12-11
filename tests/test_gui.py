@@ -26,6 +26,11 @@ def settings(tmp_path, monkeypatch):
 
 def run(window, path):
     window.run(path)
+    return wait(window)
+
+
+def wait(window):
+    """Wait while the window works, off its thread; then the report."""
     deadline = time.monotonic() + 30
     while not window.open.isEnabled() and time.monotonic() < deadline:
         app.processEvents()
@@ -304,6 +309,34 @@ def test_full_music_plays_every_note_and_copy_gives_the_mabi_parts(tmp_path):
     window.mode.setCurrentIndex(1)  # Mabi parts: what the game plays, and what Copy copies either way
     assert "Full music" not in run(window, song)
     assert len(window.heard.parts) == 3 and window.mml == full and full.count(",") == 2
+
+
+def test_another_way_is_heard_at_once_from_the_same_spot(tmp_path, monkeypatch):
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    window = Window()
+    run(window, write_midi(tmp_path / "song.mid", [(b, 1, p) for b in range(8) for p in (48, 55, 60, 64, 67)]))
+    full = window.heard
+    window.play.click()
+    window.player.tick = 96 * 3
+    window.mode.setCurrentIndex(1)
+    window.mode.activated.emit(1)  # as when the player picks Mabi parts
+    assert window.player.playing and window.player.score is full  # the music plays on while it is made
+    wait(window)
+    assert window.version_list.currentText() == "2. Mabi parts, Piano" and len(window.heard.parts) == 3
+    assert window.player.score is window.heard and window.player.playing and window.player.tick == 96 * 3
+
+    window.player.tick = 96 * 5
+    window.mode.setCurrentIndex(0)
+    window.mode.activated.emit(0)  # back to Full music: the version made already, at once
+    assert window.version_list.count() == 2 and window.heard is full and window.player.score is full
+    assert window.player.playing and window.player.tick == 96 * 5
+
+    window.play.click()  # paused: the next way starts from the paused spot, still paused
+    window.mode.setCurrentIndex(3)
+    window.mode.activated.emit(3)
+    wait(window)
+    assert window.version_list.currentText() == "3. Main tune only, Piano" and window.player.score is window.heard
+    assert not window.player.playing and window.player.tick == 96 * 5
 
 
 def test_play_without_fluidsynth_says_what_to_install(tmp_path, monkeypatch):
