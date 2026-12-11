@@ -90,13 +90,14 @@ def kern(score):
 
 
 def pages(score, width=1000):
-    """The score as sheet music: a list of SVG pages, each one drawing Qt can show. [] when it has no notes.
+    """The score as sheet music: its SVG pages, each one a drawing Qt can show, and when each note starts
+    (see onsets()). ([], []) when it has no notes.
 
     width is the page's width in pixels. Raises ImportError when verovio is missing.
     """
     text = kern(score)
     if text is None:
-        return []
+        return [], []
     try:
         import verovio
     except ImportError:
@@ -107,7 +108,20 @@ def pages(score, width=1000):
     toolkit.setOptions({"pageWidth": width * 100 // SCALE, "pageHeight": 60000, "adjustPageHeight": True, "scale": SCALE,
                         "header": "none", "footer": "none", "breaks": "auto"})
     toolkit.loadData(text)
-    return [flat(toolkit.renderToSVG(n)) for n in range(1, toolkit.getPageCount() + 1)]
+    return ([flat(toolkit.renderToSVG(n)) for n in range(1, toolkit.getPageCount() + 1)],
+            onsets(toolkit.renderToTimemap({"includeMeasures": True, "includeRests": True})))
+
+
+def onsets(timemap):
+    """When each note or rest starts, from verovio's timemap: [(quarter notes from the start, the ids of the
+    notes and rests that start then, the id of their bar)]. The last one has no ids: it is the end."""
+    found, bar = [], None
+    for e in timemap:
+        bar = e.get("measureOn", bar)
+        ids = e.get("on", []) + e.get("restsOn", [])
+        if ids or e is timemap[-1]:
+            found.append((e["qstamp"], ids, bar))
+    return found
 
 
 def flat(svg):
