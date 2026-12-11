@@ -196,8 +196,10 @@ None. `.mmi` is the save format, so files keep working in other editors.
   - **Bars beside a keyboard** (`PianoRoll` in `views.py`): the piano roll above, without the tempo
     strip, drawn with QPainter. The keyboard stays at the left while the roll scrolls across, and
     every row fits the height (two octaves at least, so there is no scrolling up and down). Blue is
-    the tune, green chord 1, orange chord 2; v0 notes are not drawn. A red line marks where the
-    music is. While it plays, the window's timer (every 40 ms) moves it, and when it passes 90% of
+    the tune, purple chord 1, orange chord 2, grey Full music's other notes; v0 notes are not drawn.
+    A note the score's instrument can't play is red, and a red line, labelled "Notes above this line
+    are too high for the Violin" (or below, too low), runs along the edge of its range where that is
+    in sight. A green line marks where the music is. While it plays, the window's timer (every 40 ms) moves it, and when it passes 90% of
     the width the view turns the page, so the line starts again near the left. With The song you
     opened picked, the line goes through `song_times` to the same spot in the score. Seen in 3MLE
     by a player using it (its piano roll scrolls with the music); no code or images were taken.
@@ -213,14 +215,21 @@ None. `.mmi` is the save format, so files keep working in other editors.
     its `<text>`. The pages are drawn once into a picture on white paper (a dark theme too). A
     5-minute, 150-bar song takes about a second, so it is drawn off the window's thread, only while
     shown, and only when the score changed. It is laid out for the view's width at that moment.
-  - The sheet music has the same red line. verovio's timemap says when each note and rest starts,
+  - The sheet music has the same green line. verovio's timemap says when each note and rest starts,
     in quarter notes, with its id and its bar's id (`sheet.onsets()`); Qt's `QSvgRenderer` finds
     each id's box on the page (`boundsOnElement` and `transformForElement`). The line stands on a
     note as it starts (where several parts start at once, the leftmost) and slides on to the next
     one; after the last note on a line of music it slides to the line's end. A new line of music
-    starts where a note's place goes back to the left, and the red line is as tall as that line's
+    starts where a note's place goes back to the left, and the green line is as tall as that line's
     bars together, every part's staff. When it goes out of sight the view scrolls, with that line
     of music at the top. Finding the places takes about a third of a second for 150 bars, once.
+  - A note the score's instrument can't play is marked in the **kern (`@`, a "marked note" in an
+    `!!!RDF**kern` line) and verovio draws it red. Full music's other notes get a staff each, named
+    Other notes, under Chord 2.
+  - A click on either view moves the music there (`clicked`, then `Window.go_to()`, which seeks the
+    score or The song you opened). In the bars, the tick is the click's place across. In the sheet
+    music, `SheetMusic.tick_at()` does what the line does, the other way round: the line of music
+    clicked, then between the notes either side. Paused, the passage to change moves there too.
   - Still to do: the sheet music isn't laid out again on resize.
 - **MML text:** one box per part. Problems are underlined, with the reason shown on hover.
 - **Status:** characters per part against the chosen rank's limits, and the lowest rank that fits.
@@ -400,7 +409,9 @@ counterparts 50 to 54; their names are not known yet. Drums, the harp and the mu
 in the list yet.
 
 **Fitting a score.** When the player chooses an instrument, `convert` moves notes outside its range
-by octaves (`instruments.fit`) and says how many. `mabiscribe check` says how many notes are outside
+by octaves (`instruments.fit`) and says how many. `Song.arrange(fit=False)` keeps them where they
+are and says how many are outside. The window does that unless the player picks a way ending in
+"notes moved to fit", and shows those notes red (section 7.1). `mabiscribe check` says how many notes are outside
 the range of the score's instrument. Without a chosen instrument, `convert` saves Piano (21) and keeps
 notes anywhere from o1c to o8c, as before.
 

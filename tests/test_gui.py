@@ -144,7 +144,12 @@ def test_instrument_list_comes_from_the_game_file(tmp_path, monkeypatch):
     assert window.sounds.text() == "Game sounds ✓"
     window.instrument.setCurrentIndex(0)
     song = write_midi(tmp_path / "song.mid", [(0, 1, 24)])  # o1c: below what the lute plays
+    report = run(window, song)  # kept where it is, and shown in red
+    assert "1 note is outside what the Lute can play (o1e to o7e)." in report
+    assert "The red notes are too high or too low for the Lute." in report and window.heard.parts[0][0].pitch == 24
+    window.mode.setCurrentIndex(2)  # Mabi parts, notes moved to fit
     assert "Moved 1 note up or down by octaves (the same note, higher or lower) into what the Lute" in run(window, song)
+    assert window.heard.parts[0][0].pitch == 36 and "red notes" not in window.report.toPlainText()
     assert "program=0" in (tmp_path / "song.mmi").read_text()
 
     (tmp_path / "bad.dls").write_text("not a sound bank")
@@ -228,6 +233,8 @@ def test_play_pause_and_stop(tmp_path, monkeypatch):
 
 
 def test_the_notes_show_as_bars_or_sheet_music_and_the_line_follows_the_music(tmp_path, monkeypatch):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
     from mabiscribe import instruments
     monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
     window = Window()
@@ -245,6 +252,12 @@ def test_the_notes_show_as_bars_or_sheet_music_and_the_line_follows_the_music(tm
     assert roll.KEYS <= roll.x(roll.tick) < roll.viewport().width()  # ...so the line is in sight
     window.stop.click()
     assert roll.tick == 0 and roll.horizontalScrollBar().value() == 0
+    QTest.mouseClick(roll.viewport(), Qt.LeftButton, pos=QPoint(roll.KEYS + roll.BEAT * 3, 20))
+    assert window.player.tick == 96 * 3 and roll.tick == 96 * 3 and not window.player.playing
+    window.play.click()
+    QTest.mouseClick(roll.viewport(), Qt.LeftButton, pos=QPoint(roll.KEYS + roll.BEAT, 20))
+    assert window.player.tick == 96 and window.player.playing  # it plays on from there
+    window.stop.click()
 
     window.view.setCurrentIndex(window.view.findData("sheet"))
     window.view.activated.emit(window.view.currentIndex())
@@ -266,11 +279,31 @@ def test_the_notes_show_as_bars_or_sheet_music_and_the_line_follows_the_music(tm
     assert line.y() > start.y()  # on a lower line of music
     window.stop.click()
     assert line.geometry() == start
+    sheet = window.sheet  # a click on the music moves it there: place_line() the other way round
+    assert all(sheet.tick_at(x, sheet.rows[row].center().y()) == tick for tick, x, row in sheet.marks)
+    window.player.tick = 96 * 20
+    window.show_where()
+    spot = line.geometry().center()
+    window.stop.click()
+    QTest.mouseClick(sheet.page, Qt.LeftButton, pos=spot)
+    assert abs(window.player.tick - 96 * 20) < 10 and abs(line.x() - (spot.x() - 1)) <= 1
     assert instruments.load_settings()["view"] == "sheet" and Window().view.currentData() == "sheet"
 
     window.view.setCurrentIndex(window.view.findData("none"))
     window.view.activated.emit(window.view.currentIndex())
     assert roll.isHidden() and window.sheet.isHidden()
+
+
+def test_full_music_plays_every_note_and_copy_gives_the_mabi_parts(tmp_path):
+    window = Window()
+    assert window.mode.currentText() == "Full music"  # the first way, unless the player picks another
+    song = write_midi(tmp_path / "song.mid", [(0, 4, p) for p in (48, 55, 60, 64, 67)])
+    assert "- Full music: you hear every note of the song." in run(window, song)
+    assert [[n.pitch for n in part] for part in window.heard.parts] == [[67], [64], [48], [60], [55]]
+    full = window.mml
+    window.mode.setCurrentIndex(1)  # Mabi parts: what the game plays, and what Copy copies either way
+    assert "Full music" not in run(window, song)
+    assert len(window.heard.parts) == 3 and window.mml == full and full.count(",") == 2
 
 
 def test_play_without_fluidsynth_says_what_to_install(tmp_path, monkeypatch):
@@ -514,6 +547,7 @@ def test_each_run_is_kept_as_a_version_to_pick(tmp_path, monkeypatch):
     monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
     window = Window()
     song = write_midi(tmp_path / "song.mid", [(0, 1, 60), (1, 1, 64), (2, 2, 67)], [(0, 4, 48)])
+    window.mode.setCurrentIndex(3)  # Main tune only
     run(window, song)
     assert not window.compare_row.isHidden() and window.version_list.count() == 1
     assert not window.version_list.isEnabled()  # nothing to choose between yet
@@ -522,7 +556,7 @@ def test_each_run_is_kept_as_a_version_to_pick(tmp_path, monkeypatch):
     window.mode.setCurrentIndex(1)
     run(window, song)
     assert window.version_list.count() == 2 and window.version_list.isEnabled()
-    assert window.version_list.currentText() == "2. Main tune and backing, Piano"
+    assert window.version_list.currentText() == "2. Mabi parts, Piano"
     assert window.mml != tune and (tmp_path / "song.mmi").read_bytes() != saved
 
     window.play.click()

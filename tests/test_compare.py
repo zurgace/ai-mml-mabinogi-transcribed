@@ -119,7 +119,7 @@ def test_versions_keep_the_last_few_and_save_the_one_picked(tmp_path):
             p.write_text(f"{text} {p.stem}")
         report = {"output_path": str(song), "mml": text,
                   "scrolls": [{"path": str(p)} for p in paths] or [{"path": str(song)}]}
-        return versions.add(compare.describe("melody", "Lute"), report, None, [text])
+        return versions.add(compare.describe("Main tune only", "Lute"), report, None, [text])
 
     first = run("one", scrolls=2)
     for n in range(2, 8):
@@ -141,7 +141,7 @@ def test_versions_keep_the_last_few_and_save_the_one_picked(tmp_path):
 
 
 def test_a_version_says_how_it_was_made_in_plain_words():
-    assert compare.describe("chords", "Lute", True, 30, 75) == \
-        "Main tune and backing, Lute, follows the singer, from 0:30 to 1:15"
-    assert compare.describe("melody", "Piano", end=60) == "Main tune only, Piano, from 0:00 to 1:00"
-    assert compare.describe("melody", "Piano", start=5) == "Main tune only, Piano, from 0:05 to the end"
+    assert compare.describe("Mabi parts", "Lute", True, 30, 75) == \
+        "Mabi parts, Lute, follows the singer, from 0:30 to 1:15"
+    assert compare.describe("Main tune only", "Piano", end=60) == "Main tune only, Piano, from 0:00 to 1:00"
+    assert compare.describe("Main tune only", "Piano", start=5) == "Main tune only, Piano, from 0:05 to the end"

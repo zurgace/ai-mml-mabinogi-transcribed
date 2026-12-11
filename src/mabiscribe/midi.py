@@ -179,7 +179,8 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
 
     Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
     non-overlapping Notes; chord1 is the inner voice and chord2 the bass. tempos is
-    [(tick, bpm)] with game-legal values; log counts what had to change.
+    [(tick, bpm)] with game-legal values; log counts what had to change, and log["left_out"] holds the
+    notes no part took.
     With fill, wherever melody_track is silent for a bar or more the melody comes from the other
     tracks, and log["filled"] lists those (start, end) ticks.
     edits: passage edits (passage.Edit or dicts), each changing one part's notes for some bars.
@@ -246,4 +247,18 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
     else:
         rest += other
     log["dropped"] = len(rest) + len(left_out)
+    log["left_out"] = rest + left_out  # the notes no part plays, for the window's Full music
     return parts, tempo_out, log
+
+
+def voices(notes):
+    """Notes as lines that each play one note at a time, as many as it takes; each note goes, whole, to the
+    first line that is silent when it starts."""
+    lines = []
+    for n in sorted(notes, key=lambda n: (n.start, -n.pitch)):
+        line = next((line for line in lines if line[-1].end <= n.start), None)
+        if line is None:
+            lines.append([n])
+        else:
+            line.append(n)
+    return lines

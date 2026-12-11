@@ -9,7 +9,7 @@ the command line, an LLM agent or a small local model can all make one:
 - first, last: the bars it covers, counted from 1 in the score mabiscribe writes (after the empty
   bars at the start are removed), both included. A note belongs to the bar it starts in.
 - part: "melody" (the tune), "chord1" (the higher backing part) or "chord2" (the low backing part).
-  "chord1" and "chord2" are only there in chords mode ("Main tune and backing").
+  "chord1" and "chord2" are only there in chords mode ("Full music" and "Mabi parts" in the window).
 - choice:
   - "next_note": the part takes the next note in line instead. For the tune and chord 1 that is
     the next note down; for chord 2, which takes the lowest note, the next note up. The note it

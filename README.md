@@ -33,14 +33,21 @@ window remembers your choice:
 
 - **As bars beside a piano keyboard**: each bar is a note. Higher bars are higher notes, and longer
   bars are held longer. The keyboard at the left shows which piano key each row is, with each C
-  named (C4 is the middle of a piano, the game's `o4c`). Blue is the tune, green the higher backing
-  part and orange the low one. A red line shows where the music is and moves across as it plays,
-  and the view turns the page to keep it in sight. It follows **The song you opened** too.
+  named (C4 is the middle of a piano, the game's `o4c`). Blue is the tune, purple the higher backing
+  part and orange the low one. Grey notes, with **Full music**, are the ones a score scroll leaves
+  out. Red notes are too high or too low for the instrument you chose: a red line marks where they
+  start, such as "Notes above this line are too high for the Violin". A green line shows where the
+  music is and moves across as it plays, and the view turns the page to keep it in sight. It
+  follows **The song you opened** too.
 - **As sheet music**, for players who read music: a staff for each part (Melody, Chord 1 and Chord
   2, as the score scroll names them), with the tempo, bar numbers, and notes tied across bar lines.
-  The same red line stands on each note as it plays, and the view scrolls down to keep it in
-  sight. It is drawn by [verovio](https://www.verovio.org/) (LGPL). It has no key signature yet:
+  The same green line stands on each note as it plays, and the view scrolls down to keep it in
+  sight. Notes the instrument can't play are red. With **Full music**, the notes a score scroll
+  leaves out are on staves of their own, named Other notes, under Chord 2. It is drawn by [verovio](https://www.verovio.org/) (LGPL). It has no key signature yet:
   every sharp is written beside its note.
+
+Click anywhere on the notes, in either view, to move the music there. If it's playing, it plays on
+from there; if it's paused, the passage to change (see below) moves there too.
 
 To compare by ear, pick **The song you opened** under Play: Play, Pause and Stop then play the
 recording, video or MIDI file you opened, at the same spot as the score. Pick **The score** to go
@@ -49,7 +56,7 @@ recording, "the same spot" follows the recording's own beat, even where it speed
 and allows for the From time you typed. A MIDI file plays with all its tracks.
 
 Each time you click **Run again**, the new score is kept in the **Version** list, up to five of
-them, named by how they were made ("2. Main tune and backing, Lute"). Pick one to hear it at the
+them, named by how they were made ("2. Mabi parts, Lute"). Pick one to hear it at the
 same spot as the one before. The version you pick is the one **Copy** copies and the one saved as
 `song.mmi`. Opening another song starts a new list.
 
@@ -57,7 +64,7 @@ Something sounds wrong in one spot? Press **Pause** right after it. The window t
 passage as times, such as "the passage from 0:32 to 0:40", and lets you change it:
 
 - Choose which sound to change: **the tune**, **the higher backing part** or **the low backing
-  part** (the deepest notes). The backing parts are there with **Main tune and backing**.
+  part** (the deepest notes). The backing parts are there with **Full music** and **Mabi parts**.
 - **Hear only this part**: tick it to hear the part you chose alone, and choose another part to
   hear that one instead. This way you can tell which part sounds wrong. Untick it to hear all the
   parts again. The music goes on from the same spot, and the time beside Play says "Only the tune
@@ -75,7 +82,7 @@ passage as times, such as "the passage from 0:32 to 0:40", and lets you change i
 After each change, the song plays again from a little before the passage, so you hear it. The song
 is not heard again (a recording takes a while), only arranged again, so a change takes a moment.
 The report, Copy and the scrolls follow the changed version. Your changes are kept in the
-**Version** list too: the first one makes a new version, such as "2. Main tune and backing, Lute,
+**Version** list too: the first one makes a new version, such as "2. Mabi parts, Lute,
 changed by hand", and the next ones change it. Pick the version before it to hear the difference.
 **Run again** keeps your changes when it uses the notes it already heard (see below). With **Main
 tune only**, only the changes to the tune stay. Opening another song starts afresh.
@@ -94,8 +101,12 @@ To change your rank, or not split at all, use the list next to the instrument.
 
 The window speaks plainly, for players who know no music:
 
-- The first list says how to arrange the song. **Main tune only** plays just the tune you would hum.
-  **Main tune and backing** adds two lower parts under it, for a fuller sound. Listen to both.
+- The first list says how to arrange the song. **Full music**, the first choice, plays every note of
+  the song. A score scroll plays at most three notes at once, so Copy copies only the Mabi parts,
+  and the other notes are grey. **Mabi parts** plays only what the game plays: the tune and two
+  backing parts under it. **Main tune only** plays just the tune you would hum. The choices ending
+  in **notes moved to fit** move the red notes, the ones the instrument can't play, up or down to
+  the same note higher or lower, which it can play. Listen to a few.
 - After a score is made, the window lists the steps to get it into the game (see
   [Getting it into the game](#getting-it-into-the-game)).
 - **Find on Musical Nexus** asks for the song's name (it guesses from the file name) and searches
@@ -280,8 +291,10 @@ edits as `edits`, a list of `{"first", "last", "part", "choice"}` (see `src/mabi
 ### The game's own sounds
 
 A score scroll plays on one instrument, the one you hold in game. Choose it in the window (the list
-next to **Game sounds…**) or with `--instrument`; the score saves it. Notes it can't play move up or
-down by octaves, and the report says how many.
+next to **Game sounds…**) or with `--instrument`; the score saves it. In the window, notes it can't
+play stay where they are, show in red, and the report says how many; pick a way ending in **notes
+moved to fit** to move them up or down by octaves. With `--instrument`, they move by octaves, and
+the report says how many.
 
 To sound like the game, mabiscribe plays your game's own instruments. They are all in one file,
 `MSXSpirits.DLS`, in the `MP3` folder of the game's install folder. mabiscribe looks for it by
@@ -346,7 +359,7 @@ Free editors that open what mabiscribe writes. None of them is part of mabiscrib
 ## Getting it into the game
 
 1. Listen to it with **Play** in the window, and pick **The song you opened** to hear the same spot
-   of the song. Not right? Choose the other way to arrange it in the first list, and click
+   of the song. Not right? Choose another way to arrange it in the first list, and click
    **Run again**. Each try is kept in the **Version** list: hear them in turn and pick the best.
    Wrong in one spot only? Pause there and change that passage.
 2. Click the copy button under the report. (Without the window: open the `.mmi` or `.mne` file in an

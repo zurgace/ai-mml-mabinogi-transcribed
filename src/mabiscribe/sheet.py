@@ -2,6 +2,7 @@
 import re
 from pathlib import Path
 
+from . import instruments
 from .midi import TPQN
 
 NAMES = ("c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b")
@@ -12,6 +13,7 @@ PLAIN = sorted({BAR // n * k // 2 for n in (1, 2, 4, 8, 16, 32, 64) for k in (2,
 TRIPLETS = (128, 64, 32, 16, 8, 4)
 SCALE = 40  # verovio's size, in percent: a staff about 40 pixels high
 INSTALL = "If you installed it from source: pip install verovio"
+OUT = "#d00000"  # the colour of notes the instrument can't play
 
 
 def recip(ticks):
@@ -38,14 +40,15 @@ def pitch(midi):
     return letters[0] * (octave - 5) + letters if octave >= 5 else letters[0].upper() * (5 - octave) + letters[1:]
 
 
-def tokens(notes, bar, bars):
-    """One part's notes and rests as {tick: token}, cut at bar lines and into note values, and tied."""
+def tokens(notes, bar, bars, inst):
+    """One part's notes and rests as {tick: token}, cut at bar lines and into note values, and tied.
+    Notes the instrument can't play are marked (@), to be drawn red."""
     out, now = {}, 0
     for start, end, midi in [(n.start, n.end, n.pitch) for n in notes if n.volume] + [(bars * bar, 0, None)]:
         for a, b, m in ((now, start, None), (max(start, now), end, midi)):
             held = list(split(a, b, bar))
             for i, (tick, length) in enumerate(held):
-                text = recip(length) + ("r" if m is None else pitch(m))
+                text = recip(length) + ("r" if m is None else pitch(m) + "@" * (not inst.low <= m <= inst.high))
                 if m is not None and len(held) > 1:
                     text = "[" + text if i == 0 else text + ("]" if i == len(held) - 1 else "_")
                 out[tick] = text
@@ -64,18 +67,21 @@ def split(a, b, bar):
 
 
 def kern(score):
-    """The score as **kern text: a staff for each part that has notes, the melody on top. None if no notes."""
+    """The score as **kern text: a staff for each part that has notes, the melody on top, and the window's
+    Full music's other notes under the game's three. Notes the instrument can't play are red. None if no notes."""
     parts = [(i, p) for i, p in enumerate(score.parts) if any(n.volume for n in p)][::-1]  # kern lists bottom up
     if not parts:
         return None
     bar = TPQN * 4 * score.beat[0] // score.beat[1]
     end = max(n.end for _, p in parts for n in p)
     bars = -(-end // bar)
-    columns = [tokens(p, bar, bars) for _, p in parts]
+    inst = instruments.instrument(score.program)
+    columns = [tokens(p, bar, bars, inst) for _, p in parts]
 
     def every(text):
         return "\t".join([text] * len(parts))
-    lines = ["!!!filter: autobeam", every("**kern"), "\t".join(f'*I"{TITLES[i]}' for i, _ in parts),
+    lines = ["!!!filter: autobeam", f'!!!RDF**kern: @ = marked note, color="{OUT}"', every("**kern"),
+             "\t".join(f'*I"{TITLES[i] if i < 3 else "Other notes"}' for i, _ in parts),
              "\t".join("*clefG2" if sorted(n.pitch for n in p)[len(p) // 2] >= 60 else "*clefF4" for _, p in parts),
              every(f"*M{score.beat[0]}/{score.beat[1]}")]
     tempos = dict(score.tempos)

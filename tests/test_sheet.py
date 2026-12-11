@@ -46,6 +46,16 @@ def test_kern_leaves_out_empty_and_silent_parts():
     assert data(sheet.kern(score("MML@l12cde,,;"))) == [["12c"], ["12d"], ["12e"], ["2.r"]]
 
 
+def test_notes_the_instrument_cant_play_are_red_and_other_notes_get_a_staff():
+    violin = Score(parts=[[Note(0, 96, 84)], [], [], [Note(0, 96, 40)]], program=22)  # it plays o1e to o4b
+    text = sheet.kern(violin)
+    assert f'!!!RDF**kern: @ = marked note, color="{sheet.OUT}"' in text
+    assert re.search(r'^\*I"Other notes\t\*I"Melody$', text, re.M)
+    assert data(text)[0] == ["4EE", "4ccc@"]  # only the high C is past what the violin plays
+    pytest.importorskip("verovio")
+    assert sheet.OUT in sheet.pages(violin, 600)[0][0]
+
+
 def test_pages_are_svg_qt_can_draw():
     pytest.importorskip("verovio")
     song = score("MML@t120l8cdefgab>c4,o3l2ceg1,;")

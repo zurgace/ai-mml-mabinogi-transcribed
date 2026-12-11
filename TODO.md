@@ -46,7 +46,11 @@ The items below keep to three rules:
     mabiscribe's own list (drums, harp, music bottles, festival instruments). Learn these by testing
     in game or in a running editor, never from MabiIcco's source.
   - [x] Choose the instrument in the window, once for all three parts (`Score.program`), and move
-    notes into its range by octaves.
+    notes into its range by octaves. Since 2026-12-10 the window keeps them where they are and shows
+    them red, past a red line; the ways ending in "notes moved to fit" move them (`fit=True`).
+  - [ ] Check in game what an instrument does with a note outside its range: silent, or played
+    anyway? The window says the red notes are too high or too low, and the ranges themselves are
+    unchecked (docs/editor-spec.md, section 8).
   - [ ] Check which instruments play only the melody, and mark them (`Instrument.melody_only`): the
     report then says the chord parts will be silent.
   - [x] Without the game's file, use the nearest General MIDI instrument rather than a piano.
@@ -146,7 +150,7 @@ The items below keep to three rules:
   **Paste MML…** already takes it. Don't fetch from the site in code: its
   [terms of service](https://musicalnexus.net/page/terms-of-service) forbid scraping.
 - [x] **See the notes, two ways.** Asked for on 2026-12-10, after using 3MLE: **Show the notes**,
-  right of Play, shows them as bars beside a piano keyboard, with a red line that moves across as
+  right of Play, shows them as bars beside a piano keyboard, with a line that moves across as
   the music plays and pages along with it (as 3MLE's piano roll does), or as sheet music for
   players who read music, or not at all. The choice is remembered. Done on Linux: `PianoRoll` and
   `SheetMusic` in `src/mabiscribe/views.py`, and `src/mabiscribe/sheet.py`, which writes the score
@@ -155,12 +159,20 @@ The items below keep to three rules:
     collected by `packaging/mabiscribe.spec`).
   - [ ] Try both views with real songs on a real desktop: is the line smooth, is a busy 4-minute
     song readable, and do players find the choice?
-  - [x] The sheet music has the red line too (asked for on 2026-12-10). It stands on each note as
+  - [x] The sheet music has the line too (asked for on 2026-12-10). It stands on each note as
     it starts, slides on to the next one, and the view scrolls down a line of music at a time.
   - [ ] Maybe: draw the sheet music again when the window is resized. A key signature, so fewer
     sharps are written.
-  - [ ] Maybe: click the bars to move where Play starts, and grey out the parts not heard while
-    **Hear only this part** is ticked.
+  - [x] Click the notes, in either view, to move the music there; the line is green (asked for on
+    2026-12-10). Chord 1 turned purple so the line stands out.
+  - [ ] Maybe: grey out the parts not heard while **Hear only this part** is ticked.
+- [x] **Full music, and every note seen.** Asked for on 2026-12-10. The first list is now Full
+  music (the first choice), Mabi parts, Mabi parts with notes moved to fit, Main tune only, and Main
+  tune only with notes moved to fit. Full music plays and shows every note: the notes the three parts
+  leave out (`Song.left_out`) are grey, as more parts the window alone plays; Copy copies the Mabi
+  parts. Notes the instrument can't play are red, in both views, past a red line in the bars.
+  - [ ] Try Full music with real recordings: a busy one can make many grey lines. Is it readable,
+    and is it clear that Copy gives only the Mabi parts?
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
   a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in
   `src/mabiscribe/passage.py` (also the tool schema's `edits`), so the model only fills in four

@@ -8,7 +8,7 @@ import pytest
 
 import mabiscribe.play as play
 from mabiscribe.cli import main
-from mabiscribe.midi import read_midi
+from mabiscribe.midi import Note, read_midi
 from mabiscribe.read import read_mml
 from mabiscribe.score import Score, save_score
 
@@ -47,6 +47,12 @@ def test_midi_channels_and_volumes():
     melody = [m for m in mid.tracks[1] if m.type == "note_on"]
     assert [m.velocity for m in melody] == [68, 127, 34]  # v8, v15, v4; the v0 note is silent
     assert {m.channel for m in mid.tracks[2] if not m.is_meta} == {1}
+
+
+def test_more_parts_than_the_game_has_each_get_a_channel():
+    mid = play.to_midi(Score(parts=[[Note(0, 96, 60 + i)] for i in range(12)]))  # the window's Full music
+    assert [{m.channel for m in t if not m.is_meta} for t in mid.tracks[1:]] == [{c} for c in (*range(9), 10, 11, 12)]
+    assert mid.tracks[4][0].name == "other notes"
 
 
 def test_repeated_note_ends_before_it_starts_again():
