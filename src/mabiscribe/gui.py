@@ -67,7 +67,7 @@ EXTRA_NOTES = {
     "six": ("- Six parts: Extra 1, 2 and 3 play up to three more notes at once, a little softer. Mabinogi plays at "
             "most three, so Copy MML for the game leaves the extra parts out. Pick Mabi parts to hear only what it "
             "plays. Copy all six parts is for a game that takes six.")}
-NO_EXTRAS = "- Six parts: the Mabi parts already play every note of this song, so the extra parts are empty."
+NO_EXTRAS = "- Six parts: this song has no more notes that fit, so the extra parts are empty."
 SIX_NEEDS_THE_SONG = ("- This is a finished score, so there are no other notes to make six parts from. To hear six "
                       "parts, open the song itself: the recording, video or MIDI file.")
 VIEWS = {"roll": "as bars beside a piano keyboard", "sheet": "as sheet music", "none": "no"}

@@ -94,10 +94,32 @@ def test_extra_parts_play_the_rest_of_held_notes_and_nothing_an_edit_took_away()
     notes = [Note(0, 384, 60), Note(192, 384, 72), Note(384, 768, 62)]  # the C is cut short by the higher one
     unsure = [Note(0, 96, 60), Note(0, 96, 55), Note(600, 900, 50), Note(900, 960, 50)]
     six = lambda edits=(): arrange(notes, [], "six", edits=edits, unsure=unsure)[0]  # noqa: E731
-    more = [Note(0, 96, 55, volume=6), Note(600, 768, 50, volume=6)]  # not the C, nor past the song's end
+    more = [Note(0, 96, 55, volume=4), Note(600, 768, 50, volume=4)]  # not the C, nor past the song's end
     assert six()[:3] == arrange(notes, [], "chords")[0]
-    assert six()[3:] == [[more[0], Note(192, 384, 60, volume=6), more[1]], [], []]
+    assert six()[3:] == [[more[0], Note(192, 384, 60, volume=4), more[1]], [], []]
     assert six([{"first": 1, "last": 1, "part": "melody", "choice": "leave_out"}])[3:] == [more, [], []]
+
+
+def test_the_backing_is_softer_stays_under_the_tune_and_leaves_out_what_clashes_with_it():
+    tune = [Note(0, 384, 72, 1), Note(384, 768, 72, 1), Note(768, 1056, 72, 1), Note(1056, 1152, 71, 1)]
+    notes = tune + [Note(0, 384, p, 2) for p in (76, 47, 45)]  # the E goes under the tune; the B clashes with it
+    notes += [Note(384, 768, p, 2) for p in (56, 45)]  # the G sharp clashes with the bass
+    notes += [Note(768, 1152, 60, 2)]  # clashes with the tune, but only for its last quarter
+
+    def play(mode="chords", *edits):
+        parts, _, log = arrange(notes, [], mode, melody_track=1,
+                                edits=[dict(first=1, last=3, part=part, choice="leave_out") for part in edits])
+        return [[(n.start, n.end, n.pitch, n.volume) for n in p] for p in parts], log
+    parts, log = play()
+    high, low = [(0, 384, 64, 5)], [(0, 384, 45, 5), (384, 768, 45, 5), (768, 1152, 60, 5)]
+    assert parts == [[(n.start, n.end, n.pitch, 8) for n in tune], high, low]
+    assert sorted((n.pitch, n.volume) for n in log["left_out"]) == [(47, 4), (56, 4)] and log["dropped"] == 2
+    # Leaving one part out changes nothing in the others
+    assert play("chords", "melody")[0] == [[], high, low] and play("chords", "chord2")[0] == [parts[0], high, []]
+    # The extra parts bring back neither the clashes nor the E, where the song has it or moved down
+    for edits in ((), ("chord1",)):
+        six, log = play("six", *edits)
+        assert six[3:] == [[], [], []] and log["dropped"] == 2 + len(edits)
 
 
 def test_six_mode_adds_three_parts_and_leaves_the_mabi_parts_alone(tmp_path, capsys):
@@ -326,7 +348,7 @@ def test_mmi_file_matches_the_editor_layout(tmp_path):
     assert r["output_path"] == str(tmp_path / "m.mmi")
     assert (tmp_path / "m.mmi").read_text(encoding="utf-8") == (
         "[mml-score]\nversion=1\ntitle=My Song\nauthor=\ntime=4/4\ntempo=0T100\n"
-        "mml-track=MML@t100ce,,<c2,;\nname=Track1\nprogram=21\nsongProgram=-2\npanpot=64\nvisible=true\n")
+        "mml-track=MML@t100ce,,v5<c2,;\nname=Track1\nprogram=21\nsongProgram=-2\npanpot=64\nvisible=true\n")
 
 
 def test_mne_file_matches_the_editor_layout(tmp_path):

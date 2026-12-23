@@ -356,10 +356,10 @@ def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
     assert window.copied.text().startswith("All six parts")
     window.copy.click()
     assert QApplication.clipboard().text() in (mml, "") and window.copied.text().startswith("The MML")
-    assert {n.volume for part in window.heard.parts[3:] for n in part} == {6}  # softer than the game's three
+    assert {n.volume for part in window.heard.parts[3:] for n in part} == {4}  # softer than the game's three
     assert [len(read[0]) for read in window.reads] == [8] * 6  # each has its own text, which says the same
     window.tabs.setCurrentIndex(5)
-    assert window.code.toPlainText().startswith("v6") and window.chars.text().endswith("not for Mabinogi)")
+    assert window.code.toPlainText().startswith("v4") and window.chars.text().endswith("not for Mabinogi)")
     window.tabs.setCurrentIndex(0)
     window.move_tab(-1)  # round to the last part in sight
     assert window.tabs.tabText(window.tabs.currentIndex()) == "Extra 3"
