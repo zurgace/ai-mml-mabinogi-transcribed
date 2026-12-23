@@ -202,7 +202,8 @@ None. `.mmi` is the save format, so files keep working in other editors.
   - **Bars beside a keyboard** (`PianoRoll` in `views.py`): the piano roll above, without the tempo
     strip, drawn with QPainter. The keyboard stays at the left while the roll scrolls across, and
     every row fits the height (two octaves at least, so there is no scrolling up and down). Blue is
-    the tune, purple chord 1, orange chord 2, grey Full music's other notes; v0 notes are not drawn.
+    the tune, purple chord 1, orange chord 2, grey Full music's and Six parts' other notes; v0
+    notes are not drawn.
     A note the score's instrument can't play is red, and a red line, labelled "Notes above this line
     are too high for the Violin" (or below, too low), runs along the edge of its range where that is
     in sight. A green line marks where the music is. While it plays, the window's timer (every 40 ms) moves it, and when it passes 90% of
@@ -231,7 +232,7 @@ None. `.mmi` is the save format, so files keep working in other editors.
     of music at the top. Finding the places takes about a third of a second for 150 bars, once.
   - A note the score's instrument can't play is marked in the **kern (`@`, a "marked note" in an
     `!!!RDF**kern` line) and verovio draws it red. Full music's other notes get a staff each, named
-    Other notes, under Chord 2.
+    Other notes, under Chord 2. So do Six parts'.
   - A click on either view moves the music there (`clicked`, then `Window.go_to()`, which seeks the
     score or The song you opened). In the bars, the tick is the click's place across. In the sheet
     music, `SheetMusic.tick_at()` does what the line does, the other way round: the line of music
@@ -288,8 +289,12 @@ None. `.mmi` is the save format, so files keep working in other editors.
     note there" into exactly this.
   - `arrange()` applies the edits while it picks the parts (`pick()` in `midi.py`). A note that
     belongs to the passage is one that starts in it. A note the part gave up is left out, not handed
-    to another part; the note it takes is no longer there for the parts picked after it (the tune,
+    to another part, nor played as one of Full music's or Six parts' grey notes; the note it takes is no longer there for the parts picked after it (the tune,
     then the low part, then the higher backing part).
+  - **Six parts (not for Mabinogi)**, last in the first list, adds up to three more parts that only the
+    window plays and shows. Each takes the highest note left at each moment (`skyline()` in `midi.py`),
+    from the notes no part took and no edit took away (`Song.left_out`). A trial by ear: TODO.md, Six-part
+    scores.
   - The notes a song was read as are kept (`Song` in `__init__.py`), so an edit arranges, fits the
     instrument, splits into scrolls and writes again, without hearing a recording again. That takes
     a few seconds at most (a busy 4-minute song split into 55 scrolls: 5 seconds), off the window's

@@ -20,7 +20,7 @@ from . import (Song, __version__, clock, compare, editor, fits, instruments, pas
                update)
 from .audio import AUDIO_INSTALL, EXTENSIONS, parse_time
 from .cli import summary
-from .midi import TPQN, voices
+from .midi import TPQN, skyline, voices
 from .mml import RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits
 from .read import read_part
 from .score import TYPES, Score, check_file, read_score, read_text, save_mml, save_score, score_from
@@ -43,21 +43,26 @@ NEXT_STEPS = ("<b>Next, to play it in Mabinogi:</b><ol style='margin: 0'>"
               "<b>Read from the Clipboard</b>.</li></ol>")
 
 
-# The first list: its words, then how Song.arrange makes it (mode, fit), and whether the window also plays
-# and shows the notes the score's three parts leave out.
-MODES = (("Full music", "chords", False, True),
-         ("Mabi parts", "chords", False, False),
-         ("Mabi parts, notes moved to fit", "chords", True, False),
-         ("Main tune only", "melody", False, False),
-         ("Main tune only, notes moved to fit", "melody", True, False))
+# The first list: its words, then how Song.arrange makes it (mode, fit), and which of the notes the score's
+# three parts leave out the window also plays and shows: "full" is all of them, "six" three more parts.
+MODES = (("Full music", "chords", False, "full"),
+         ("Mabi parts", "chords", False, None),
+         ("Mabi parts, notes moved to fit", "chords", True, None),
+         ("Main tune only", "melody", False, None),
+         ("Main tune only, notes moved to fit", "melody", True, None),
+         ("Six parts (not for Mabinogi)", "chords", False, "six"))
 MODE_HELP = ("How to arrange the song. Full music: every note of the song, to hear and see here. A score scroll "
              "plays at most three notes at once, so Copy copies only the Mabi parts, and the other notes are grey. "
              "Mabi parts: the three parts a score scroll holds, the tune and two parts under it, as the game "
              "plays them. Main tune only: one part, the tune you would hum. Notes moved to fit: the instrument "
              "can't play every note (those are red), so those move up or down to the same note higher or lower, "
-             "which it can play. Try a few, and listen to which sounds best.")
-FULL_NOTE = ("- Full music: you hear every note of the song. A score scroll plays at most three at once, so the "
-             "grey notes are left out of what Copy copies. Pick Mabi parts to hear only what the game plays.")
+             "which it can play. Six parts: up to six notes at once, to hear how much fuller that sounds. Mabinogi "
+             "can't play it, so Copy copies only the Mabi parts. Try a few, and listen to which sounds best.")
+EXTRA_NOTES = {
+    "full": ("- Full music: you hear every note of the song. A score scroll plays at most three at once, so the "
+             "grey notes are left out of what Copy copies. Pick Mabi parts to hear only what the game plays."),
+    "six": ("- Six parts: you hear up to six notes at once. Mabinogi plays at most three, so the grey notes are "
+            "left out of what Copy copies. Pick Mabi parts to hear only what the game plays.")}
 VIEWS = {"roll": "as bars beside a piano keyboard", "sheet": "as sheet music", "none": "no"}
 VIEW_HELP = ("Show the notes as bars beside a piano keyboard: each bar is a note, and a green line moves across "
              "as the music plays. Or as sheet music, for players who read music. Or not at all. Click the notes "
@@ -1029,8 +1034,8 @@ class Window(QMainWindow):
         kept is the song's notes when they can be arranged again without hearing the song again, else None;
         edits are the passage edits that still fit. ValueError, in plain words, when the times are wrong."""
         reading = dict(separate=self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **self.times(path))
-        _, mode, fit, full = MODES[self.mode.currentIndex()]
-        arranging = dict(mode=mode, fit=fit, full=full,
+        _, mode, fit, extra = MODES[self.mode.currentIndex()]
+        arranging = dict(mode=mode, fit=fit, extra=extra,
                          rank=self.chosen_rank(),
                          instrument=self.instrument.currentData())
         key = song_key(path, reading)
@@ -1095,8 +1100,10 @@ class Window(QMainWindow):
             self.finished.emit(plain_error(path, e), None)
 
     def lines(self, report):
-        """The report's lines for the score heard, with what the window adds: Full music, and the red notes."""
-        lines = summary(report) + [FULL_NOTE] * (len(self.heard.parts) > 3)  # Full music, with notes left out
+        """The report's lines for the score heard, with what the window adds: the grey notes, and the red ones."""
+        lines = summary(report)
+        if len(self.heard.parts) > 3:  # Full music or Six parts, with notes the three parts leave out
+            lines.append(EXTRA_NOTES[self.arranging["extra"]])
         inst = instruments.instrument(self.heard.program)
         if not self.arranging["fit"] and any(not inst.low <= n.pitch <= inst.high
                                              for part in self.heard.parts[:3] for n in part if n.volume):
@@ -1595,14 +1602,20 @@ class Window(QMainWindow):
 
 def arrange(song, arranging, edits):
     """Arrange the song with the window's choices: (report, the score Play plays). Full music adds the notes
-    the score's three parts leave out, as more parts that only the window plays and shows."""
+    the score's three parts leave out, as more parts that only the window plays and shows. Six parts adds three
+    more at most, each picked as the higher backing part is: the highest note left at each moment."""
     options = dict(arranging)
-    full = options.pop("full")
+    extra = options.pop("extra")
     report = song.arrange(**options, edits=list(edits))
     score = read_score(report["output_path"])[0]  # the whole song, however many scrolls
     score.texts = encode(score.parts, score.tempos)[0]  # as the game reads it, however many scrolls
-    if full:
+    if extra == "full":
         score.parts += voices(song.left_out)
+    elif extra == "six":
+        rest = song.left_out
+        while rest and len(score.parts) < 6:
+            line, rest = skyline(rest)
+            score.parts.append(line)
     return report, score
 
 

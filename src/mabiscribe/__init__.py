@@ -84,7 +84,8 @@ class Song:
     again (another mode, rank, instrument or passage edit) without hearing it again.
 
     notes, tempos, beat and tracks are what read_midi() or read_audio() returned. See convert() for
-    the arguments. left_out holds the notes the last arrange() gave no part, for the window's Full music.
+    the arguments. left_out holds the notes the last arrange() gave no part, for the window's Full music and
+    Six parts, without the notes a passage edit took away.
     """
 
     def __init__(self, input_path, melody_track=None, separate=False, start=None, end=None):
