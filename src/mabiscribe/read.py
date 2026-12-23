@@ -14,6 +14,17 @@ PART_NAMES = ("melody", "chord 1", "chord 2", "song")
 TOKEN = re.compile(r"([a-g])([+#-]?)(\d*)(\.?)|([nrlotv])(\d*)(\.?)|(&)|([<>])|(\d+|.)", re.I | re.S)
 
 
+class Spot(NamedTuple):
+    """One command of a part's text: where it is, when it plays, and what is in force after it."""
+    at: int  # its first character's index in the text
+    end: int  # the index after its last character
+    start: int  # the tick it starts at
+    stop: int  # the tick after it; the same as start for a command that takes no time
+    octave: int
+    length: str  # the default length as typed, such as "8."
+    volume: int
+
+
 class MML(NamedTuple):
     texts: list  # each part's text, as written
     parts: list  # each part's notes
@@ -21,14 +32,15 @@ class MML(NamedTuple):
     problems: list  # (part index, or None for the MML@...; around the parts; index in that text; message)
 
 
-def read_part(text):
+def read_part(text, spots=None):
     """One part's MML: (notes, tempos, problems).
 
     Notes are Note(start, end, MIDI note, volume=...) in ticks; a tied note is one long note.
     Tempos are (tick, bpm), problems (index in text, message). A problem never stops the reading.
+    spots: a list to fill with a Spot for each command, to go between the text and the music.
     """
     notes, tempos, problems = [], [], []
-    now, octave, default, volume = 0, 4, WHOLE // 4, 8
+    now, octave, default, volume, length = 0, 4, WHOLE // 4, 8, "4"
     tie = None  # (index of the '&', the note it holds)
     # Spaces and line breaks are dropped before reading, since .mne files wrap lines anywhere, even
     # inside a command; `keep` maps each remaining character back to its index in `text`.
@@ -58,6 +70,7 @@ def read_part(text):
         at, token = keep[m.start()], m.group()
         name, acc, digits, dot, cmd, value, cdot, amp, step, other = m.groups()
         cmd = cmd and cmd.lower()
+        began = now
         if other:
             problems.append((at, f"{other!r} is not MML, so it is skipped"))
         elif amp:
@@ -70,7 +83,7 @@ def read_part(text):
         elif cmd in ("n", "l", "o", "t", "v") and not value:
             problems.append((at, f"{token!r} needs a number, so it is skipped"))
         elif cmd == "l":
-            default = ticks(value, cdot, at)
+            default, length = ticks(value, cdot, at), value + cdot
         elif cmd == "o":
             octave = octave_to(int(value), at)
         elif cmd == "v":
@@ -91,21 +104,23 @@ def read_part(text):
             now += ticks(value, cdot, at)
         else:  # a note: a letter, or n and a number at the default length
             if name:
-                pitch, length = 12 * (octave + 1) + STEPS[name.lower()] + SHIFT[acc], ticks(digits, dot, at)
+                pitch, lasts = 12 * (octave + 1) + STEPS[name.lower()] + SHIFT[acc], ticks(digits, dot, at)
             else:
-                pitch, length = int(value) + 12, default
+                pitch, lasts = int(value) + 12, default
             if not LOWEST <= pitch <= HIGHEST:
                 problems.append((at, f"{token!r} is outside n0 to n96, which the game does not play"))
             if tie and tie[1].pitch == pitch:
-                tie[1].end += length
+                tie[1].end += lasts
             else:
                 if tie:
                     problems.append((tie[0], "& is followed by a different note, so the notes play separately"))
-                notes.append(Note(now, now + length, pitch, volume=volume))
+                notes.append(Note(now, now + lasts, pitch, volume=volume))
             tie = None
-            now += length
+            now += lasts
         if cmd in ("n", "o", "t", "v") and cdot:
             problems.append((keep[m.end() - 1], "a dot only follows a length, so it is skipped"))
+        if spots is not None:
+            spots.append(Spot(at, keep[m.end() - 1] + 1, began, now, octave, length, volume))
     if tie:
         problems.append((tie[0], "& is not followed by a note, so it is skipped"))
     return notes, tempos, problems

@@ -207,6 +207,15 @@ class Player:
         self.score = score
         self.end = max((n.end for part in score.parts for n in part), default=0)
 
+    def change(self, score):
+        """The score was changed by hand: the music pauses, and the spot stays."""
+        self.pause()
+        if self.score is None or score.program != self.score.program:
+            spot = self._tick
+            self.load(score)  # another instrument may need another sound bank
+            self._tick = spot
+        self.score, self.end = score, max((n.end for part in score.parts for n in part), default=0)
+
     @property
     def playing(self):
         """True while music plays. A song that has reached its end stops, and goes back to the start."""

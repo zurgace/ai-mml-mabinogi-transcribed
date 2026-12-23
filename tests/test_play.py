@@ -2,6 +2,7 @@
 import array
 import sys
 import wave
+from dataclasses import replace
 
 import mido
 import pytest
@@ -201,3 +202,22 @@ def test_player_without_pyfluidsynth_says_how_to_install(monkeypatch):
     monkeypatch.setitem(sys.modules, "fluidsynth", None)
     with pytest.raises(ImportError, match="apt install libfluidsynth3 fluid-soundfont-gm"):
         play.Player()
+
+
+def test_a_score_changed_by_hand_pauses_and_keeps_the_spot(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    player = play.Player(drivers=("file",))
+    try:
+        player.load(score("MML@t120l4cdef,,;"))
+        player.seek(100)
+        player.play()
+        typed = score("MML@t120l4cdefgab,,;")
+        player.change(typed)
+        here = player.tick
+        assert not player.playing and player.score is typed and player.end == 96 * 7 and 100 <= here < 150
+        player.change(replace(typed, program=22))  # another instrument, so its sounds are looked up again
+        assert player.score.program == 22 and player.tick == here
+        player.play()
+        assert player.playing
+    finally:
+        player.close()

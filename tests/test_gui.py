@@ -47,7 +47,8 @@ def test_window_converts_checks_and_reports_failures(tmp_path):
     assert QApplication.clipboard().text() in ("MML@ce,,;", "")  # some offscreen setups have no clipboard
 
     assert run(window, tmp_path / "song.mmi").endswith("No problems found.")
-    assert not window.copy.isEnabled()  # a saved score's MML is spelled for editors, not the game
+    window.copy.click()  # an opened score can be copied too
+    assert window.scrolls == ["MML@ce,,;"]
 
     (tmp_path / "bad.mid").write_text("not a midi file")
     assert run(window, tmp_path / "bad.mid").splitlines() == [
@@ -73,7 +74,7 @@ def test_paste_saves_the_clipboard_as_a_score(tmp_path, monkeypatch):
     assert window.report.toPlainText().endswith("No problems found.")
 
     window.paste.click()  # pasted.mmi exists now, and the dialog never asked about it
-    assert window.report.toPlainText() == "pasted.mmi already exists; paste again and pick another name."
+    assert window.report.toPlainText() == "pasted.mmi already exists; try again and pick another name."
 
     QApplication.clipboard().setText("no mml here")
     window.paste.click()
@@ -175,6 +176,9 @@ class FakePlayer:
     def load(self, score):
         self.score, self.playing, self.time, self.tick = score, False, 0.0, 0
 
+    def change(self, score):
+        self.score, self.playing = score, False
+
     def play(self):
         self.playing = True
 
@@ -246,7 +250,7 @@ def test_the_notes_show_as_bars_or_sheet_music_and_the_line_follows_the_music(tm
     window.resize(860, 660)
     window.show()
     roll = window.roll
-    assert roll.isHidden() and window.sheet.isHidden()  # nothing to show yet
+    assert roll.isVisible() and roll.score is None and window.sheet.isHidden()  # empty, ready to type
     run(window, write_midi(tmp_path / "song.mid", [(i, 1, 60 + i % 12) for i in range(40)]))
     assert window.view.currentData() == "roll" and roll.isVisible() and roll.score is window.heard
 
@@ -653,3 +657,134 @@ def test_hear_the_song_you_opened_at_the_same_spot(tmp_path, monkeypatch):
     other = write_midi(tmp_path / "other.mid", [(0, 1, 60)])
     run(window, other)  # another song: its own versions and player
     assert heard.closed and window.version_list.count() == 1 and window.hear_score.isChecked()
+
+
+# ---- Typing notes ----------------------------------------------------------------------------------
+
+def type_keys(window, text):
+    from PySide6.QtTest import QTest
+    QTest.keyClicks(window.code, text)
+
+
+def answer_unsaved(monkeypatch, *answers):
+    """Answer "Save them first?" with these, in turn; returns the answers left."""
+    from mabiscribe.gui import QMessageBox
+    left = [getattr(QMessageBox, a) for a in answers]
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: left.pop(0))
+    return left
+
+
+def test_type_notes_hear_them_and_save_them(tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    window = Window()
+    window.show()
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window)
+    assert window.code.hasFocus() and not window.play.isEnabled() and not window.save.isEnabled()
+    type_keys(window, "o1d4")  # octave 1's d, a quarter note
+    note = window.heard.parts[0][0]
+    assert (note.start, note.end, note.pitch) == (0, 96, 26) and window.roll.score is window.heard
+    assert "o1" in window.at_cursor.text() and window.chars.text() == "Characters: 4, the score fits rank Practice"
+    window.tabs.setCurrentIndex(1)
+    type_keys(window, "l8t90cx")
+    assert window.heard.texts == ["o1d4", "l8t90cx", ""] and window.heard.tempos == [(0, 90)]
+    assert [n.pitch for n in window.heard.parts[1]] == [60] and window.roll.active == 1
+    assert window.wrong.text() == "Character 7: 'x' is not MML, so it is skipped"
+    QTest.keyClick(window.code, Qt.Key_Backspace)
+    assert window.wrong.text() == "" and window.mml == "MML@o1d4,l8t90c,;"
+
+    QTest.keyClick(window.windowHandle(), Qt.Key_Space)  # plays, and types no space
+    QTest.qWait(250)
+    assert window.player.playing and window.heard.texts[1] == "l8t90c"
+    window.player.tick = 40
+    window.show_where()
+    assert window.code.playing.at == 5  # the c sounding is marked
+    type_keys(window, "d")  # typing pauses, and the spot stays
+    assert not window.player.playing and window.player.score is window.heard and window.player.tick == 40
+    window.play_from_cursor()
+    assert window.player.playing and window.player.tick == 96
+    window.stop.click()
+
+    monkeypatch.setattr("mabiscribe.gui.QFileDialog.getSaveFileName", lambda *a: (str(tmp_path / "mine.mmi"), ""))
+    assert window.isWindowModified()
+    window.save.click()
+    assert not window.isWindowModified() and "MML@o1d4,l8t90cd,,;" in (tmp_path / "mine.mmi").read_text()
+    type_keys(window, "e")
+    window.save.click()  # the same file, without asking
+    assert "MML@o1d4,l8t90cde,,;" in (tmp_path / "mine.mmi").read_text()
+    window.close()
+
+
+def test_typing_that_is_not_saved_is_never_dropped_without_asking(tmp_path, monkeypatch):
+    window = Window()
+    song = write_midi(tmp_path / "song.mid", [(0, 1, 60)])
+    type_keys(window, "cde")
+    left = answer_unsaved(monkeypatch, "Cancel", "Cancel", "Cancel", "Discard")
+    window.run(song)
+    window.new.click()
+    assert not window.close() and window.heard.texts[0] == "cde" and len(left) == 1
+    run(window, song)
+    assert not left and window.heard.texts[0] == "c" and not window.isWindowModified()
+
+
+def test_typing_over_a_song_keeps_its_version_and_its_file(tmp_path, monkeypatch):
+    from mabiscribe.gui import QMessageBox
+    window = Window()
+    song = write_midi(tmp_path / "song.mid", [(b, 1, p) for b in range(4) for p in (48, 60, 67, 72)])
+    run(window, song)
+    made, mml, saved = window.heard, window.mml, (tmp_path / "song.mmi").read_text()
+    assert window.mml == "MML@" + ",".join(made.texts) + ";" and not window.version_list.isEnabled()
+    type_keys(window, "o5e")
+    assert window.mml.startswith("MML@o5e") and len(window.heard.parts) == 4  # Full music's other notes stay
+    assert not window.another.isEnabled() and window.passage_where.text().startswith("You changed the notes by typing")
+    window.mode.activated.emit(1)  # another way would take its place, so it waits for Run again
+    assert window.open.isEnabled() and window.isWindowModified()
+
+    names, said = [tmp_path / "song.mmi", tmp_path / "song-edited.mmi"], []
+    monkeypatch.setattr("mabiscribe.gui.QFileDialog.getSaveFileName", lambda *a: (str(names.pop(0)), ""))
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text: said.append(text))
+    window.save.click()  # mabiscribe writes song.mmi itself, so the typing would be lost there
+    assert "pick another name" in said[0] and (tmp_path / "song.mmi").read_text() == saved
+    window.save.click()
+    assert "mml-track=MML@o5e" in (tmp_path / "song-edited.mmi").read_text() and not window.isWindowModified()
+
+    window.version_list.activated.emit(0)  # back to the version as it was made
+    assert window.heard is made and window.mml == mml and window.code.toPlainText() == made.texts[0]
+
+
+def test_an_opened_score_keeps_its_text_and_copies_as_the_game_reads_it(tmp_path):
+    window = Window()
+    score = tmp_path / "held.mmi"
+    score.write_text("[mml-score]\nversion=1\ntitle=Held\ntime=4/4\nmml-track=MML@c4t90&c4d,l8ee,,;\nprogram=0\n")
+    run(window, score)
+    assert window.code.toPlainText() == "c4t90&c4d" and window.instrument.currentText() == "Lute"
+    window.copy.click()  # the game's own spelling of a note held across a change of speed
+    assert window.scrolls == ["MML@c2d,e8e8t90,;"]
+    assert window.file == score and not window.isWindowModified()
+
+    window.rank.setCurrentIndex(1)  # Practice: 200 characters
+    window.code.setPlainText("o5c16o3d+16" * 60)
+    assert window.chars.text().startswith("Characters: 660 of 200")
+    window.rank.activated.emit(1)
+    window.copy.click()
+    assert len(window.scrolls) > 1 and window.copy.text() == f"Copy scroll 2 of {len(window.scrolls)}"
+
+    two = tmp_path / "two.mmi"  # saving over it would lose its second track, so Save asks for a name
+    two.write_text("[mml-score]\nmml-track=MML@c,,,;\nmml-track=MML@d,,,;\n")
+    window.unsaved = False
+    run(window, two)
+    assert window.heard.texts[0] == "c" and window.file is None
+    run(window, write_midi(tmp_path / "song.mid", [(0, 1, 60)]))
+    assert window.instrument.currentText() == "Piano"  # the player's own choice, not the last score's
+
+
+def test_a_whole_mml_text_fills_all_three_parts(tmp_path):
+    window = Window()
+    window.code.pasted.emit("MML@cde,l8g,o3c;")
+    assert [b.toPlainText() for b in window.codes] == ["cde", "l8g", "o3c"] and window.isWindowModified()
+    (tmp_path / "song.txt").write_text("my song MML@ab,,;")
+    window.unsaved = False
+    run(window, tmp_path / "song.txt")
+    assert window.heard.texts == ["ab", "", ""] and window.file is None and window.play.isEnabled()

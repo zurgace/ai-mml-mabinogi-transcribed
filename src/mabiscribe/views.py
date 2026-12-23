@@ -10,12 +10,14 @@ from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QScrollArea
 from . import instruments, sheet
 from .midi import TPQN
 
-COLOURS = ("#2f6fdf", "#8e44ad", "#e07b10")  # the tune, the higher backing part, the low backing part
-OTHER = "#a0a0a0"  # Full music's other notes, which the game's three parts leave out
-OUT = sheet.OUT  # notes the instrument can't play, and the lines past which they are
+COLOURS = ("#4d8dff", "#c07af0", "#ff9a2e")  # the tune, the higher backing part, the low backing part
+OTHER = "#a8a8a8"  # Full music's other notes, which the game's three parts leave out
+OUT = "#ff4545"  # notes the instrument can't play, and the lines past which they are
 LINE = "#00b000"  # where the music is
+WHITE_ROW, BLACK_ROW, BEAT_LINE, BAR_LINE, RULER = "#646464", "#585858", "#4b4b4b", "#262626", "#d8d8d8"
 BLACK_KEYS = (1, 3, 6, 8, 10)  # C#, D#, F#, G# and A#, counted up from C
 ROLL_HELP = ("Each bar is a note. Higher bars are higher notes, and longer bars are held longer. "
+             "The part chosen in the tabs has thick bars, the other parts thin ones. "
              "The keyboard at the left shows which piano key each row is. The green line shows where the "
              "music is, and moves across as it plays. Click anywhere to move the music there. Red notes, "
              "past a red line, are too high or too low for the instrument. Grey notes are heard here only: "
@@ -29,29 +31,37 @@ class PianoRoll(QAbstractScrollArea):
     """The notes as bars, time across and pitch up, with a keyboard at the left that stays put.
 
     set_score() shows a score (or None); set_tick() moves the green line, and turns the page when the line
-    goes past the right edge, so it stays in sight while music plays. Every row fits the height. A click
-    sends `clicked` with the tick there.
+    goes past the right edge, so it stays in sight while music plays. Every row fits the height. The part
+    chosen in the tabs (set_active()) has thick bars, the others thin ones, and a ruler at the top counts the
+    bars of the music. A click sends `clicked` with the tick there.
     """
-    KEYS, BEAT = 46, 36  # the keyboard's width, and the pixels a quarter note takes
+    KEYS, BEAT, TOP = 46, 36, 18  # the keyboard's width, the pixels a quarter note takes, the ruler's height
     clicked = Signal(int)
 
     def __init__(self):
         super().__init__()
-        self.score, self.tick, self.low, self.high, self.end = None, 0, 48, 72, 0
+        self.score, self.tick, self.low, self.high, self.end, self.active = None, 0, 48, 72, 0, 0
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setToolTip(ROLL_HELP)
         self.setMinimumHeight(160)
         self.horizontalScrollBar().valueChanged.connect(self.viewport().update)
 
-    def set_score(self, score):
+    def set_active(self, part):
+        self.active = part
+        self.viewport().update()
+
+    def set_score(self, score, stay=False):
+        """stay: the same score, changed by typing, so the view and the line stay where they are."""
         notes = [n for part in score.parts for n in part] if score else []
-        self.score, self.tick = score, 0
+        self.score = score
         top = max((n.pitch for n in notes), default=72)
         self.low = min(min((n.pitch for n in notes), default=48), top - 24) - 2  # two octaves at least
         self.high = top + 2
         self.end = max((n.end for n in notes), default=0)
         self.fit()
-        self.horizontalScrollBar().setValue(0)
+        if not stay:
+            self.tick = 0
+            self.horizontalScrollBar().setValue(0)
         self.viewport().update()
 
     def fit(self):
@@ -69,10 +79,14 @@ class PianoRoll(QAbstractScrollArea):
         if tick == self.tick:
             return
         self.tick = tick
+        self.see(tick)
+        self.viewport().update()
+
+    def see(self, tick):
+        """Turn the page if this tick is out of sight, so that it is near the left."""
         bar, x = self.horizontalScrollBar(), tick * self.BEAT / TPQN
         if not bar.value() <= x < bar.value() + bar.pageStep() * 0.9:
-            bar.setValue(round(x - bar.pageStep() * 0.1))  # turn the page: the line starts near the left again
-        self.viewport().update()
+            bar.setValue(round(x - bar.pageStep() * 0.1))
 
     def x(self, tick):
         return self.KEYS + tick * self.BEAT / TPQN - self.horizontalScrollBar().value()
@@ -85,31 +99,39 @@ class PianoRoll(QAbstractScrollArea):
 
     def paintEvent(self, event):
         view = self.viewport()
-        width, height, colours = view.width(), view.height(), self.palette()
+        width, height = view.width(), view.height() - self.TOP
         row = height / (self.high - self.low + 1)
+        top, bottom = self.score.beat if self.score else (4, 4)
+        bar, beat = TPQN * 4 * top // bottom, TPQN * 4 // bottom
+        first = self.horizontalScrollBar().value() * TPQN // self.BEAT // beat * beat
+        last = first + (width * TPQN // self.BEAT) + beat
         p = QPainter(view)
-        p.fillRect(view.rect(), colours.base())
+        p.fillRect(view.rect(), QColor(WHITE_ROW))
+        p.fillRect(0, 0, width, self.TOP, QColor(RULER))
+        for tick in range(-(-first // bar) * bar, last, bar):  # the ruler: each bar's number, from 1
+            p.setPen(QColor("#333"))
+            p.drawLine(round(self.x(tick)), self.TOP - 6, round(self.x(tick)), self.TOP)
+            p.drawText(round(self.x(tick)) + 3, self.TOP - 5, str(tick // bar + 1))
+        p.translate(0, self.TOP)
         for pitch in range(self.low, self.high + 1):
             if pitch % 12 in BLACK_KEYS:
-                p.fillRect(QRectF(self.KEYS, (self.high - pitch) * row, width, row), colours.alternateBase())
+                p.fillRect(QRectF(self.KEYS, (self.high - pitch) * row, width, row), QColor(BLACK_ROW))
+        for tick in range(first, last, beat):
+            p.setPen(QColor(BAR_LINE if tick % bar == 0 else BEAT_LINE))
+            p.drawLine(round(self.x(tick)), 0, round(self.x(tick)), height)
         if self.score is not None:
-            bar = TPQN * 4 * self.score.beat[0] // self.score.beat[1]
-            beat = TPQN * 4 // self.score.beat[1]
-            first = self.horizontalScrollBar().value() * TPQN // self.BEAT // beat * beat
-            last = first + (width * TPQN // self.BEAT) + beat
-            for tick in range(first, last, beat):
-                p.setPen(colours.text().color() if tick % bar == 0 else colours.mid().color())
-                p.drawLine(round(self.x(tick)), 0, round(self.x(tick)), height)
             inst = instruments.instrument(self.score.program)
             fills = COLOURS + (OTHER,) * (len(self.score.parts) - 3)
-            for colour, part in reversed(list(zip(fills, self.score.parts))):  # the tune drawn last, on top
+            bars = list(enumerate(zip(fills, self.score.parts)))
+            for i, (colour, part) in sorted(bars, key=lambda b: (b[0] == self.active, -b[0])):  # the chosen part on top
+                thick = row if i == self.active else row * 0.5
                 for n in part:
                     if n.volume and n.end > first and n.start < last:
                         fill = QColor(colour if inst.low <= n.pitch <= inst.high else OUT)
-                        p.setPen(fill.darker(140))
+                        p.setPen(fill.darker(170))
                         p.setBrush(fill)
-                        p.drawRect(QRectF(self.x(n.start), (self.high - n.pitch) * row,
-                                          (n.end - n.start) * self.BEAT / TPQN, row))
+                        p.drawRect(QRectF(self.x(n.start), (self.high - n.pitch) * row + (row - thick) / 2,
+                                          (n.end - n.start) * self.BEAT / TPQN, thick))
             self.paint_limits(p, inst, row, width)
         p.setPen(QPen(QColor(LINE), 2))
         p.drawLine(round(self.x(self.tick)), 0, round(self.x(self.tick)), height)
@@ -200,7 +222,8 @@ class SheetMusic(QScrollArea):
         def work():
             try:
                 with self.lock:
-                    self.drawn.emit(score, sheet.pages(score, width))
+                    if score is self.shown:  # else another was asked for while this one waited, as when typing
+                        self.drawn.emit(score, sheet.pages(score, width))
             except Exception as e:  # shown in the view, in plain words
                 self.drawn.emit(score, e)
         threading.Thread(target=work, daemon=True).start()

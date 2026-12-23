@@ -99,3 +99,13 @@ def test_check_lists_problems(tmp_path, capsys):
     ]
     bad.write_text("no MML here")
     assert main(["check", str(bad)]) == 1
+
+
+def test_spots_say_where_each_command_is_and_what_is_in_force_after_it():
+    spots = []
+    text = "t90 o1l8.d4\nv12r>c"
+    read_part(text, spots)
+    assert [(text[s.at:s.end], s.start, s.stop) for s in spots] == [
+        ("t90", 0, 0), ("o1", 0, 0), ("l8.", 0, 0), ("d4", 0, 96), ("v12", 96, 96), ("r", 96, 168), (">", 168, 168),
+        ("c", 168, 240)]
+    assert spots[3][4:] == (1, "8.", 8) and spots[-1][4:] == (2, "8.", 12)

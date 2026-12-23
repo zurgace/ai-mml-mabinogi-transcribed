@@ -23,6 +23,10 @@ While building:
   test in game or in a running editor, then write the answer and its source into this spec.
 - No icons, images, UI text, translations or resource files from mmlTools. The editor may have the
   same kinds of views (piano roll, MML text, part tabs) but its own layout and look.
+- The window's layout follows 3MLE's for now (decided on 2026-12-23), since players coming from it, the
+  author first, know where things are. Only the arrangement and the keys: no 3MLE code, icons, pictures or
+  text. It was learned by running 3MLE 2 as a black box. The plan is to move away from it step by step:
+  a copy of a free program is no reason to use this one.
 - Third-party code may be used only under MIT, BSD, ISC, Apache-2.0, the Unlicense, or LGPL as a
   linked library, with its notice kept. GPL code is not copied in.
 - Game sound samples are not shipped (see [Sounds](#8-sounds)).
@@ -112,6 +116,8 @@ part; leaving the song part out gives each part a third of the melody limit more
 The notes are the source of truth. MML text is made from them by mabiscribe's `encode`, which
 already finds the shortest spelling. If the user types MML into a part, that text is kept exactly as
 written until a note in that part is changed in the piano roll; then the part is spelled again.
+Built: `Score.texts` holds each part's text for the window. Typing in a part reads its notes again from
+the text, and Save (`save_score(..., texts)`) and Copy keep the text as typed.
 
 `encode` writes a `v` before each note whose volume differs from the note before, so a saved file
 keeps the volumes it was opened with.
@@ -234,6 +240,17 @@ None. `.mmi` is the save format, so files keep working in other editors.
 - **MML text:** one box per part. Problems are underlined, with the reason shown on hover.
 - **Status:** characters per part against the chosen rank's limits, and the lowest rank that fits.
   Any part over its limit is shown in red.
+- **The window**, built: menus and buttons on top, then a tab per part, the instrument and Copy. Below, at
+  the left, the **Song** tab (what makes a score from a song, and the report) and the **Note list** tab;
+  at the right the notes, with the chosen part's box under them; at the bottom the status line, with what
+  is in force at the cursor (`t`, `o`, `v`, `l`), the line and character, and the first problem.
+  `Window.add_editor()` in `gui.py`; the box and the note list are in `editor.py`.
+  - The bars are drawn on dark grey, as 3MLE's, with a ruler that counts bars from 1 (3MLE counts from 0).
+    The part chosen in the tabs is thick and on top; the others are thin.
+  - Keys, as 3MLE's settings file has them: Space, Ctrl+Space (play from the cursor), Ctrl+Left and
+    Ctrl+Right (one bar), Alt+Left and Alt+Right (part), Ctrl+N, O, S and Ctrl+Shift+S. The box leaves
+    Space and Ctrl+arrows to the window, and Ctrl+Z too when it has no typing to undo (then it undoes the
+    last passage change).
 
 ### 7.2 Editing
 
@@ -244,6 +261,21 @@ None. `.mmi` is the save format, so files keep working in other editors.
   two notes at once.
 - Add, move and delete tempo changes, and change the time signature.
 - Undo and redo for every edit.
+- Built: **typing MML**. Each key press reads the part again (`read_part()`, which can also list where each
+  command is in the text and when it plays: `Spot`). In a song with 2,800 characters a part that takes
+  about 20 ms. Typing pauses the music and keeps the spot (`Player.change()`).
+  - While music plays, the note sounding is marked in the text; the cursor stays where the player left it.
+    Pausing, or clicking the notes, puts the cursor on that note.
+  - Typing over a version makes the score the player's own (`Window.by_hand`). The version stays as it was
+    in the Version list, the passage buttons rest, and picking another way waits for Run again: all of
+    them would take the place of the typing.
+  - Changes not saved are never dropped without asking: before opening, New, Run again, picking a version,
+    updating and closing (`may_replace()`).
+  - Save asks for another name when the file is one mabiscribe writes itself (`song.mmi` beside
+    `song.mid`), or when something in the file could not be read, such as a second track, since saving
+    would lose it.
+  - Copy copies the text as typed. Over the rank's limits, or with a note held across a tempo change
+    (`t90&`, open question 2), the notes are spelled again, then split into scrolls (`for_game()`).
 - Built so far: **passage edits**, for players who can't read notes. Pause where it sounds wrong;
   the passage is that bar and the one before it, shown as times. For the part chosen (the tune, the
   higher backing part, the low backing part): **Try another note** (the next note down; up for the
