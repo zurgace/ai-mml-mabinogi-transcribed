@@ -410,7 +410,7 @@ class Window(QMainWindow):
                            ("Type it again\tCtrl+Shift+Z", None, edit("redo")), None, ("Cut\tCtrl+X", None, edit("cut")), ("Copy\tCtrl+C", None, edit("copy")),
                            ("Paste\tCtrl+V", None, edit("paste")), None,
                            ("Select all\tCtrl+A", None, edit("selectAll")))),
-                ("&Track", (*((self.tabs.tabText(i), None, lambda i=i: self.tabs.setCurrentIndex(i)) for i in range(3)),
+                ("&Track", (*((self.tabs.tabText(i), None, lambda i=i: self.tabs.setCurrentIndex(i)) for i in range(len(TITLES))),
                             None, ("Part to the left", "Alt+Left", lambda: self.move_tab(-1)),
                             ("Part to the right", "Alt+Right", lambda: self.move_tab(1)))),
                 ("&Control", (("Play or pause\tSpace", None, self.play), ("Stop", None, self.stop),
@@ -433,6 +433,10 @@ class Window(QMainWindow):
                     buttons.append((action, does))
                     does = does.click
                 action.triggered.connect(lambda checked=False, does=does: does())
+            if title == "&Track":
+                self.part_rows = menu.actions()[:len(TITLES)]
+                for action in self.part_rows[3:]:  # the extra ones show with their tabs (show_code)
+                    action.setVisible(False)
             menu.aboutToShow.connect(lambda buttons=buttons: [a.setEnabled(b.isEnabled()) for a, b in buttons])
             menu.aboutToHide.connect(lambda buttons=buttons: [a.setEnabled(True) for a, _ in buttons])  # for its keys
 
@@ -458,6 +462,7 @@ class Window(QMainWindow):
             self.tabs.setCurrentIndex(0)
         for i in range(3, len(TITLES)):
             self.tabs.setTabVisible(i, i < len(texts))
+            self.part_rows[i].setVisible(i < len(texts))
         self.copy_six.setVisible(len(texts) > 3)
         self.copy_six.setEnabled(len(texts) > 3)
         for box, text in zip(self.codes, texts + [""] * (len(self.codes) - len(texts))):

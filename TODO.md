@@ -201,7 +201,9 @@ The items below keep to three rules:
     measurements behind it: docs/editor-spec.md, section 7, Six parts.
   - [x] Do held notes stop too soon? They do in the Mabi parts, so the extra parts play the rest of them.
   - [ ] Listen to it on a few real songs, next to Mabi parts and Full music.
-  - [ ] **Hear only this part** for Extra 1, 2 and 3. It offers only the three parts that passage edits change.
+  - [ ] **Hear only this part**, **Try another note** and **Leave it out here** for Extra 1, 2 and 3. They offer
+    only the first three parts. The branch `claude/project-thread-l7j8c2` has one way to do it (`MODE_PARTS` in
+    `passage.py`), with other part names.
   - [x] The command line and the tool: `--mode six`, and the text with all six in the report (`mml_six`).
   - [ ] Open a six-part `.mmi` file in MabiIcco, and hear whether both tracks play, at the right speed.
   - [ ] Split a long text with six parts, once a game that takes six says how much each part holds.
