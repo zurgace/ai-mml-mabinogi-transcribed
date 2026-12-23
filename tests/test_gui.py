@@ -308,11 +308,43 @@ def test_full_music_plays_every_note_and_copy_gives_the_mabi_parts(tmp_path):
     assert window.mode.currentText() == "Full music"  # the first way, unless the player picks another
     song = write_midi(tmp_path / "song.mid", [(0, 4, p) for p in (48, 55, 60, 64, 67)])
     assert "- Full music: you hear every note of the song." in run(window, song)
-    assert [[n.pitch for n in part] for part in window.heard.parts] == [[67], [64], [48], [60], [55]]
+    pitches = lambda: [[n.pitch for n in part] for part in window.heard.parts]  # noqa: E731
+    assert pitches() == [[67], [64], [48], [60], [55]]
     full = window.mml
+    window.passage = (1, 1)
+    window.show_passage()
+    for button, heard in ((window.leave, [[], [64], [48], [60], [55]]), (window.another, [[64], [60], [48], [55]])):
+        button.click()  # the note taken away is not heard as a grey one either
+        wait(window)
+        assert pitches() == heard
+        window.undo.click()
+        wait(window)
+        assert pitches() == [[67], [64], [48], [60], [55]] and window.mml == full
     window.mode.setCurrentIndex(1)  # Mabi parts: what the game plays, and what Copy copies either way
     assert "Full music" not in run(window, song)
     assert len(window.heard.parts) == 3 and window.mml == full and full.count(",") == 2
+
+
+def test_six_parts_adds_three_lines_and_copy_gives_the_mabi_parts(tmp_path):
+    window = Window()
+    song = write_midi(tmp_path / "song.mid", [(b, 1, p) for b in range(8) for p in (36, 48, 52, 55, 60, 64, 67)])
+    window.mode.setCurrentIndex(1)  # Mabi parts
+    run(window, song)
+    three, mml = window.heard.parts, window.mml
+    window.mode.setCurrentIndex(window.mode.findText("Six parts (not for Mabinogi)"))
+    assert "- Six parts: you hear up to six notes at once." in run(window, song)
+    assert window.heard.parts[:3] == three and window.mml == mml and mml.count(",") == 2
+    assert [{n.pitch for n in part} for part in window.heard.parts] == [{67}, {64}, {36}, {60}, {55}, {52}]  # not 48
+
+    window.passage = (1, 2)
+    window.show_passage()
+    window.leave.click()  # the tune, left out here: no other part may play it instead
+    wait(window)
+    assert not window.heard.parts[0] and all(n.pitch != 67 for part in window.heard.parts for n in part)
+    assert len(window.heard.parts) == 6
+
+    assert "Six parts" not in run(window, write_midi(tmp_path / "small.mid", [(0, 1, p) for p in (60, 64, 67)]))
+    assert len(window.heard.parts) == 3  # nothing left out, so nothing to add
 
 
 def test_another_way_is_heard_at_once_from_the_same_spot(tmp_path, monkeypatch):

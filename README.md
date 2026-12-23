@@ -40,16 +40,16 @@ window remembers your choice:
   bars are held longer. The keyboard at the left shows which piano key each row is, with each C
   named (C4 is the middle of a piano, the game's `o4c`), and the ruler at the top counts the bars. The
   part chosen in the tabs has thick bars, the others thin ones. Blue is the tune, purple the higher backing
-  part and orange the low one. Grey notes, with **Full music**, are the ones a score scroll leaves
-  out. Red notes are too high or too low for the instrument you chose: a red line marks where they
+  part and orange the low one. Grey notes, with **Full music** or **Six parts**, are ones a
+  score scroll leaves out. Red notes are too high or too low for the instrument you chose: a red line marks where they
   start, such as "Notes above this line are too high for the Violin". A green line shows where the
   music is and moves across as it plays, and the view turns the page to keep it in sight. It
   follows **The song you opened** too.
 - **As sheet music**, for players who read music: a staff for each part (Melody, Chord 1 and Chord
   2, as the score scroll names them), with the tempo, bar numbers, and notes tied across bar lines.
   The same green line stands on each note as it plays, and the view scrolls down to keep it in
-  sight. Notes the instrument can't play are red. With **Full music**, the notes a score scroll
-  leaves out are on staves of their own, named Other notes, under Chord 2. It is drawn by [verovio](https://www.verovio.org/) (LGPL). It has no key signature yet:
+  sight. Notes the instrument can't play are red. With **Full music** or **Six parts**, the notes a
+  score scroll leaves out are on staves of their own, named Other notes, under Chord 2. It is drawn by [verovio](https://www.verovio.org/) (LGPL). It has no key signature yet:
   every sharp is written beside its note.
 
 Click anywhere on the notes, in either view, to move the music there. If it's playing, it plays on
@@ -70,7 +70,8 @@ Something sounds wrong in one spot? Press **Pause** right after it. The window t
 passage as times, such as "the passage from 0:32 to 0:40", and lets you change it:
 
 - Choose which sound to change: **the tune**, **the higher backing part** or **the low backing
-  part** (the deepest notes). The backing parts are there with **Full music** and **Mabi parts**.
+  part** (the deepest notes). The backing parts are there with **Full music**, **Mabi parts** and
+  **Six parts**.
 - **Hear only this part**: tick it to hear the part you chose alone, and choose another part to
   hear that one instead. This way you can tell which part sounds wrong. Untick it to hear all the
   parts again. The music goes on from the same spot, and the time beside Play says "Only the tune
@@ -142,7 +143,9 @@ The window speaks plainly, for players who know no music:
   and the other notes are grey. **Mabi parts** plays only what the game plays: the tune and two
   backing parts under it. **Main tune only** plays just the tune you would hum. The choices ending
   in **notes moved to fit** move the red notes, the ones the instrument can't play, up or down to
-  the same note higher or lower, which it can play. Listen to a few.
+  the same note higher or lower, which it can play. **Six parts (not for Mabinogi)** plays up to six
+  notes at once, to hear how much fuller that sounds: the Mabi parts and three more, in grey. Copy
+  still copies only the Mabi parts. Listen to a few.
 - After a score is made, the window lists the steps to get it into the game (see
   [Getting it into the game](#getting-it-into-the-game)).
 - **Find on Musical Nexus** asks for the song's name (it guesses from the file name) and searches

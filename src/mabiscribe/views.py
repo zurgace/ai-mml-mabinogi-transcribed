@@ -11,7 +11,7 @@ from . import instruments, sheet
 from .midi import TPQN
 
 COLOURS = ("#4d8dff", "#c07af0", "#ff9a2e")  # the tune, the higher backing part, the low backing part
-OTHER = "#a8a8a8"  # Full music's other notes, which the game's three parts leave out
+OTHER = "#a8a8a8"  # Full music's and Six parts' other notes, which the game's three parts leave out
 OUT = "#ff4545"  # notes the instrument can't play, and the lines past which they are
 LINE = "#00b000"  # where the music is
 WHITE_ROW, BLACK_ROW, BEAT_LINE, BAR_LINE, RULER = "#646464", "#585858", "#4b4b4b", "#262626", "#d8d8d8"

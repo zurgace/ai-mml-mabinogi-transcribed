@@ -180,6 +180,8 @@ The items below keep to three rules:
   parts. Notes the instrument can't play are red, in both views, past a red line in the bars.
   - [ ] Try Full music with real recordings: a busy one can make many grey lines. Is it readable,
     and is it clear that Copy gives only the Mabi parts?
+  - [x] **Leave it out here** and **Try another note** change what Full music plays (fixed on
+    2026-12-23). The note they took away went on playing as a grey one.
 - [x] **Type notes, in a window laid out like 3MLE's.** Asked for on 2026-12-23: everyone has a computer
   keyboard, so typing `o1d4` for octave 1's d, a quarter note, is quick. Done on Linux:
   docs/editor-spec.md sections 7.1 and 7.2.
@@ -189,6 +191,28 @@ The items below keep to three rules:
   - [ ] Maybe: hear each note as it is typed; keep a copy of typing not saved yet, in case of a crash; the
     time signature, title and author of a typed score.
   - [ ] Windows, after Linux.
+- [ ] **Six-part scores.** Asked for on 2026-12-23: three notes at once is too few for music written for
+  two hands. Mabinogi stays at three parts; this is one more way to arrange a song, for games that hold
+  more. On a made-up two-hand piece, three parts kept 44% of the sound and six kept 89%.
+  - The first three parts stay exactly today's Mabi parts, and chords 3 to 5 come from the notes those
+    leave out. So passage edits work as they do now, and the first three parts still play in Mabinogi.
+  - [x] Step 1, hear it: one more way in the first list (`MODES` in `src/mabiscribe/gui.py`), last, called
+    **Six parts (not for Mabinogi)**. It works like Full music, but adds only three more lines, from
+    `Song.left_out`: a note a passage edit left out stays out. Copy still copies the Mabi parts.
+  - [ ] Listen to Mabi parts, Six parts and Full music on a few real songs. Go on only if six is clearly
+    better than three.
+  - [ ] While listening: do held notes stop too soon? Each extra line takes the highest note left
+    (`skyline()`), as the Mabi parts do. That cuts some held notes short, but on the made-up piece no
+    note was lost. Giving each note whole to a free line (`voices()`) lost 46 of 303.
+  - [ ] Step 2, write it: `MML@melody,chord1,chord2,chord3,chord4,chord5;`, always with all five commas.
+    A fourth part alone already means the song part, so the commas tell the two apart. `arrange()` in
+    `midi.py` gets a `six` mode. `encode()` and `clipboard()` in `mml.py` stop at three parts today, and
+    so do the character counts in `__init__.py` and `tool.py`. Composing ranks don't apply.
+  - [ ] Step 3, read it back: `read_mml()` takes six parts, and the window gets six tabs, colours and
+    sheet music names. `.mmi` and `.mne` hold only three parts, so a six-part score is saved as text.
+  - [ ] Tests: the first three parts match Mabi parts, a six-part text reads back the same, and
+    Mabinogi's output does not change (`test_examples_match_their_saved_output`).
+  - Not planned: any other number of parts, or more than one instrument in a score.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
   a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in
   `src/mabiscribe/passage.py` (also the tool schema's `edits`), so the model only fills in four
