@@ -20,10 +20,11 @@ from . import (Song, __version__, clock, compare, editor, fits, instruments, pas
                update)
 from .audio import AUDIO_INSTALL, EXTENSIONS, parse_time
 from .cli import summary
-from .midi import TPQN, skyline, voices
+from .midi import TPQN, skyline, uncovered, voices
 from .mml import RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits
 from .read import read_part
 from .score import TYPES, Score, check_file, read_score, read_text, save_mml, save_score, score_from
+from .sheet import TITLES
 from .views import COLOURS, PianoRoll, SheetMusic
 
 SONGS = (".mid", ".midi", *EXTENSIONS)
@@ -44,7 +45,8 @@ NEXT_STEPS = ("<b>Next, to play it in Mabinogi:</b><ol style='margin: 0'>"
 
 
 # The first list: its words, then how Song.arrange makes it (mode, fit), and which of the notes the score's
-# three parts leave out the window also plays and shows: "full" is all of them, "six" three more parts.
+# three parts leave out the window also plays and shows: "full" is all of them, "six" three more parts, each
+# with its own tab.
 MODES = (("Full music", "chords", False, "full"),
          ("Mabi parts", "chords", False, None),
          ("Mabi parts, notes moved to fit", "chords", True, None),
@@ -56,13 +58,18 @@ MODE_HELP = ("How to arrange the song. Full music: every note of the song, to he
              "Mabi parts: the three parts a score scroll holds, the tune and two parts under it, as the game "
              "plays them. Main tune only: one part, the tune you would hum. Notes moved to fit: the instrument "
              "can't play every note (those are red), so those move up or down to the same note higher or lower, "
-             "which it can play. Six parts: up to six notes at once, to hear how much fuller that sounds. Mabinogi "
-             "can't play it, so Copy copies only the Mabi parts. Try a few, and listen to which sounds best.")
+             "which it can play. Six parts: the Mabi parts and three softer ones that fill in the harmony, each in its "
+             "own tab. Mabinogi can't play six, so Copy copies only the Mabi parts. Try a few, and listen to which "
+             "sounds best.")
 EXTRA_NOTES = {
     "full": ("- Full music: you hear every note of the song. A score scroll plays at most three at once, so the "
              "grey notes are left out of what Copy copies. Pick Mabi parts to hear only what the game plays."),
-    "six": ("- Six parts: you hear up to six notes at once. Mabinogi plays at most three, so the grey notes are "
-            "left out of what Copy copies. Pick Mabi parts to hear only what the game plays.")}
+    "six": ("- Six parts: Extra 1, 2 and 3 play up to three more notes at once, a little softer. Mabinogi plays at "
+            "most three, so Copy leaves the extra parts out. Pick Mabi parts to hear only what the game plays.")}
+NO_EXTRAS = "- Six parts: the Mabi parts already play every note of this song, so the extra parts are empty."
+SIX_NEEDS_THE_SONG = ("- This is a finished score, so there are no other notes to make six parts from. To hear six "
+                      "parts, open the song itself: the recording, video or MIDI file.")
+EXTRA_VOLUME = 6  # of 15; the other parts play at 8, so the extra ones stay under them
 VIEWS = {"roll": "as bars beside a piano keyboard", "sheet": "as sheet music", "none": "no"}
 VIEW_HELP = ("Show the notes as bars beside a piano keyboard: each bar is a note, and a green line moves across "
              "as the music plays. Or as sheet music, for players who read music. Or not at all. Click the notes "
@@ -262,15 +269,17 @@ class Window(QMainWindow):
         self.run(path)  # checks the new score, so its problems and rank show
 
     def ask_where(self, title, name):
-        """Ask where to save a score: a path ending in .mmi or .mne, or None."""
+        """Ask where to save a score: a path ending in .mmi or .mne, or None. A name ending in .txt is for a
+        score with six parts, which only a text file holds."""
         start = self.path.parent if self.path else Path.home()
-        path, kind = QFileDialog.getSaveFileName(self, title, str(start / name),
+        six = name.endswith(".txt")
+        path, kind = QFileDialog.getSaveFileName(self, title, str(start / name), "Six parts, as text (*.txt)" if six else
                                                  "MabiIcco score (*.mmi);;Musical Nexus Editor file (*.mne)")
         if not path:
             return None
         path = Path(path)
-        if path.suffix.lower() not in TYPES:  # some file dialogs leave the extension off
-            path = path.with_name(path.name + (".mne" if "mne" in kind else ".mmi"))
+        if path.suffix.lower() not in ((".txt",) if six else TYPES):  # some file dialogs leave the extension off
+            path = path.with_name(path.name + (".txt" if six else ".mne" if "mne" in kind else ".mmi"))
             if path.exists():  # the dialog asked about overwriting the name without it, not this one
                 self.report.setPlainText(f"{path.name} already exists; try again and pick another name.")
                 return None
@@ -322,13 +331,15 @@ class Window(QMainWindow):
         for w in (QLabel("Show the notes:"), self.view):
             listen.addWidget(w)
 
-        self.tabs, self.codes, boxes = QTabBar(expanding=False), [editor.CodeBox() for _ in range(3)], QStackedWidget()
-        for i, (name, words) in enumerate((("Melody", "The tune: the part you would hum"),
-                                           ("Chord 1", "A part that plays under the tune: the higher one"),
-                                           ("Chord 2", "A part that plays under the tune: the low one"))):
+        self.tabs, self.codes, boxes = QTabBar(expanding=False), [editor.CodeBox() for _ in TITLES], QStackedWidget()
+        for i, (name, words) in enumerate(zip(TITLES, (
+                "The tune: the part you would hum", "A part that plays under the tune: the higher one",
+                "A part that plays under the tune: the low one",
+                *["More notes under the tune, a little softer. Not for Mabinogi, and Copy leaves it out"] * 3))):
             colour = QPixmap(12, 12)
             colour.fill(QColor(COLOURS[i]))
             self.tabs.addTab(QIcon(colour), name)
+            self.tabs.setTabVisible(i, i < 3)  # the extra ones show with Six parts (show_code)
             self.tabs.setTabToolTip(i, words + f". Its notes are this colour. (Alt+Left and Alt+Right change part)")
             box = self.codes[i]
             box.setAccessibleName(f"{name}, as MML")
@@ -441,7 +452,11 @@ class Window(QMainWindow):
         texts = self.heard.texts if self.heard is not None else ["", "", ""]
         self.unsaved = False
         self.reads = [read_code(text) for text in texts]
-        for box, text in zip(self.codes, texts):
+        if self.tabs.currentIndex() >= len(texts):  # an extra part's tab, about to be hidden
+            self.tabs.setCurrentIndex(0)
+        for i in range(3, len(TITLES)):
+            self.tabs.setTabVisible(i, i < len(texts))
+        for box, text in zip(self.codes, texts + [""] * (len(self.codes) - len(texts))):
             box.blockSignals(True)  # typed() is for the player's own changes
             box.setPlainText(text)
             box.blockSignals(False)
@@ -456,7 +471,7 @@ class Window(QMainWindow):
         self.reads[i] = read_code(text)
         tempos = sorted((t for read in self.reads for t in read[1]), key=lambda t: t[0])
         self.set_typed(replace(old, texts=[text if j == i else t for j, t in enumerate(old.texts)],
-                               parts=[read[0] for read in self.reads] + old.parts[3:],
+                               parts=[read[0] for read in self.reads] + old.parts[len(self.reads):],
                                tempos=list(dict.fromkeys(tempos))))
         spot = editor.spot_before(self.reads[i][3], self.codes[i].textCursor().position())
         self.roll.see(spot.start if spot else 0)
@@ -497,11 +512,15 @@ class Window(QMainWindow):
         i, cursor = self.tabs.currentIndex(), self.code.textCursor()
         lengths = [len(editor.clean(box.toPlainText())) for box in self.codes]
         rank, without_song = self.chosen_rank(), bool(self.heard and self.heard.exclude_song)
-        limit = rank_limits(rank, without_song)[i] if rank else None
-        lowest = lowest_rank(lengths, without_song)
-        self.chars.setText(f"Characters: {lengths[i]}{f' of {limit}' if rank else ''}, "
-                           + (f"the score fits rank {lowest}" if lowest else "too long for one scroll at any rank"))
-        self.chars.setStyleSheet("color: #d00000" if (rank and lengths[i] > limit) or not lowest else "")
+        if i < 3:
+            limit = rank_limits(rank, without_song)[i] if rank else None
+            lowest = lowest_rank(lengths, without_song)
+            self.chars.setText(f"Characters: {lengths[i]}{f' of {limit}' if rank else ''}, "
+                               + (f"the score fits rank {lowest}" if lowest else "too long for one scroll at any rank"))
+            self.chars.setStyleSheet("color: #d00000" if (rank and lengths[i] > limit) or not lowest else "")
+        else:
+            self.chars.setText(f"Characters: {lengths[i]} (an extra part, not for Mabinogi)")
+            self.chars.setStyleSheet("")
         spot = editor.spot_before(self.reads[i][3], cursor.position())
         speed = next((bpm for t, bpm in reversed(self.heard.tempos if self.heard else [])
                       if t <= (spot.stop if spot else 0)), 120)
@@ -519,7 +538,7 @@ class Window(QMainWindow):
         self.code.setFocus()
 
     def move_tab(self, by):
-        self.tabs.setCurrentIndex((self.tabs.currentIndex() + by) % self.tabs.count())
+        self.tabs.setCurrentIndex((self.tabs.currentIndex() + by) % len(self.reads))
 
     def move_bar(self, by):
         """Move the music to the bar line before or after."""
@@ -550,7 +569,7 @@ class Window(QMainWindow):
         """The game's MML for a typed or opened score, as a list: one text, or one for each scroll when it is
         too long for the player's rank. The text is as typed, unless a shorter spelling makes it fit."""
         score, rank = self.heard, self.chosen_rank()
-        texts, parts = [editor.clean(t) for t in score.texts], score.parts[:3]
+        texts, parts = [editor.clean(t) for t in score.texts[:3]], score.parts[:3]
         limits = rank_limits(rank, score.exclude_song) if rank else None
         tied = any(re.search(r"t\d+&", t, re.I) for t in texts)  # how files keep a note across a change of speed
         if not tied and (not limits or fits(texts, limits)):
@@ -634,7 +653,8 @@ class Window(QMainWindow):
             return False
         path = self.file
         if ask or path is None:
-            name = f"{self.path.stem}-edited.mmi" if self.path else "song.mmi"
+            kind = ".txt" if self.heard.named > 3 else ".mmi"
+            name = f"{self.path.stem}-edited{kind}" if self.path else f"song{kind}"
             path = self.ask_where("Save the score as", name)
             if path is None:
                 return False
@@ -1095,15 +1115,20 @@ class Window(QMainWindow):
                     self.file = path if whole and not song_beside(path) else None
                 else:
                     self.heard = score_from(read_text(path), path.stem)
+                if arranging["extra"] == "six" and self.heard.named == 3:
+                    lines = lines + [SIX_NEEDS_THE_SONG]
                 self.finished.emit(lines, None)
         except Exception as e:  # any failure is shown in the window, in plain words, rather than lost
             self.finished.emit(plain_error(path, e), None)
 
     def lines(self, report):
-        """The report's lines for the score heard, with what the window adds: the grey notes, and the red ones."""
+        """The report's lines for the score heard, with what the window adds: the notes past the three parts,
+        and the red ones."""
         lines = summary(report)
-        if len(self.heard.parts) > 3:  # Full music or Six parts, with notes the three parts leave out
+        if any(self.heard.parts[3:]):  # Full music or Six parts, with notes the three parts leave out
             lines.append(EXTRA_NOTES[self.arranging["extra"]])
+        elif self.arranging["extra"] == "six":
+            lines.append(NO_EXTRAS)
         inst = instruments.instrument(self.heard.program)
         if not self.arranging["fit"] and any(not inst.low <= n.pitch <= inst.high
                                              for part in self.heard.parts[:3] for n in part if n.volume):
@@ -1603,7 +1628,8 @@ class Window(QMainWindow):
 def arrange(song, arranging, edits):
     """Arrange the song with the window's choices: (report, the score Play plays). Full music adds the notes
     the score's three parts leave out, as more parts that only the window plays and shows. Six parts adds three
-    more at most, each picked as the higher backing part is: the highest note left at each moment."""
+    parts with their own text, each picked as the low backing part is: the lowest note left at each moment, a
+    note the parts before it cut short included. Why so: docs/editor-spec.md, section 7, Six parts."""
     options = dict(arranging)
     extra = options.pop("extra")
     report = song.arrange(**options, edits=list(edits))
@@ -1612,10 +1638,13 @@ def arrange(song, arranging, edits):
     if extra == "full":
         score.parts += voices(song.left_out)
     elif extra == "six":
-        rest = song.left_out
-        while rest and len(score.parts) < 6:
-            line, rest = skyline(rest)
-            score.parts.append(line)
+        rest, extras = uncovered(song.spare, *score.parts), []
+        for _ in TITLES[3:]:
+            line, _ = skyline(rest, top=False)
+            rest = uncovered(rest, line)
+            extras.append([replace(n, volume=EXTRA_VOLUME) for n in line])
+        score.parts += extras
+        score.texts += encode(extras)[0]  # apart from the Mabi parts, so that those keep every change of speed
     return report, score
 
 

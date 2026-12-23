@@ -52,7 +52,7 @@ class CodeBox(QPlainTextEdit):
     """One part's MML, to type in. show_marks() underlines the problems and marks what is playing.
 
     Space, and Ctrl with the arrow keys, are left to the window: they play and move the music, as MML needs
-    no spaces. So is Ctrl+Z when there is no typing to undo, for the passage buttons. A whole MML@...; pasted here has all three parts, so it is sent as `pasted` instead.
+    no spaces. So is Ctrl+Z when there is no typing to undo, for the passage buttons. A whole MML@...; pasted here has all the parts, so it is sent as `pasted` instead.
     """
     pasted = Signal(str)
 

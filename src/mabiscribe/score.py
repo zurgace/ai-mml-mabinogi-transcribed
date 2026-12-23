@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import instruments
 from .mml import encode, write_mmi, write_mne
-from .read import check, read_mml, report_lines
+from .read import SIX_NAMES, check, read_mml, report_lines
 
 TYPES = (".mmi", ".mne")
 MMI_KEYS = {"version", "title", "author", "time", "tempo", "mml-track", "name", "program", "songProgram",
@@ -14,7 +14,8 @@ MMI_KEYS = {"version", "title", "author", "time", "tempo", "mml-track", "name", 
 
 @dataclass
 class Score:
-    """One score scroll: the parts are melody, chord 1 and chord 2, each a list of Notes."""
+    """One score scroll: the parts are melody, chord 1 and chord 2, each a list of Notes. In the window, more
+    parts may follow: the three extra ones of Six parts, or Full music's other notes, which have no text."""
     title: str = ""
     author: str = ""
     beat: tuple = (4, 4)
@@ -24,6 +25,11 @@ class Score:
     program: int = 21  # the instrument; 21 is Piano in both .mmi and .mne
     exclude_song: bool = False  # the score leaves the song part out, which gives the parts more characters
     texts: list = None  # each part's MML as the window's typing boxes show it; None when nobody asked for it
+
+    @property
+    def named(self):
+        """How many parts have a name and a text: 6 with Six parts, else 3."""
+        return max(3, len(self.texts or ()))
 
 
 def read_text(path):
@@ -135,12 +141,17 @@ def _number(fields, key, default, problems):
 
 def save_score(score, path, texts=None):
     """Save as .mmi or .mne, by the file name. Raises ValueError if a note length has no MML spelling.
+    Those hold only the game's three parts, so a score with six is saved as text (.txt), which score_from() reads.
 
     texts: each part's MML as the player typed it, saved as it is instead of spelled again.
     """
     path = Path(path)
     texts = texts or encode(score.parts, score.tempos, game=False)[0]
-    if path.suffix.lower() == ".mne":
+    if len(texts) == len(SIX_NAMES):
+        if path.suffix.lower() != ".txt":
+            raise ValueError(f"a score with six parts must be saved as .txt, not {path.name}")
+        path.write_text("MML@" + ",".join(texts) + ";\n", encoding="utf-8")
+    elif path.suffix.lower() == ".mne":
         write_mne(path, texts, score.title, score.beat, score.author, score.program)
     elif path.suffix.lower() == ".mmi":
         write_mmi(path, texts, score.tempos, score.title, score.beat, score.exclude_song, score.author,
@@ -175,8 +186,9 @@ def score_from(text, title=""):
     if not block:
         raise ValueError("there is no MML@ text in it")
     read = read_mml(block.group())
-    return Score(title, tempos=list(dict.fromkeys(read.tempos)), parts=(read.parts + [[], [], []])[:3],
-                 texts=(read.texts + ["", "", ""])[:3])
+    n = len(SIX_NAMES) if len(read.texts) == len(SIX_NAMES) else 3
+    return Score(title, tempos=list(dict.fromkeys(read.tempos)), parts=(read.parts + [[], [], []])[:n],
+                 texts=(read.texts + ["", "", ""])[:n])
 
 
 def check_file(path, exclude_song=False):

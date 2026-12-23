@@ -53,8 +53,9 @@ REQUEST_SCHEMA = {
                    "minItems": 1, "maxItems": 3,
                    "description": "Split the song into scrolls that each fit these character limits: "
                                   "melody, chord 1, chord 2. Not with rank."},
-        "grid": {"type": "integer", "enum": list(LENGTHS), "default": 16,
-                 "description": "Snap notes to 1/grid notes. 48 keeps triplets."},
+        "grid": {"type": "integer", "enum": list(LENGTHS),
+                 "description": "Snap notes to 1/grid notes. 48 keeps triplets. Default: 16, or 32 for a recording "
+                                "with fast notes over a slow beat."},
         "melody_track": {"type": ["integer", "null"], "minimum": 0,
                          "description": "Take the melody from this MIDI track, or with separate this "
                                         "stem (1 vocals, 2 other, 3 bass). The report lists tracks."},

@@ -7,7 +7,7 @@ from mabiscribe.cli import main
 from mabiscribe.midi import Note, arrange, read_midi
 from mabiscribe.mml import encode
 from mabiscribe.read import read_mml
-from mabiscribe.score import Score, read_score, save_mml, save_score
+from mabiscribe.score import Score, read_score, save_mml, save_score, score_from
 from test_mabiscribe import EXAMPLES, write_midi
 
 
@@ -113,6 +113,15 @@ def test_broken_files_are_problems_not_failures(tmp_path):
         read_score(tmp_path / "s.mid")
     with pytest.raises(ValueError):
         save_score(score, tmp_path / "s.txt")
+
+
+def test_six_parts_are_saved_only_as_text(tmp_path):
+    six = score_from("MML@c,d,e,f,g,a;")
+    assert six.named == 6 and [p[0].pitch for p in six.parts] == [60, 62, 64, 65, 67, 69]
+    with pytest.raises(ValueError, match="must be saved as .txt"):  # its fourth part is the song part there
+        save_score(six, tmp_path / "s.mmi", six.texts)
+    save_score(six, tmp_path / "s.txt", six.texts)
+    assert (tmp_path / "s.txt").read_text() == "MML@c,d,e,f,g,a;\n"
 
 
 def test_check_takes_the_song_part_setting_from_the_file(tmp_path, capsys):

@@ -191,27 +191,19 @@ The items below keep to three rules:
   - [ ] Maybe: hear each note as it is typed; keep a copy of typing not saved yet, in case of a crash; the
     time signature, title and author of a typed score.
   - [ ] Windows, after Linux.
-- [ ] **Six-part scores.** Asked for on 2026-12-23: three notes at once is too few for music written for
+- [ ] **Six-part scores.** In the window since 2026-12-23. Asked for on 2026-12-23: three notes at once is too few for music written for
   two hands. Mabinogi stays at three parts; this is one more way to arrange a song, for games that hold
   more. On a made-up two-hand piece, three parts kept 44% of the sound and six kept 89%.
   - The first three parts stay exactly today's Mabi parts, and chords 3 to 5 come from the notes those
     leave out. So passage edits work as they do now, and the first three parts still play in Mabinogi.
-  - [x] Step 1, hear it: one more way in the first list (`MODES` in `src/mabiscribe/gui.py`), last, called
-    **Six parts (not for Mabinogi)**. It works like Full music, but adds only three more lines, from
-    `Song.left_out`: a note a passage edit left out stays out. Copy still copies the Mabi parts.
-  - [ ] Listen to Mabi parts, Six parts and Full music on a few real songs. Go on only if six is clearly
-    better than three.
-  - [ ] While listening: do held notes stop too soon? Each extra line takes the highest note left
-    (`skyline()`), as the Mabi parts do. That cuts some held notes short, but on the made-up piece no
-    note was lost. Giving each note whole to a free line (`voices()`) lost 46 of 303.
-  - [ ] Step 2, write it: `MML@melody,chord1,chord2,chord3,chord4,chord5;`, always with all five commas.
-    A fourth part alone already means the song part, so the commas tell the two apart. `arrange()` in
-    `midi.py` gets a `six` mode. `encode()` and `clipboard()` in `mml.py` stop at three parts today, and
-    so do the character counts in `__init__.py` and `tool.py`. Composing ranks don't apply.
-  - [ ] Step 3, read it back: `read_mml()` takes six parts, and the window gets six tabs, colours and
-    sheet music names. `.mmi` and `.mne` hold only three parts, so a six-part score is saved as text.
-  - [ ] Tests: the first three parts match Mabi parts, a six-part text reads back the same, and
-    Mabinogi's output does not change (`test_examples_match_their_saved_output`).
+  - [x] In the window: **Six parts (not for Mabinogi)**, last in the first list, with a tab, a text, a colour
+    and a staff for each part. Saved as text and opened again. How the extra parts are picked, and the
+    measurements behind it: docs/editor-spec.md, section 7, Six parts.
+  - [x] Do held notes stop too soon? They do in the Mabi parts, so the extra parts play the rest of them.
+  - [ ] Listen to it on a few real songs, next to Mabi parts and Full music.
+  - [ ] **Hear only this part** for Extra 1, 2 and 3. It offers only the three parts that passage edits change.
+  - [ ] The command line and the tool: a `six` mode for `arrange()` in `midi.py`, and its text in the report.
+    Composing ranks don't apply.
   - Not planned: any other number of parts, or more than one instrument in a score.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
   a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in
@@ -253,6 +245,12 @@ takes the highest instrument notes. The report says in which bars. The code is `
 
 ## Open problems
 
+- [ ] With `--separate`, the tune is still wrong for part of the singing. On one minute each of five pop songs,
+  compared with the pitch of the vocals stem, the right note plays 69 to 75% of the time (50 to 69% before
+  2026-12-23), a wrong one 11 to 19%, and none 9 to 19%. A pitch tracker for one voice on the vocals stem may do
+  better than Basic Pitch, which listens for many notes at once.
+- [ ] Recordings with fast notes now make about 1.6 times as much text, so they need more scrolls. If that puts
+  players off, join notes over gaps of a 1/32 note: it saved about 10%, for 1 to 5% more wrong moments.
 - [ ] Without `--separate`, the melody is the highest note at each moment, so the singer gets lost
   under higher instruments. If that matters, try an audio model that picks out the lead line in a
   mix (melody extraction), not an LLM.

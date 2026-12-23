@@ -18,6 +18,9 @@ EXTENSIONS = (*NATIVE, ".opus", ".m4a", ".webm", ".mkv", ".mp4")  # the rest go 
 STEMS = ("vocals", "other", "bass")  # the Demucs stems that have pitch; drums are left out
 FAINT = 0.6  # notes heard this much less surely than the median are mostly noise
 QUIET = 0.05  # a stem this much quieter than the mix during a note is only other instruments bleeding in
+SHORTEST = 60  # ms: the shortest sung note to hear; Basic Pitch's own 128 misses fast singing
+UNSURE = (0.4, 0.25)  # onset and frame thresholds for notes heard less surely; Basic Pitch's own are 0.5 and 0.3
+HOLD = 1.3  # another voice must be this much stronger to take over from the one being sung
 OVERTONES = {12, 19, 24, 28, 31, 34, 36}  # harmonics 2 to 8, in semitones above the note
 # Basic Pitch goes in without its dependencies: they pull in TensorFlow, which breaks on new Pythons.
 AUDIO_INSTALL = "pip install '.[audio]' && pip install --no-deps basic-pitch==0.4.0 (in the mabiscribe folder)"
@@ -29,17 +32,20 @@ def read_audio(path, separate=False, start=None, end=None, timing=None):
     start and end, in seconds, keep only that part of the recording (see readable).
     timing: a dict to fill with where the notes are in the recording, for hearing it at the same
     spot as the score (compare.song_times): the beats in seconds from `start`, the ticks the notes
-    were moved back by to start on a beat ("shift"), and `start`.
+    were moved back by to start on a beat ("shift"), and `start`. Also "unsure": notes of the instruments
+    (or of the whole recording, without separate) heard less surely, for the window's Six parts.
 
     Every beat librosa finds becomes a quarter note, so notes keep to the music's own beat even
     where the recording speeds up or slows down. The tempo is the average beat. Each track also
-    counts the "faint" notes left out (see clean and, for stems, audible).
+    counts the "faint" notes left out (see clean and, for stems, audible). The vocals stem gives two
+    tracks: the singer's own line, and the voices around it (see one_voice), which come last.
     """
     try:
         import librosa
         logging.disable(logging.WARNING)  # Basic Pitch warns about each model runtime that is missing
         try:
             from basic_pitch.inference import predict
+            from basic_pitch.note_creation import model_output_to_notes
         finally:
             logging.disable(logging.NOTSET)
     except ImportError as e:
@@ -57,25 +63,35 @@ def read_audio(path, separate=False, start=None, end=None, timing=None):
         beats = librosa.beat.beat_track(onset_envelope=onsets, sr=sr, units="time")[1].tolist()
 
         mix = librosa.feature.rms(y=y)[0]
-        heard = []
+        heard, unsure = [], []
         for name, file in split_stems(path, folder) if separate else [("audio", path)]:
             with contextlib.redirect_stdout(io.StringIO()):  # Basic Pitch prints its progress
-                events = predict(str(file))[2]
-            kept = events
+                output, _, events = predict(str(file), **({"minimum_note_length": SHORTEST} if name == "vocals" else {}))
+            keep = clean
             if separate:  # bleed goes first, so that clean's median is of the stem's own notes
-                stem = librosa.load(str(file), sr=sr, mono=True)[0]
-                kept = audible(kept, librosa.feature.rms(y=stem)[0], mix)
-            heard.append((name, clean(kept), len(events)))
+                rms = librosa.feature.rms(y=librosa.load(str(file), sr=sr, mono=True)[0])[0]
+                keep = lambda events, rms=rms: clean(audible(events, rms, mix))  # noqa: E731
+            heard.append((name, keep(events), len(events)))
+            if name in ("audio", "other"):
+                unsure = keep(model_output_to_notes(output, *UNSURE)[1])
+        if separate:
+            name, sung, total = heard[0]
+            line, around = one_voice(sung)
+            heard[0] = (name, line, len(line) + total - len(sung))
+            heard.append(("backing vocals", around, len(around)))
 
     tick, bpm = beat_clock(beats)
     found = [(tick(s), tick(e), int(p), i) for i, (_, events, _) in enumerate(heard, 1) for s, e, p, *_ in events]
     # Start on the beat of the first note; up to a 32nd early still counts as on it.
     shift = (min((n[0] for n in found), default=0) + TPQN / 8) // TPQN * TPQN
-    notes = [Note(max(0, round(s - shift)), max(0, round(e - shift)), p, i) for s, e, p, i in found]
+    def note(s, e, p, i):
+        return Note(max(0, round(s - shift)), max(0, round(e - shift)), p, i)
+    notes = [note(*n) for n in found]
     tracks = [{"index": i, "name": name, "notes": len(events), "faint": total - len(events)}
               for i, (name, events, total) in enumerate(heard, 1)]
     if timing is not None:
-        timing.update(beats=beats, shift=shift, start=start or 0)
+        timing.update(beats=beats, shift=shift, start=start or 0,
+                      unsure=[note(tick(s), tick(e), int(p), 0) for s, e, p, *_ in unsure])
     return notes, [(0, bpm)], (4, 4), tracks
 
 
@@ -210,6 +226,29 @@ def clean(events):
     events = [n for n in events if not overtone(n)]
     floor = FAINT * statistics.median(e[3] for e in events) if events else 0
     return [e for e in events if e[3] >= floor]
+
+
+def one_voice(events):
+    """The singer's own line out of the vocals' notes, and the notes of the voices around it: (line, around).
+
+    Where notes overlap, the strongest is the singer's. The highest is often a harmony, or an overtone.
+    around holds the notes the line has nothing of. events are as in clean().
+    """
+    cuts = sorted({t for e in events for t in e[:2]})
+    line, last, sung = [], None, set()  # last: the event the line's last note comes from
+    for a, b in zip(cuts, cuts[1:]):
+        on = [e for e in events if e[0] <= a and e[1] >= b]
+        if not on:
+            last = None
+            continue
+        best = max(on, key=lambda e: e[3] * (HOLD if e is last else 1))
+        if best is last:
+            line[-1] = (line[-1][0], b, *best[2:])
+        else:
+            line.append((a, b, *best[2:]))
+        last = best
+        sung.add(id(best))
+    return line, [e for e in events if id(e) not in sung]
 
 
 def audible(events, stem, mix, frames_per_s=22050 / 512):

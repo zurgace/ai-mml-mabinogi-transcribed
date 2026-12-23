@@ -13,7 +13,7 @@ __version__ = "0.0.1"  # the same as pyproject.toml's; the window compares it wi
 __all__ = ["convert", "Song"]
 
 
-def convert(input_path, output_path=None, mode="melody", rank=None, limits=None, grid=16,
+def convert(input_path, output_path=None, mode="melody", rank=None, limits=None, grid=None,
             melody_track=None, title=None, exclude_song=False, separate=False, instrument=None,
             start=None, end=None, edits=None):
     """Convert a MIDI or audio file into a MabiIcco score (.mmi) and return a JSON-ready report.
@@ -36,7 +36,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     that fits has one, the output itself. "mml" is the first scroll's MML, so it always fits the
     limits; "chars" and "min_rank" are the whole song's. "song_times" pairs the score's ticks with
     seconds into the input file, to hear it at the same spot (see compare.song_times).
-    grid: snap notes to 1/grid notes (16 = sixteenths; 48 keeps triplets).
+    grid: snap notes to 1/grid notes (16 = sixteenths; 48 keeps triplets). Default: 16, or 32 for a
+    recording with a beat slower than 120 where more than 1 in 50 notes is too short for sixteenths.
     melody_track: the MIDI track, or stem with separate, to take the melody from (see "tracks" in
     the report). Without it, a MIDI track named as the singer or the tune, such as "Vocal" or
     "Melody", is taken, and the other tracks fill in where it is silent for a bar or more (see
@@ -66,7 +67,7 @@ def check_options(out, mode, grid, rank, limits, edits):
         raise ValueError("the output file must end in .mmi (MabiIcco) or .mne (Musical Nexus Editor)")
     if mode not in ("melody", "chords"):
         raise ValueError("mode must be 'melody' or 'chords'")
-    if grid not in LENGTHS:
+    if grid is not None and grid not in LENGTHS:
         raise ValueError(f"grid must be one of {', '.join(map(str, LENGTHS))}")
     if rank is not None and limits:
         raise ValueError("give rank or limits, not both")
@@ -84,8 +85,9 @@ class Song:
     again (another mode, rank, instrument or passage edit) without hearing it again.
 
     notes, tempos, beat and tracks are what read_midi() or read_audio() returned. See convert() for
-    the arguments. left_out holds the notes the last arrange() gave no part, for the window's Full music and
-    Six parts, without the notes a passage edit took away.
+    the arguments. left_out holds the notes the last arrange() gave no part, for the window's Full music,
+    and spare those that Six parts may play, both without the notes a passage edit took away. unsure holds
+    a recording's notes heard less surely, which only spare gets.
     """
 
     def __init__(self, input_path, melody_track=None, separate=False, start=None, end=None):
@@ -122,9 +124,10 @@ class Song:
             if self.melody:
                 melody_track, self.fill = self.melody["track"], True
         self.notes, self.tempos, self.beat, self.tracks = notes, tempos, beat, tracks
+        self.unsure = self.timing.pop("unsure", [])
         self.melody_track = melody_track
 
-    def arrange(self, output_path=None, mode="melody", rank=None, limits=None, grid=16, title=None,
+    def arrange(self, output_path=None, mode="melody", rank=None, limits=None, grid=None, title=None,
                 exclude_song=False, instrument=None, edits=None, fit=True):
         """Arrange, fit the instrument, split into scrolls and write; returns convert()'s report.
 
@@ -140,12 +143,17 @@ class Song:
         if rank is not None:
             key = next(k for k in RANK_LIMITS if k.upper() == str(rank).upper())
             limits = list(rank_limits(key, exclude_song))
+        if grid is None:
+            step = TPQN // 4
+            fast = sum(round(n.end / step) <= round(n.start / step) for n in self.notes)  # lost at sixteenths
+            # self.timing: a recording. A fast song's beat is often heard at half its speed.
+            grid = 32 if self.timing and self.tempos[0][1] < 120 and fast * 50 > len(self.notes) else 16
         part, heard, beat, tempos, tracks = self.part, self.heard, self.beat, self.tempos, self.tracks
         melody = dict(self.melody) if self.melody else None  # the report's copy: "silent" is added below
 
         parts, tempos, log = arrange(self.notes, tempos, mode, TPQN * 4 // grid, self.melody_track, beat,
-                                     self.fill, edits)
-        self.left_out = log.pop("left_out")
+                                     self.fill, edits, self.unsure)
+        self.left_out, self.spare = log.pop("left_out"), log.pop("spare")
         inst = instruments.instrument(21 if instrument is None else instrument)
         parts, moved = instruments.fit(parts, inst) if instrument is not None and fit else (parts, 0)
         texts, splits = encode(parts, tempos)

@@ -83,8 +83,7 @@
             48,
             64
           ],
-          "default": 16,
-          "description": "Snap notes to 1/grid notes. 48 keeps triplets."
+          "description": "Snap notes to 1/grid notes. 48 keeps triplets. Default: 16, or 32 for a recording with fast notes over a slow beat."
         },
         "melody_track": {
           "type": [
