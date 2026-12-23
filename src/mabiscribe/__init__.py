@@ -192,7 +192,7 @@ class Song:
                 "bars": [1, bars], "start_s": 0.0, "end_s": round(seconds(end, tempos), 1)})
 
         chars = [len(t) for t in texts]
-        six = {"mml_six": clipboard_six(texts)} if mode == "six" else {}
+        six = {"mml_six": clipboard_six(encode(parts, tempos, game=False)[0])} if mode == "six" else {}
         silent = [span(s, min(e, end), bar, tempos) for s, e in log.get("filled", ()) if s < end]
         changes = [
             part,

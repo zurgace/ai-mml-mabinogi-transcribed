@@ -209,7 +209,8 @@ def encode(parts, tempos=(), game=True):
     them are spelled apart, without the tempo changes, so the first three stay the same, letter for letter.
 
     game=True: what the game reads, each tempo change in one part (see place).
-    game=False: what editors save, every tempo change in the melody.
+    game=False: what editors save, every tempo change in the melody. Also for a game that takes six parts,
+    where a note held across a change goes on sounding.
     """
     if len(parts) > 3:
         texts, splits = encode(parts[:3], tempos, game)

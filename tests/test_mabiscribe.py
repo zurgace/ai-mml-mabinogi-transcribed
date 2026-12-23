@@ -100,6 +100,13 @@ def test_extra_parts_play_the_rest_of_held_notes_and_nothing_an_edit_took_away()
     assert six([{"first": 1, "last": 1, "part": "melody", "choice": "leave_out"}])[3:] == [more, [], []]
 
 
+def test_six_parts_hold_a_note_across_a_change_of_speed(tmp_path):
+    report = convert(write_midi(tmp_path / "s.mid", [(0, 4, p) for p in (48, 67, 76)], tempos=[(0, 100), (2, 60)]),
+                     mode="six")
+    assert report["mml_six"] == "MML@t100>e2t60&e2,g1,,<c1,,;"
+    assert report["mml"] == "MML@t100>e2t60v0e2,g1,<c1;"  # all Mabinogi can do: the rest of it is silent
+
+
 def test_six_mode_adds_three_parts_and_leaves_the_mabi_parts_alone(tmp_path, capsys):
     song = write_midi(tmp_path / "s.mid", [(b, 1, p) for b in range(32) for p in (36, 43, 48, 52, 55, 60, 64)],
                       tempos=[(0, 90), (5.5, 140)])

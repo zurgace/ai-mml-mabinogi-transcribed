@@ -366,6 +366,10 @@ def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
     assert not window.heard.parts[0] and all(n.pitch != 67 for part in window.heard.parts for n in part)
     assert len(window.heard.parts) == 6
 
+    slows = write_midi(tmp_path / "slows.mid", [(0, 4, p) for p in (48, 67, 76)], tempos=[(0, 100), (2, 60)])
+    run(window, slows)
+    assert window.heard.texts[0] == "t100>e2t60&e2" and window.mml == "MML@t100>e2t60v0e2,g1,<c1;"
+
     small = write_midi(tmp_path / "small.mid", [(0, 1, p) for p in (60, 64, 67)])
     assert "so the extra parts are empty." in run(window, small)
     assert not any(window.heard.parts[3:])

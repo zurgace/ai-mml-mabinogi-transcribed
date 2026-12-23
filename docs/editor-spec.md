@@ -315,7 +315,8 @@ None. `.mmi` is the save format, so files keep working in other editors.
     - **Copy all six parts** (`clipboard_six()`), and `mml_six` in the report, give one text for a game that takes
       six: `MML@melody,chord 1,extra 3,chord 2,extra 1,extra 2;`, always with all five commas. The three high parts
       come first and then the three low ones, so that game can tell them apart (`SIX_ORDER` in `mml.py`).
-      `read_mml()` puts them back in the tabs' order. A text with four parts is Mabinogi's three and the song part.
+      A note held across a change of speed is tied there, as in files, so it goes on sounding: `v0` is only for
+      Mabinogi. `read_mml()` puts the parts back in the tabs' order. A text with four parts is Mabinogi's three and the song part.
     - Ranks, limits and scrolls are about the first three parts. A long text with six is not split.
     - An opened score has no other notes, so there it stays at three parts, and the report says why.
   - The notes a song was read as are kept (`Song` in `__init__.py`), so an edit arranges, fits the
