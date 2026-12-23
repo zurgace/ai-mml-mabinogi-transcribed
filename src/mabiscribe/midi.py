@@ -122,11 +122,32 @@ def skyline(notes, top=True):
     return line, rest
 
 
+def uncovered(notes, *lines):
+    """What the lines leave unplayed of these notes: the notes, or the pieces of them, at times when no line
+    sounds that pitch."""
+    busy = {}
+    for n in sorted((n for line in lines for n in line), key=lambda n: n.start):
+        busy.setdefault(n.pitch, []).append(n)
+    out = []
+    for n in notes:
+        at = n.start
+        for m in busy.get(n.pitch, []):
+            if m.start >= n.end:
+                break
+            if at < m.start:
+                out.append(replace(n, start=at, end=m.start))
+            at = max(at, m.end)
+        if at < n.end:
+            out.append(replace(n, start=at))
+    return out
+
+
 def pick(notes, top, edits, bar):
     """One part's line, as skyline() picks it, changed by this part's passage edits (see passage.py).
 
-    Returns (line, leftover, left_out): leftover goes on to the next part; left_out are the notes the
-    edits took away from this part, which no part takes.
+    Returns (line, leftover, left_out, ends): leftover goes on to the next part; left_out are the notes the
+    edits took away from this part, which no part takes; ends are what they cut off notes that go on into a
+    passage where this part is left out.
     """
     key = lambda n: (n.start, n.pitch)  # noqa: E731  arrange() keeps one note per start and pitch
     banned, silent = set(), []
@@ -141,13 +162,15 @@ def pick(notes, top, edits, bar):
             banned |= taken
     line, rest = skyline([n for n in notes if key(n) not in banned], top)
     left_out = [n for n in notes if key(n) in banned]  # the notes it gave up: no other part takes them
+    ends = []
     for a, b in silent:
         left_out += [n for n in line if a <= n.start < b]
         line = [n for n in line if not a <= n.start < b]
         for n in line:
             if n.start < a < n.end:
+                ends.append(replace(n, start=a))
                 n.end = a  # a note from before the passage stops where it starts
-    return line, rest, left_out
+    return line, rest, left_out, ends
 
 
 def fill_gaps(lead, other, bar, end):
@@ -174,45 +197,55 @@ def fill_gaps(lead, other, bar, end):
     return lead + moved, kept, sorted(filled)
 
 
-def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4), fill=False, edits=()):
+def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4), fill=False, edits=(),
+            unsure=()):
     """Snap to the grid, fold into range and split into parts.
 
     Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
     non-overlapping Notes; chord1 is the inner voice and chord2 the bass. tempos is
     [(tick, bpm)] with game-legal values; log counts what had to change, and log["left_out"] holds the
-    notes no part took, without those an edit took away.
+    notes no part took, without those an edit took away. log["spare"] holds every note that may play in more
+    parts than three, whole: those the parts play or cut short too (see uncovered), and the unsure ones.
     With fill, wherever melody_track is silent for a bar or more the melody comes from the other
     tracks, and log["filled"] lists those (start, end) ticks.
     edits: passage edits (passage.Edit or dicts), each changing one part's notes for some bars.
+    unsure: notes heard less surely, which none of the three parts takes.
     """
     if mode not in ("melody", "chords"):
         raise ValueError("mode must be 'melody' or 'chords'")
     edits = as_edits(edits, mode)
-    log, seen, pool = Counter(), set(), []
-    for n in sorted(notes, key=lambda n: n.track != melody_track):  # melody track wins doublings
-        start, end = round(n.start / grid) * grid, round(n.end / grid) * grid
-        if end <= start:
-            log["too_short"] += 1
-            continue
-        pitch = n.pitch
-        while pitch < LOW:
-            pitch += 12
-        while pitch > HIGH:
-            pitch -= 12
-        log["folded"] += pitch != n.pitch
-        if (start, pitch) not in seen:  # the same note doubled on several tracks
-            seen.add((start, pitch))
-            pool.append(Note(start, end, pitch, n.track))
+    log = Counter()
+
+    def snap(notes, log):
+        seen, pool = set(), []
+        for n in notes:
+            start, end = round(n.start / grid) * grid, round(n.end / grid) * grid
+            if end <= start:
+                log["too_short"] += 1
+                continue
+            pitch = n.pitch
+            while pitch < LOW:
+                pitch += 12
+            while pitch > HIGH:
+                pitch -= 12
+            log["folded"] += pitch != n.pitch
+            if (start, pitch) not in seen:  # the same note doubled on several tracks
+                seen.add((start, pitch))
+                pool.append(Note(start, end, pitch, n.track))
+        return pool
+    pool = snap(sorted(notes, key=lambda n: n.track != melody_track), log)  # melody track wins doublings
+    unsure = snap(unsure, Counter())
     if not pool:
         raise ValueError("no playable notes found")
 
     bar = TPQN * 4 * beat[0] // beat[1]
     shift = min(n.start for n in pool) // bar * bar  # drop whole empty bars only, keeping bar lines
     log["empty_bars"] = shift // bar
-    for n in pool:
+    for n in pool + unsure:
         n.start -= shift
         n.end -= shift
     end = max(n.end for n in pool)
+    unsure = [replace(n, end=min(n.end, end)) for n in unsure if 0 <= n.start < end]  # the song stays as long
 
     by_tick = {}
     for t, bpm in tempos:
@@ -237,17 +270,21 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
             lead, other, log["filled"] = fill_gaps(lead, other, bar, end)
     def edits_of(part):
         return [e for e in edits if e.part == part]
-    melody, rest, left_out = pick(lead, True, edits_of("melody"), bar)
+    melody, rest, left_out, ends = pick(lead, True, edits_of("melody"), bar)
     parts = [melody]
     if mode == "chords":
-        bass, rest, gone = pick(rest + other, False, edits_of("chord2"), bar)
-        inner, rest, more = pick(rest, True, edits_of("chord1"), bar)
+        bass, rest, gone, cut = pick(rest + other, False, edits_of("chord2"), bar)
+        inner, rest, more, off = pick(rest, True, edits_of("chord1"), bar)
         parts += [inner, bass]
         left_out += gone + more
+        ends += cut + off
     else:
         rest += other
     log["dropped"] = len(rest) + len(left_out)
-    log["left_out"] = rest  # for the window's Full music and Six parts; what an edit took away stays out
+    log["left_out"] = rest  # for the window's Full music; what an edit took away stays out
+    gone = {(n.start, n.pitch) for n in left_out}  # whole notes, also where the part had cut them short
+    log["spare"] = (uncovered([n for n in pool if (n.start, n.pitch) not in gone], left_out, ends)
+                    + uncovered(unsure, pool))  # for Six parts
     return parts, tempo_out, log
 
 

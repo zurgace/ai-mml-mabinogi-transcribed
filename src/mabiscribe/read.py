@@ -10,6 +10,7 @@ LOWEST, HIGHEST = 12, 108  # n0 and n96 as MIDI notes: the game plays nothing ou
 STEPS = dict(c=0, d=2, e=4, f=5, g=7, a=9, b=11)
 SHIFT = {"+": 1, "#": 1, "-": -1, "": 0}
 PART_NAMES = ("melody", "chord 1", "chord 2", "song")
+SIX_NAMES = (*PART_NAMES[:3], "extra 1", "extra 2", "extra 3")  # six parts: mabiscribe's own, not for the game
 # One token: a note, a command and its number, a tie, an octave step, or anything else.
 TOKEN = re.compile(r"([a-g])([+#-]?)(\d*)(\.?)|([nrlotv])(\d*)(\.?)|(&)|([<>])|(\d+|.)", re.I | re.S)
 
@@ -127,7 +128,8 @@ def read_part(text, spots=None):
 
 
 def read_mml(text):
-    """A whole MML@melody,chord1,chord2; text, as the game's clipboard holds it (up to 4 parts, as in .mmi)."""
+    """A whole MML@melody,chord1,chord2; text, as the game's clipboard holds it (up to 4 parts, as in .mmi), or
+    mabiscribe's own text with six parts (see score.save_score)."""
     problems = []
     start = len(text) - len(text.lstrip())
     if text[start:start + 4].upper() == "MML@":
@@ -141,7 +143,7 @@ def read_mml(text):
     elif text[end + 1:].strip():
         problems.append((None, end + 1, "text after ; is ignored"))
     texts = text[start:end].split(",")
-    if len(texts) > 4:
+    if len(texts) > 4 and len(texts) != len(SIX_NAMES):
         problems.append((None, start + len(",".join(texts[:4])), "more than 4 parts; the rest are ignored"))
         texts = texts[:4]
     parts, tempos = [], []
@@ -159,8 +161,9 @@ def report_lines(texts, problems, exclude_song=False, label=""):
     rank = lowest_rank(chars, exclude_song)
     lines = [f"{label}Characters: melody {chars[0]}, chord 1 {chars[1]}, chord 2 {chars[2]}, "
              f"{f'fits rank {rank}' if rank else 'over rank 1 limits'}"]
+    names = SIX_NAMES if len(texts) == len(SIX_NAMES) else PART_NAMES
     for part, at, message in problems:
-        where = (f"{PART_NAMES[part]}, character {at + 1}: " if part is not None
+        where = (f"{names[part]}, character {at + 1}: " if part is not None
                  else "MML@...;: " if at is not None else "")
         lines.append(f"- {where}{message}")
     return lines

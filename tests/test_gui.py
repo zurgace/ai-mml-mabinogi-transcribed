@@ -325,16 +325,29 @@ def test_full_music_plays_every_note_and_copy_gives_the_mabi_parts(tmp_path):
     assert len(window.heard.parts) == 3 and window.mml == full and full.count(",") == 2
 
 
-def test_six_parts_adds_three_lines_and_copy_gives_the_mabi_parts(tmp_path):
+def shown_tabs(window):
+    return [window.tabs.tabText(i) for i in range(window.tabs.count()) if window.tabs.isTabVisible(i)]
+
+
+def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
     window = Window()
     song = write_midi(tmp_path / "song.mid", [(b, 1, p) for b in range(8) for p in (36, 48, 52, 55, 60, 64, 67)])
     window.mode.setCurrentIndex(1)  # Mabi parts
     run(window, song)
     three, mml = window.heard.parts, window.mml
+    assert shown_tabs(window) == ["Melody", "Chord 1", "Chord 2"]
     window.mode.setCurrentIndex(window.mode.findText("Six parts (not for Mabinogi)"))
-    assert "- Six parts: you hear up to six notes at once." in run(window, song)
+    assert "- Six parts: Extra 1, 2 and 3 play" in run(window, song)
+    assert shown_tabs(window) == ["Melody", "Chord 1", "Chord 2", "Extra 1", "Extra 2", "Extra 3"]
     assert window.heard.parts[:3] == three and window.mml == mml and mml.count(",") == 2
-    assert [{n.pitch for n in part} for part in window.heard.parts] == [{67}, {64}, {36}, {60}, {55}, {52}]  # not 48
+    assert [{n.pitch for n in part} for part in window.heard.parts] == [{67}, {64}, {36}, {48}, {52}, {55}]  # not 60
+    assert {n.volume for part in window.heard.parts[3:] for n in part} == {6}  # softer than the game's three
+    assert [len(read[0]) for read in window.reads] == [8] * 6  # each has its own text, which says the same
+    window.tabs.setCurrentIndex(5)
+    assert window.code.toPlainText().startswith("v6") and window.chars.text().endswith("not for Mabinogi)")
+    window.tabs.setCurrentIndex(0)
+    window.move_tab(-1)  # round to the last part in sight
+    assert window.tabs.tabText(window.tabs.currentIndex()) == "Extra 3"
 
     window.passage = (1, 2)
     window.show_passage()
@@ -343,8 +356,32 @@ def test_six_parts_adds_three_lines_and_copy_gives_the_mabi_parts(tmp_path):
     assert not window.heard.parts[0] and all(n.pitch != 67 for part in window.heard.parts for n in part)
     assert len(window.heard.parts) == 6
 
-    assert "Six parts" not in run(window, write_midi(tmp_path / "small.mid", [(0, 1, p) for p in (60, 64, 67)]))
-    assert len(window.heard.parts) == 3  # nothing left out, so nothing to add
+    small = write_midi(tmp_path / "small.mid", [(0, 1, p) for p in (60, 64, 67)])
+    assert "so the extra parts are empty." in run(window, small)
+    assert not any(window.heard.parts[3:])
+    said = run(window, tmp_path / "song.mmi")  # a finished score has no other notes to add, and says so
+    assert "To hear six parts, open the song itself" in said and len(shown_tabs(window)) == 3
+    assert window.tabs.currentIndex() == 0
+
+
+def test_typing_in_an_extra_part_is_saved_as_text_and_opens_again(tmp_path, monkeypatch):
+    window = Window()
+    song = write_midi(tmp_path / "song.mid", [(b, 1, p) for b in range(4) for p in (36, 48, 52, 55, 64, 67)])
+    window.mode.setCurrentIndex(window.mode.findText("Six parts (not for Mabinogi)"))
+    run(window, song)
+    mml = window.mml
+    window.codes[4].setPlainText("v6o3cdef")
+    assert [n.pitch for n in window.heard.parts[4]] == [48, 50, 52, 53] and len(window.heard.parts) == 6
+    assert window.mml == mml and window.for_game() == [mml]  # Copy still gives the game's three
+    asked = []
+    monkeypatch.setattr("mabiscribe.gui.QFileDialog.getSaveFileName",
+                        lambda parent, title, start, kinds: asked.append((start, kinds)) or (str(tmp_path / "six"), kinds))
+    assert window.save_typed() and asked[0][0].endswith("song-edited.txt") and "*.mmi" not in asked[0][1]
+    texts, parts = window.heard.texts, [[(n.start, n.pitch) for n in p] for p in window.heard.parts]
+    other = Window()
+    assert run(other, tmp_path / "six.txt").endswith("No problems found.")
+    assert other.heard.texts == texts and len(shown_tabs(other)) == 6
+    assert [[(n.start, n.pitch) for n in p] for p in other.heard.parts] == parts
 
 
 def test_another_way_is_heard_at_once_from_the_same_spot(tmp_path, monkeypatch):
@@ -815,7 +852,7 @@ def test_an_opened_score_keeps_its_text_and_copies_as_the_game_reads_it(tmp_path
 def test_a_whole_mml_text_fills_all_three_parts(tmp_path):
     window = Window()
     window.code.pasted.emit("MML@cde,l8g,o3c;")
-    assert [b.toPlainText() for b in window.codes] == ["cde", "l8g", "o3c"] and window.isWindowModified()
+    assert [b.toPlainText() for b in window.codes[:3]] == ["cde", "l8g", "o3c"] and window.isWindowModified()
     (tmp_path / "song.txt").write_text("my song MML@ab,,;")
     window.unsaved = False
     run(window, tmp_path / "song.txt")

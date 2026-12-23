@@ -7,7 +7,7 @@ import pytest
 
 from mabiscribe import Song, convert
 from mabiscribe.cli import main, summary
-from mabiscribe.midi import Note, arrange, name_rank, read_midi, voices
+from mabiscribe.midi import Note, arrange, name_rank, read_midi, uncovered, voices
 from mabiscribe.mml import encode
 from mabiscribe.read import read_part
 
@@ -78,8 +78,27 @@ def test_the_notes_no_part_takes_are_kept_and_split_into_lines(tmp_path):
     song = Song(write_midi(tmp_path / "c.mid", [(0, 4, p) for p in (48, 55, 60, 64, 67)]))
     song.arrange(mode="chords")  # the tune 67, the higher backing part 64, the low one 48
     assert sorted(n.pitch for n in song.left_out) == [55, 60]
+    assert sorted(n.pitch for n in song.spare) == [48, 55, 60, 64, 67]
     lines = voices([Note(0, 96, 60), Note(0, 192, 64), Note(96, 192, 62), Note(192, 288, 59)])
     assert [[n.pitch for n in line] for line in lines] == [[64, 59], [60, 62]]  # each note whole
+
+
+def test_uncovered_gives_the_pieces_no_line_plays():
+    held, line = [Note(0, 96, 60), Note(0, 48, 64)], [Note(0, 24, 60), Note(48, 72, 60), Note(0, 96, 62)]
+    line += [Note(200, 300, 60), Note(200, 300, 64)]  # the same pitches later on change nothing
+    assert uncovered(held, line) == [Note(24, 48, 60), Note(72, 96, 60), Note(0, 48, 64)]
+    assert uncovered(held, line, held) == [] and uncovered(held) == held
+
+
+def test_spare_notes_are_whole_and_keep_what_an_edit_took_away_out():
+    notes = [Note(0, 384, 60), Note(192, 384, 72), Note(384, 768, 62)]  # the C is cut short by the higher one
+    unsure = [Note(0, 96, 60), Note(0, 96, 55), Note(600, 900, 50), Note(900, 960, 50)]
+    spare = lambda edits: [(n.start, n.end, n.pitch) for n in arrange(  # noqa: E731
+        notes, [], "chords", edits=edits, unsure=unsure)[2]["spare"]]
+    sure = [(0, 384, 60), (192, 384, 72), (384, 768, 62)]
+    more = [(0, 96, 55), (600, 768, 50)]  # not the C, which is there already, nor past the song's end
+    assert spare([]) == sure + more
+    assert spare([{"first": 1, "last": 1, "part": "melody", "choice": "leave_out"}]) == sure[2:] + more
 
 
 def test_higher_note_cuts_the_held_melody_note(tmp_path):

@@ -151,6 +151,26 @@ def test_a_stem_counts_only_where_it_is_heard_in_the_mix():
     assert [e[0] for e in audible(events, stem, mix, frames_per_s=1)] == [0, 2]
 
 
+def test_the_singers_line_is_the_strongest_voice_not_the_highest():
+    lead = [(0.0, 1.0, 60, 0.8, None), (1.0, 2.0, 62, 0.8, None)]
+    harmony, blip = (0.0, 1.0, 64, 0.5, None), (1.2, 1.4, 74, 0.9, None)  # blip: not enough stronger to take over
+    assert audio.one_voice(sorted([*lead, harmony, blip])) == (lead, [harmony, blip])
+    louder = (1.5, 2.0, 67, 1.2, None)  # another voice takes over where it is much stronger
+    assert audio.one_voice([*lead, louder]) == ([lead[0], (1.0, 1.5, 62, 0.8, None), louder], [])
+    assert audio.one_voice([]) == ([], [])
+
+
+@pytest.mark.parametrize("bpm, tune", [(90, [(0, 12, 60), (12, 96, 62)]), (150, [(0, 96, 62)])])
+def test_a_recording_with_a_slow_beat_keeps_shorter_notes(tmp_path, monkeypatch, bpm, tune):
+    notes = [Note(0, 11, 60, 1), Note(11, 96, 62, 1)]  # a 1/32 note, then a longer one
+
+    def heard(path, separate, begin, end, timing):
+        timing.update(beats=[0.0, 1.0], shift=0, start=0)
+        return notes, [(0, bpm)], (4, 4), [{"index": 1, "name": "audio", "notes": 2, "faint": 0}]
+    monkeypatch.setattr("mabiscribe.read_audio", heard)
+    assert decode(parts(convert(tmp_path / "song.wav"))[0])[0] == tune
+
+
 def test_separate_takes_the_melody_from_the_vocals_when_they_sing(tmp_path, monkeypatch):
     high = [Note(b * 96, b * 96 + 48, 84, 2) for b in range(16)]  # the other stem plays above the singer
 

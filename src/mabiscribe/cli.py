@@ -38,7 +38,8 @@ def main(argv=None):
                    help="audio only: split the stems with Demucs first; a singer gets the melody")
     p.add_argument("--start", help="audio only: use the recording from this time on, such as 0:45")
     p.add_argument("--end", help="audio only: use the recording up to this time, such as 1:30")
-    p.add_argument("--grid", type=int, default=16, help="snap notes to 1/N notes (default 16; 48 keeps triplets)")
+    p.add_argument("--grid", type=int, help="snap notes to 1/N notes (default 16, or 32 for a recording with fast "
+                                            "notes over a slow beat; 48 keeps triplets)")
     p.add_argument("--melody-track", type=int, help="take the melody from this MIDI track, or with --separate "
                                                     "this stem: 1 vocals, 2 other, 3 bass (listed by --json)")
     p.add_argument("--title", help="song title to store in the file (default: the file name)")
