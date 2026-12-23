@@ -5,6 +5,7 @@ report, or {"error": "..."}. The MCP server, the OpenAI-style tool and the HTTP 
 through it. No LLM code lives here.
 """
 from . import convert
+from .midi import MODES
 from .mml import LENGTHS, RANK_LIMITS
 from .passage import CHOICES, PARTS
 
@@ -43,8 +44,11 @@ REQUEST_SCHEMA = {
         "output_path": {"type": ["string", "null"], "minLength": 1,
                         "description": "Where to write: a .mmi file, or a .mne file for Musical Nexus "
                                        "Editor. Default: the input with .mmi."},
-        "mode": {"type": "string", "enum": ["melody", "chords"], "default": "melody",
-                 "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass)."},
+        "mode": {"type": "string", "enum": list(MODES), "default": "melody",
+                 "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass). "
+                                "six: those three and three softer parts, for a game that takes six; Mabinogi "
+                                "can't. The report's mml_six is then all six as one text, and mml, rank, "
+                                "limits and scrolls stay about the first three. Not for a .mne file."},
         "rank": {"type": ["string", "null"], "enum": [*RANK_LIMITS, None],
                  "description": "Split the song at bar lines into scrolls that each fit this Composing "
                                 "rank's character limits. Not with limits. Default: one scroll, "
@@ -84,9 +88,11 @@ REPORT_SCHEMA = {
     "properties": {
         "output_path": {"type": "string"},
         "mml": {"type": "string"},
+        "mml_six": {"type": "string"},  # only with mode six, as are the extra parts' characters
         "chars": {
             "type": "object",
-            "properties": {k: {"type": "integer", "minimum": 0} for k in ("melody", "chord1", "chord2")},
+            "properties": {k: {"type": "integer", "minimum": 0}
+                           for k in ("melody", "chord1", "chord2", "extra1", "extra2", "extra3")},
             "required": ["melody", "chord1", "chord2"],
             "additionalProperties": False,
         },

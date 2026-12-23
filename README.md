@@ -135,9 +135,12 @@ you opened, or from one mabiscribe made. If you know 3MLE, it works the same way
   a shorter spelling of the same notes, then splits it into scrolls.
 - After typing over a score made from a song, the passage buttons rest, since they would undo your typing.
   Pick the version again in the **Version** list to go back to it.
-- Pasting a whole `MML@...;` text in the box (Ctrl+V) fills all three parts.
-- **Save** with **Six parts** writes a text file (`.txt`), since `.mmi` and `.mne` files hold only three. It
-  opens again with all six. It doesn't keep the instrument, so choose that again.
+- Pasting a whole `MML@...;` text in the box (Ctrl+V) fills all three parts, or all six.
+- **Save** with **Six parts** writes a `.mmi` file with two tracks: the Mabi parts, then the extra parts. It
+  opens again with all six. A `.mne` file can't hold them.
+- **Copy all six parts** is there only with **Six parts**. It copies one text with all six, for a game that
+  takes six: `MML@melody,chord 1,extra 3,chord 2,extra 1,extra 2;`, the three high parts and then the three
+  low ones. Mabinogi can't read it.
 
 The window speaks plainly, for players who know no music:
 
@@ -149,7 +152,7 @@ The window speaks plainly, for players who know no music:
   the same note higher or lower, which it can play. **Six parts (not for Mabinogi)** plays up to six
   notes at once, for a fuller sound: the Mabi parts, and Extra 1, 2 and 3, which fill in the harmony a
   little softer, with notes the three have no room for. Each has its own tab, to read, change and copy. **Copy MML for the game** still copies only
-  the Mabi parts. It needs the song itself: a finished score (`.mmi`, `.mne`) has no other notes to add, and
+  the Mabi parts, and **Copy all six parts** is for a game that takes six. It needs the song itself: a finished score (`.mmi`, `.mne`) has no other notes to add, and
   the window says so. Listen to a few.
 - After a score is made, the window lists the steps to get it into the game (see
   [Getting it into the game](#getting-it-into-the-game)).
@@ -300,6 +303,7 @@ and the window always install the CPU-only build. In install.sh's copy, the mode
 mabiscribe song.mid                        # melody only, writes song.mmi
 mabiscribe song.mid -o song.mne            # a Musical Nexus Editor file instead
 mabiscribe song.mid --mode chords          # melody, chord 1 (inner voice) and chord 2 (bass)
+mabiscribe song.mid --mode six             # those three and three extra parts, for a game that takes six
 mabiscribe song.mid --rank 5               # split into scrolls that each fit rank 5's limits
 mabiscribe song.mid --limits 1200,800,500  # or give the limits yourself
 mabiscribe song.mid --json                 # the report as JSON, with the MML@ text
@@ -362,7 +366,7 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 
 | Option | Default | What it does |
 |---|---|---|
-| `--mode melody` or `chords` | `melody` | One part, or the melody plus two chord parts (inner voice and bass). |
+| `--mode melody`, `chords` or `six` | `melody` | One part, the melody plus two chord parts (inner voice and bass), or those three and three softer extra parts, for a game that takes six. Mabinogi can't play the extra ones: `--rank` and `--limits` are about the first three. `--json` gives the text with all six as `mml_six`. |
 | `--rank R` | off | Split a song too long for one score scroll at this Composing rank (Practice, F to A, then 9 to 1) into several that each fit, cut at bar lines. They are saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after another; `song.mmi` keeps the whole song. A song that fits stays one scroll. |
 | `--limits M,C1,C2` | off | The same, with character limits you give for melody, chord 1 and chord 2. |
 | `--exclude-song` | off | For a score without the song part, which gives each part a third of the melody limit more. Changes `--rank` and the rank reported, and marks the `.mmi` file. |

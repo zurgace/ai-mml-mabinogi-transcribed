@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 
 from . import clock, convert, seconds
+from .midi import MODES
+from .read import extras_line
 from .score import check_file, read_score
 
 
@@ -27,8 +29,10 @@ def main(argv=None):
     p.add_argument("input", help="MIDI file (.mid), or audio or video file (.wav, .mp3, .flac, .ogg; with ffmpeg also .opus, .m4a, .webm, .mkv, .mp4)")
     p.add_argument("-o", "--output", help="where to write the .mmi file (default: next to the input); "
                                           "a name ending in .mne writes a Musical Nexus Editor file")
-    p.add_argument("--mode", choices=("melody", "chords"), default="melody",
-                   help="melody only (default), or melody plus two chord parts (inner voice and bass)")
+    p.add_argument("--mode", choices=MODES, default="melody",
+                   help="melody only (default); chords: melody plus two chord parts (inner voice and bass); six: those "
+                        "three and three softer parts, for a game that takes six (Mabinogi can't). --json gives the "
+                        "text with all six")
     fit = p.add_mutually_exclusive_group()
     fit.add_argument("--rank", help="split the song into scrolls that each fit this Composing rank (Practice, F..A, 9..1)")
     fit.add_argument("--limits", help="split the song into scrolls that each fit these character limits: MELODY,CHORD1,CHORD2")
@@ -86,6 +90,7 @@ def summary(report):
             "Too long for a score scroll at any Composing rank.")
     return [f"Wrote {report['output_path']} (the score, {clock(report['duration_s'])} long)",
             f"Length in characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}. {rank}",
+            *([extras_line(list(c.values()))] if "extra1" in c else ()),
             *melody_lines(report.get("melody")),
             *(f"- {line}" for line in report["changes"]),
             *scroll_lines(report)]

@@ -162,8 +162,14 @@ those MabiIcco's saved files use. See `write_mmi` in `src/mabiscribe/mml.py`.
 
 `mml-track` and the keys after it repeat once for each track.
 
+Six parts (section 7) take two tracks: the Mabi parts, then a track named `Extra parts` (`EXTRA_TRACK` in
+`mml.py`) with the other three. So the first track alone is still what Mabinogi plays. The extra track has no
+tempo changes of its own: they are in the melody and in the `tempo` key. Not tried yet: how MabiIcco plays
+such a file.
+
 **Reading:**
-- Takes the first track and warns if there are more.
+- Takes the first track and warns if there are more, except for a second and last one named `Extra parts`: that
+  is a score with six parts.
 - Ignores keys it does not know and warns once about them.
 - Takes the tempo changes from the MML, every part's (a change repeated in several parts counts
   once), and reports it if the `tempo` key disagrees.
@@ -293,8 +299,9 @@ None. `.mmi` is the save format, so files keep working in other editors.
     then the low part, then the higher backing part).
   - **Six parts (not for Mabinogi)**, last in the first list, adds three parts, Extra 1, 2 and 3, each with
     a tab, a text and a colour of its own (`Score.named` is 6). The first three stay the Mabi parts, letter
-    for letter, and Copy copies only those. The extra ones are picked from every note
-    the three leave unplayed (`Song.spare`, `uncovered()` in `midi.py`): notes no part took, what is left of
+    for letter, and Copy MML for the game copies only those. It is `arrange()`'s mode `six`, also on the command
+    line (`--mode six`) and in the tool. The extra ones are picked from every note
+    the three leave unplayed (`uncovered()` in `midi.py`): notes no part took, what is left of
     held notes the three cut short, and, for a recording, notes of the instruments that Basic Pitch hears less
     surely (`UNSURE` in `audio.py`), which the Mabi parts never use. Notes an edit took away stay out. Each part
     takes the lowest note left at each moment (`skyline()`), and plays at v6 while the others play at v8.
@@ -304,9 +311,12 @@ None. `.mmi` is the save format, so files keep working in other editors.
       held notes: 0.501. With the unsure notes: 0.502, and the extra parts sound for 78%, 64% and 46% of the
       song in place of 56%, 36% and 18%. Even less sure notes came no closer. Six beat three on all five songs,
       and also without the splitter.
-    - It is saved as text, `MML@` and six parts with all five commas, in a `.txt` file (`save_score()`): `.mmi` and
-      `.mne` hold three, and their fourth is the song part. `read_mml()` takes six parts as these. The text keeps no
-      title, time signature or instrument.
+    - It is saved as a `.mmi` file with two tracks (section 6.1). A `.mne` file can't hold it.
+    - **Copy all six parts** (`clipboard_six()`), and `mml_six` in the report, give one text for a game that takes
+      six: `MML@melody,chord 1,extra 3,chord 2,extra 1,extra 2;`, always with all five commas. The three high parts
+      come first and then the three low ones, so that game can tell them apart (`SIX_ORDER` in `mml.py`).
+      `read_mml()` puts them back in the tabs' order. A text with four parts is Mabinogi's three and the song part.
+    - Ranks, limits and scrolls are about the first three parts. A long text with six is not split.
     - An opened score has no other notes, so there it stays at three parts, and the report says why.
   - The notes a song was read as are kept (`Song` in `__init__.py`), so an edit arranges, fits the
     instrument, splits into scrolls and writes again, without hearing a recording again. That takes

@@ -5,11 +5,12 @@ from pathlib import Path
 import mido
 import pytest
 
-from mabiscribe import Song, convert
+from mabiscribe import Song, convert, instruments
 from mabiscribe.cli import main, summary
 from mabiscribe.midi import Note, arrange, name_rank, read_midi, uncovered, voices
 from mabiscribe.mml import encode
 from mabiscribe.read import read_part
+from mabiscribe.score import read_score
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 
@@ -78,7 +79,6 @@ def test_the_notes_no_part_takes_are_kept_and_split_into_lines(tmp_path):
     song = Song(write_midi(tmp_path / "c.mid", [(0, 4, p) for p in (48, 55, 60, 64, 67)]))
     song.arrange(mode="chords")  # the tune 67, the higher backing part 64, the low one 48
     assert sorted(n.pitch for n in song.left_out) == [55, 60]
-    assert sorted(n.pitch for n in song.spare) == [48, 55, 60, 64, 67]
     lines = voices([Note(0, 96, 60), Note(0, 192, 64), Note(96, 192, 62), Note(192, 288, 59)])
     assert [[n.pitch for n in line] for line in lines] == [[64, 59], [60, 62]]  # each note whole
 
@@ -90,15 +90,38 @@ def test_uncovered_gives_the_pieces_no_line_plays():
     assert uncovered(held, line, held) == [] and uncovered(held) == held
 
 
-def test_spare_notes_are_whole_and_keep_what_an_edit_took_away_out():
+def test_extra_parts_play_the_rest_of_held_notes_and_nothing_an_edit_took_away():
     notes = [Note(0, 384, 60), Note(192, 384, 72), Note(384, 768, 62)]  # the C is cut short by the higher one
     unsure = [Note(0, 96, 60), Note(0, 96, 55), Note(600, 900, 50), Note(900, 960, 50)]
-    spare = lambda edits: [(n.start, n.end, n.pitch) for n in arrange(  # noqa: E731
-        notes, [], "chords", edits=edits, unsure=unsure)[2]["spare"]]
-    sure = [(0, 384, 60), (192, 384, 72), (384, 768, 62)]
-    more = [(0, 96, 55), (600, 768, 50)]  # not the C, which is there already, nor past the song's end
-    assert spare([]) == sure + more
-    assert spare([{"first": 1, "last": 1, "part": "melody", "choice": "leave_out"}]) == sure[2:] + more
+    six = lambda edits=(): arrange(notes, [], "six", edits=edits, unsure=unsure)[0]  # noqa: E731
+    more = [Note(0, 96, 55, volume=6), Note(600, 768, 50, volume=6)]  # not the C, nor past the song's end
+    assert six()[:3] == arrange(notes, [], "chords")[0]
+    assert six()[3:] == [[more[0], Note(192, 384, 60, volume=6), more[1]], [], []]
+    assert six([{"first": 1, "last": 1, "part": "melody", "choice": "leave_out"}])[3:] == [more, [], []]
+
+
+def test_six_mode_adds_three_parts_and_leaves_the_mabi_parts_alone(tmp_path, capsys):
+    song = write_midi(tmp_path / "s.mid", [(b, 1, p) for b in range(32) for p in (36, 43, 48, 52, 55, 60, 64)],
+                      tempos=[(0, 90), (5.5, 140)])
+    three, six = convert(song, mode="chords", limits=[30] * 3), convert(song, mode="six", limits=[30] * 3)
+    assert len(three["scrolls"]) > 1 and all(three[k] == six[k] for k in ("mml", "scrolls", "min_rank", "limits"))
+    assert list(six["chars"]) == ["melody", "chord1", "chord2", "extra1", "extra2", "extra3"]
+    assert six["mml_six"].count(",") == 5 and "mml_six" not in three
+    # In the text the three high parts come first, then the three low ones.
+    assert [read_part(part)[0][0].pitch for part in six["mml_six"][4:-1].split(",")] == [64, 60, 52, 36, 43, 48]
+    score, texts, problems = read_score(six["output_path"])
+    assert not problems and [p[0].pitch for p in score.parts] == [64, 60, 36, 43, 48, 52] and len(texts) == 6
+    assert any("Left out 32 notes" in line and "6 parts" in line for line in six["changes"])  # the G, one a beat
+    with pytest.raises(ValueError, match="needs a .mmi"):
+        convert(song, tmp_path / "s.mne", mode="six")
+    fitted = convert(song, mode="six", instrument=0)  # the Lute can't play the low notes, so those move, in every part
+    low = instruments.instrument(0).low
+    assert all(n.pitch >= low for p in read_score(fitted["output_path"])[0].parts for n in p)
+
+    assert main([str(song), "--mode", "six"]) == 0
+    assert "Extra parts, which Mabinogi can't play: extra 1 " in capsys.readouterr().out
+    assert main(["check", str(tmp_path / "s.mmi")]) == 0
+    assert "Extra parts, which Mabinogi can't play: extra 1 " in capsys.readouterr().out
 
 
 def test_higher_note_cuts_the_held_melody_note(tmp_path):
