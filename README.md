@@ -283,8 +283,9 @@ make the environment with [uv](https://docs.astral.sh/uv/) instead of `python -m
 (`sudo pacman -S uv` on Arch): `uv venv --seed --python 3.14 .venv`.
 
 `--separate` also needs [Demucs](https://github.com/adefossez/demucs), which splits a song into
-vocals, bass and other instruments first. It brings PyTorch, and downloads its model (80 MB) the
-first time it runs. Install PyTorch's CPU-only build first:
+vocals, bass and other instruments first, and [SwiftF0](https://github.com/lars76/swift-f0), which
+follows the singer (its model is 135 KB and comes with it). Demucs brings PyTorch, and downloads its model
+(80 MB) the first time it runs. Install PyTorch's CPU-only build first:
 
 ```sh
 pip install torch --index-url https://download.pytorch.org/whl/cpu
@@ -462,9 +463,11 @@ A recording is turned into notes like this, then goes through steps 2 to 5:
 - With `--separate`, Demucs first splits the song into vocals, bass and other instruments; drums are
   left out. Basic Pitch hears each stem on its own. Since it also hears notes in a stem that is
   nearly silent, a stem's notes count only where that stem is clearly heard in the mix. When the
-  singer sings for a tenth of the song or more, the melody comes from the vocals. Sung notes
-  down to 60 ms count, since fast singing has many. Where two voices overlap, the melody keeps the
-  strongest, not the highest, which is often a harmony; the other voices go to the backing parts. Where the singer
+  singer sings for a tenth of the song or more, the melody comes from the vocals. There,
+  [SwiftF0](https://github.com/lars76/swift-f0) follows the pitch of the one singer, so vibrato and
+  slides stay in one note, and a new note starts where librosa hears a new syllable. Sung notes
+  down to 60 ms count, since fast singing has many. The other voices Basic Pitch hears in the vocals,
+  such as a harmony, go to the backing parts. Where the singer
   is silent for a bar or more, such as in an intro or a solo, the melody follows the other
   instruments, and the report says in which bars.
 
@@ -502,8 +505,10 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
   Each scroll begins at a bar line, so one bar must fit a scroll on its own.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
 - Audio is transcribed, not read: expect wrong and missing notes, and fix them by ear.
-- Basic Pitch breaks some held notes into repeats of the same note: a sung note with vibrato, or a
-  note held while another instrument strikes its octave.
+- Basic Pitch breaks some held notes into repeats of the same note: a note held while another instrument
+  strikes its octave or, without **Melody follows the singer**, a sung note with vibrato.
+- With **Melody follows the singer**, a syllable sung at the same pitch as the one before, without a
+  consonant between them, can join it. Shouted or growled singing still gets wrong notes.
 - From audio, the tempo can come out at half or double speed, and where the bar starts is a guess, so
   bar lines can be off. Audio always gets one tempo and 4/4 time.
 

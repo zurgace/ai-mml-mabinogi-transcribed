@@ -29,6 +29,12 @@ def fake_copy(tmp_path, monkeypatch, uv='echo "$@" > "$(dirname "$0")/../uv-args
 
 def test_the_packages_come_from_pyprojects_separate_extra():
     assert any(r.startswith("demucs") for r in splitter.requirements())
+    assert any(r.startswith("swift-f0") for r in splitter.requirements())
+
+
+def test_a_copy_with_demucs_but_not_swiftf0_is_offered_the_rest(monkeypatch):
+    monkeypatch.setattr(splitter.importlib.util, "find_spec", lambda name: name == "demucs" or None)
+    assert not splitter.installed()
 
 
 @linux_only

@@ -248,10 +248,29 @@ takes the highest instrument notes. The report says in which bars. The code is `
 
 ## Open problems
 
-- [ ] With `--separate`, the tune is still wrong for part of the singing. On one minute each of five pop songs,
-  compared with the pitch of the vocals stem, the right note plays 69 to 75% of the time (50 to 69% before
-  2026-12-23), a wrong one 11 to 19%, and none 9 to 19%. A pitch tracker for one voice on the vocals stem may do
-  better than Basic Pitch, which listens for many notes at once.
+- [x] With `--separate`, hear the singer better than Basic Pitch does. Done on 2026-12-23 with SwiftF0, a pitch
+  tracker for one voice (`sung_notes()` in `src/mabiscribe/audio.py`). Measured on one minute each of ten songs,
+  eight Japanese (Ado, imase, natori) and two Korean (Epik High), against the pitch CREPE hears in the vocals
+  stem. The numbers are shares of the clearly sung time, averaged over the songs:
+
+  | | Right note | Wrong note | No note |
+  |---|---|---|---|
+  | Notes heard, before | 79% | 4% | 18% |
+  | Notes heard, now | 88% | 5% | 8% |
+  | Finished tune, before | 72% | 7% | 21% |
+  | Finished tune, now | 78% | 8% | 14% |
+
+  - The right note plays more of the time in all ten songs, and the wrong one a little more, too.
+  - On a made-up singer whose notes are known, it found 332 of 361 notes with 6 extra ones. Basic Pitch found 338,
+    with 180 extra ones, half of them held notes cut into repeats.
+  - Tried and left out: librosa's `pyin` (the right note a little more often than SwiftF0 with its own settings,
+    but the wrong one nearly twice as often, and several times slower), Basic Pitch's own pitch curve (far
+    worse), and Basic Pitch's note starts for telling syllables apart (they cut vibrato into pieces). GAME, which
+    writes sung notes directly, has a model for non-commercial use only.
+- [ ] The finished tune plays the right note 78% of the time, and the notes heard 88%. Find out how much of that
+  comes from snapping notes to the beat.
+- [ ] Try the singer on Chinese songs: none has been measured yet.
+- [ ] Shouted and growled singing still gets wrong notes and gaps, such as in Ado's Show and Usseewa.
 - [ ] Recordings with fast notes now make about 1.6 times as much text, so they need more scrolls. If that puts
   players off, join notes over gaps of a 1/32 note: it saved about 10%, for 1 to 5% more wrong moments.
 - [ ] Without `--separate`, the melody is the highest note at each moment, so the singer gets lost

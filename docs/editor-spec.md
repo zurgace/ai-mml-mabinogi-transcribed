@@ -507,7 +507,8 @@ directly, keeps one language, and ships in the same release.
 - The instrument splitter (Demucs, with PyTorch's CPU-only build) is not in the normal install. On
   Linux the window adds it to install.sh's Python the first time the player ticks **Melody follows
   the singer**, after asking (`src/mabiscribe/splitter.py`), and creates `with-demucs` beside the
-  `venv` so updates put it back. Demucs (MIT) and PyTorch (BSD-3-Clause) are allowed licenses.
+  `venv` so updates put it back. Demucs (MIT) and PyTorch (BSD-3-Clause) are allowed licenses. SwiftF0
+  (MIT, code and model), which follows the singer's pitch in the vocals, comes with it.
 - pyfluidsynth only wraps the FluidSynth library (LGPL-2.1), which pip does not install. On Linux it
   comes from the system's package manager: `install.sh` installs it with `sudo`, which asks for the
   password once, and carries on without it if that fails. On Windows the release ships FluidSynth's

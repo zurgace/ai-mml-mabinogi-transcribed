@@ -36,9 +36,9 @@ def size(mb):
 
 
 def installed():
-    """Whether Demucs can be imported now, including just after install() added it to this Python."""
+    """Whether Demucs and SwiftF0 can be imported now, including just after install() added them to this Python."""
     importlib.invalidate_caches()
-    return importlib.util.find_spec("demucs") is not None
+    return all(importlib.util.find_spec(m) for m in ("demucs", "swift_f0"))
 
 
 def folder():
@@ -71,7 +71,7 @@ def requirements():
     except importlib.metadata.PackageNotFoundError:
         listed = []
     found = [r.split(";")[0].strip() for r in listed if re.search(r"""extra\s*==\s*["']separate["']""", r)]
-    return found or ["demucs>=4.1"]
+    return found or ["demucs>=4.1", "swift-f0==0.3.0"]
 
 
 def cannot_install():
