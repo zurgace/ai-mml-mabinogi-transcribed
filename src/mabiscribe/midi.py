@@ -5,9 +5,13 @@ from dataclasses import dataclass, replace
 
 import mido
 
-from .passage import as_edits
+from .passage import MODE_PARTS, as_edits
 
 TPQN = 96  # ticks per quarter note, as 3MLE, MabiIcco and Musical Nexus Editor use
+# The parts in the order they pick their notes: the tune, then the lowest note left, the highest left, and so on.
+PICK_ORDER = {"melody": ("melody",), "chords": ("melody", "chord2", "chord1"),
+              "six": ("melody", "bass1", "treble2", "bass2", "treble3", "bass3")}
+LOW_PARTS = ("chord2", "bass1", "bass2", "bass3")
 LOW, HIGH = 24, 108  # o1c..o8c as MIDI numbers: the game plays nothing above n96 (o8c)
 
 
@@ -177,16 +181,17 @@ def fill_gaps(lead, other, bar, end):
 def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4), fill=False, edits=()):
     """Snap to the grid, fold into range and split into parts.
 
-    Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
-    non-overlapping Notes; chord1 is the inner voice and chord2 the bass. tempos is
+    Returns (parts, tempos, log): parts is [melody], [melody, chord1, chord2] or, in six mode, [melody,
+    treble2, treble3, bass1, bass2, bass3], each a list of non-overlapping Notes; chord1 is the inner voice
+    and chord2 the bass. tempos is
     [(tick, bpm)] with game-legal values; log counts what had to change, and log["left_out"] holds the
     notes no part took, without those an edit took away.
     With fill, wherever melody_track is silent for a bar or more the melody comes from the other
     tracks, and log["filled"] lists those (start, end) ticks.
     edits: passage edits (passage.Edit or dicts), each changing one part's notes for some bars.
     """
-    if mode not in ("melody", "chords"):
-        raise ValueError("mode must be 'melody' or 'chords'")
+    if mode not in MODE_PARTS:
+        raise ValueError("mode must be 'melody', 'chords' or 'six'")
     edits = as_edits(edits, mode)
     log, seen, pool = Counter(), set(), []
     for n in sorted(notes, key=lambda n: n.track != melody_track):  # melody track wins doublings
@@ -235,19 +240,15 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
             raise ValueError(f"track {melody_track} has no notes")
         if fill:
             lead, other, log["filled"] = fill_gaps(lead, other, bar, end)
-    def edits_of(part):
-        return [e for e in edits if e.part == part]
-    melody, rest, left_out = pick(lead, True, edits_of("melody"), bar)
-    parts = [melody]
-    if mode == "chords":
-        bass, rest, gone = pick(rest + other, False, edits_of("chord2"), bar)
-        inner, rest, more = pick(rest, True, edits_of("chord1"), bar)
-        parts += [inner, bass]
-        left_out += gone + more
-    else:
-        rest += other
+    lines, rest, left_out = {}, lead, []
+    for part in PICK_ORDER[mode]:
+        lines[part], rest, gone = pick(rest, part not in LOW_PARTS, [e for e in edits if e.part == part], bar)
+        left_out += gone
+        if part == "melody":
+            rest += other
+    parts = [lines[part] for part in MODE_PARTS[mode]]
     log["dropped"] = len(rest) + len(left_out)
-    log["left_out"] = rest  # for the window's Full music and Six parts; what an edit took away stays out
+    log["left_out"] = rest  # for the window's Full music; what an edit took away stays out
     return parts, tempo_out, log
 
 

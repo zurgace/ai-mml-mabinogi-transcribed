@@ -6,8 +6,10 @@ from . import compare, instruments
 from .audio import EXTENSIONS, read_audio
 from .midi import TPQN, arrange, read_midi
 from .midi import pick_melody
-from .passage import CHOICE_WORDS, PART_WORDS, as_edits
-from .mml import LENGTHS, RANK_LIMITS, clipboard, encode, lowest_rank, rank_limits, write_mmi, write_mne
+from .passage import CHOICE_WORDS, MODE_PARTS, PART_WORDS, PARTS, SIX, as_edits
+from .mml import (LENGTHS, RANK_LIMITS, SIX_AS_MNE, clipboard, encode, lowest_rank, rank_limits, write_mmi,
+                  write_mne)
+from .read import PART_NAMES, SIX_NAMES
 
 __version__ = "0.0.1"  # the same as pyproject.toml's; the window compares it with releases
 __all__ = ["convert", "Song"]
@@ -26,9 +28,10 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
 
     output_path: default is the input with .mmi; a path ending in .mne writes a Musical Nexus
     Editor file instead.
-    mode: "melody" (one part) or "chords" (melody, inner voice, bass).
+    mode: "melody" (one part), "chords" (melody, inner voice, bass), or "six" (three high and three low
+    parts, for a game that takes six; Mabinogi can't read them, so there is no rank for it).
     rank or limits: optional. A Composing rank, whose character limits each part must fit, or
-    explicit (melody, chord 1, chord 2) counts. A song over them is cut at bar lines into several
+    explicit (melody, chord 1, chord 2) counts, or up to six for six mode. A song over them is cut at bar lines into several
     scrolls that each fit, to play one after another, saved beside the output as name-1.mmi,
     name-2.mmi and so on. The output itself always holds the whole song. Without them nothing is cut.
 
@@ -64,16 +67,21 @@ def check_options(out, mode, grid, rank, limits, edits):
     """The arranging options, checked; ValueError says what is wrong."""
     if Path(out).suffix.lower() not in (".mmi", ".mne"):
         raise ValueError("the output file must end in .mmi (MabiIcco) or .mne (Musical Nexus Editor)")
-    if mode not in ("melody", "chords"):
-        raise ValueError("mode must be 'melody' or 'chords'")
+    if mode not in MODE_PARTS:
+        raise ValueError("mode must be 'melody', 'chords' or 'six'")
+    if mode == "six" and Path(out).suffix.lower() == ".mne":
+        raise ValueError(SIX_AS_MNE)
     if grid not in LENGTHS:
         raise ValueError(f"grid must be one of {', '.join(map(str, LENGTHS))}")
     if rank is not None and limits:
         raise ValueError("give rank or limits, not both")
+    if rank is not None and mode == "six":
+        raise ValueError("a Composing rank is for Mabinogi's three parts; for six parts, give limits instead")
     if limits:
         limits = [int(x) for x in limits]
-        if len(limits) > 3 or min(limits) < 1:
-            raise ValueError("limits are 1 to 3 positive character counts: melody, chord 1, chord 2")
+        names = SIX_NAMES if mode == "six" else PART_NAMES[:3]
+        if len(limits) > len(names) or min(limits) < 1:
+            raise ValueError(f"limits are 1 to {len(names)} positive character counts: {', '.join(names)}")
     if rank is not None and not next((k for k in RANK_LIMITS if k.upper() == str(rank).upper()), None):
         raise ValueError(f"rank must be one of {', '.join(RANK_LIMITS)}")
     as_edits(edits, mode)
@@ -84,8 +92,8 @@ class Song:
     again (another mode, rank, instrument or passage edit) without hearing it again.
 
     notes, tempos, beat and tracks are what read_midi() or read_audio() returned. See convert() for
-    the arguments. left_out holds the notes the last arrange() gave no part, for the window's Full music and
-    Six parts, without the notes a passage edit took away.
+    the arguments. left_out holds the notes the last arrange() gave no part, for the window's Full music,
+    without the notes a passage edit took away.
     """
 
     def __init__(self, input_path, melody_track=None, separate=False, start=None, end=None):
@@ -156,6 +164,7 @@ class Song:
         pieces = scrolls(parts, tempos, bar, bars, limits) if limits and not fits(texts, limits) else []
         write(out, parts, tempos, name, beat, exclude_song, inst)
         end = max((n.end for p in parts for n in p), default=0)
+        keys = SIX if mode == "six" else PARTS
         if melody:  # the report's melody line says where the track is silent, in place of "No singing"
             melody["silent"] = [span(s, min(e, end), bar, tempos) for s, e in log.pop("filled", ()) if s < end]
         report_scrolls, split_note = [], None
@@ -166,7 +175,7 @@ class Song:
             start_s, end_s = seconds(first * bar, tempos), seconds(min(last * bar, end), tempos)
             report_scrolls.append({
                 "path": str(path), "mml": clipboard(scroll_texts),
-                "chars": dict(zip(("melody", "chord1", "chord2"), map(len, scroll_texts))),
+                "chars": dict(zip(keys, map(len, scroll_texts))),
                 "bars": [first + 1, last], "start_s": round(start_s, 1), "end_s": round(end_s, 1)})
         if pieces:
             split_note = (f"Split the song into {len(pieces)} scrolls of up to {'/'.join(map(str, limits))} "
@@ -174,7 +183,7 @@ class Song:
         else:
             report_scrolls.append({
                 "path": str(out), "mml": clipboard(texts),
-                "chars": dict(zip(("melody", "chord1", "chord2"), map(len, texts))),
+                "chars": dict(zip(keys, map(len, texts))),
                 "bars": [1, bars], "start_s": 0.0, "end_s": round(seconds(end, tempos), 1)})
 
         chars = [len(t) for t in texts]
@@ -206,7 +215,7 @@ class Song:
         return {
             "output_path": str(out),
             "mml": report_scrolls[0]["mml"],
-            "chars": dict(zip(("melody", "chord1", "chord2"), chars)),
+            "chars": dict(zip(keys, chars)),
             "min_rank": lowest_rank(chars, exclude_song),
             "limits": limits or None,
             "duration_s": round(seconds(end, tempos), 1),

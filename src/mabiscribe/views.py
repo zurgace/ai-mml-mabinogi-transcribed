@@ -10,8 +10,9 @@ from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QScrollArea
 from . import instruments, sheet
 from .midi import TPQN
 
-COLOURS = ("#4d8dff", "#c07af0", "#ff9a2e")  # the tune, the higher backing part, the low backing part
-OTHER = "#a8a8a8"  # Full music's and Six parts' other notes, which the game's three parts leave out
+# The tune, the higher backing part, the low backing part; the last three only for a score with six parts.
+COLOURS = ("#4d8dff", "#c07af0", "#ff9a2e", "#ffe04d", "#2fd3c4", "#ff9ecb")
+OTHER = "#a8a8a8"  # Full music's other notes, which the game's three parts leave out
 OUT = "#ff4545"  # notes the instrument can't play, and the lines past which they are
 LINE = "#00b000"  # where the music is
 WHITE_ROW, BLACK_ROW, BEAT_LINE, BAR_LINE, RULER = "#646464", "#585858", "#4b4b4b", "#262626", "#d8d8d8"
@@ -121,7 +122,8 @@ class PianoRoll(QAbstractScrollArea):
             p.drawLine(round(self.x(tick)), 0, round(self.x(tick)), height)
         if self.score is not None:
             inst = instruments.instrument(self.score.program)
-            fills = COLOURS + (OTHER,) * (len(self.score.parts) - 3)
+            known = len(self.score.names)
+            fills = COLOURS[:known] + (OTHER,) * (len(self.score.parts) - known)
             bars = list(enumerate(zip(fills, self.score.parts)))
             for i, (colour, part) in sorted(bars, key=lambda b: (b[0] == self.active, -b[0])):  # the chosen part on top
                 thick = row if i == self.active else row * 0.5

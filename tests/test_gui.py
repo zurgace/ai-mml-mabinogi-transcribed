@@ -35,6 +35,7 @@ def wait(window):
     while not window.open.isEnabled() and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.01)
+    app.processEvents()  # `finished` may still be reaching the last of its slots, which would end the next wait early
     return window.report.toPlainText()
 
 
@@ -325,26 +326,27 @@ def test_full_music_plays_every_note_and_copy_gives_the_mabi_parts(tmp_path):
     assert len(window.heard.parts) == 3 and window.mml == full and full.count(",") == 2
 
 
-def test_six_parts_adds_three_lines_and_copy_gives_the_mabi_parts(tmp_path):
+def test_six_parts_hold_the_mabi_parts_and_a_note_left_out_stays_out(tmp_path):
     window = Window()
     song = write_midi(tmp_path / "song.mid", [(b, 1, p) for b in range(8) for p in (36, 48, 52, 55, 60, 64, 67)])
     window.mode.setCurrentIndex(1)  # Mabi parts
     run(window, song)
-    three, mml = window.heard.parts, window.mml
+    three = window.heard.parts
     window.mode.setCurrentIndex(window.mode.findText("Six parts (not for Mabinogi)"))
-    assert "- Six parts: you hear up to six notes at once." in run(window, song)
-    assert window.heard.parts[:3] == three and window.mml == mml and mml.count(",") == 2
-    assert [{n.pitch for n in part} for part in window.heard.parts] == [{67}, {64}, {36}, {60}, {55}, {52}]  # not 48
+    assert "- Copy copies all six parts" in run(window, song)
+    six = window.heard.parts
+    assert [six[0], six[1], six[3]] == three and window.mml.count(",") == 5
+    assert [{n.pitch for n in part} for part in six] == [{67}, {64}, {60}, {36}, {48}, {52}]  # not 55
 
     window.passage = (1, 2)
     window.show_passage()
     window.leave.click()  # the tune, left out here: no other part may play it instead
     wait(window)
     assert not window.heard.parts[0] and all(n.pitch != 67 for part in window.heard.parts for n in part)
-    assert len(window.heard.parts) == 6
-
-    assert "Six parts" not in run(window, write_midi(tmp_path / "small.mid", [(0, 1, p) for p in (60, 64, 67)]))
-    assert len(window.heard.parts) == 3  # nothing left out, so nothing to add
+    window.which.setCurrentIndex(3)  # the lowest part takes the next note up
+    window.another.click()
+    wait(window)
+    assert [{n.pitch for n in part} for part in window.heard.parts] == [set(), {64}, {60}, {48}, {52}, {55}]
 
 
 def test_another_way_is_heard_at_once_from_the_same_spot(tmp_path, monkeypatch):
@@ -815,7 +817,7 @@ def test_an_opened_score_keeps_its_text_and_copies_as_the_game_reads_it(tmp_path
 def test_a_whole_mml_text_fills_all_three_parts(tmp_path):
     window = Window()
     window.code.pasted.emit("MML@cde,l8g,o3c;")
-    assert [b.toPlainText() for b in window.codes] == ["cde", "l8g", "o3c"] and window.isWindowModified()
+    assert [b.toPlainText() for b in window.codes[:3]] == ["cde", "l8g", "o3c"] and window.isWindowModified()
     (tmp_path / "song.txt").write_text("my song MML@ab,,;")
     window.unsaved = False
     run(window, tmp_path / "song.txt")

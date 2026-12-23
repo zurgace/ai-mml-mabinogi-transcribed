@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import instruments
-from .mml import encode, write_mmi, write_mne
-from .read import check, read_mml, report_lines
+from .mml import SIX_TRACKS, encode, write_mmi, write_mne
+from .read import PART_NAMES, SIX_NAMES, check, read_mml, report_lines
 
 TYPES = (".mmi", ".mne")
 MMI_KEYS = {"version", "title", "author", "time", "tempo", "mml-track", "name", "program", "songProgram",
@@ -14,7 +14,7 @@ MMI_KEYS = {"version", "title", "author", "time", "tempo", "mml-track", "name", 
 
 @dataclass
 class Score:
-    """One score scroll: the parts are melody, chord 1 and chord 2, each a list of Notes."""
+    """One score scroll: the parts are melody, chord 1 and chord 2, each a list of Notes. Or six parts."""
     title: str = ""
     author: str = ""
     beat: tuple = (4, 4)
@@ -24,6 +24,12 @@ class Score:
     program: int = 21  # the instrument; 21 is Piano in both .mmi and .mne
     exclude_song: bool = False  # the score leaves the song part out, which gives the parts more characters
     texts: list = None  # each part's MML as the window's typing boxes show it; None when nobody asked for it
+    six: bool = False  # six parts (read.SIX_NAMES), for a game that takes them; Mabinogi can't
+
+    @property
+    def names(self):
+        """The names of the parts the game plays. Full music in the window has more parts, which only it plays."""
+        return SIX_NAMES if self.six else PART_NAMES[:3]
 
 
 def read_text(path):
@@ -56,15 +62,16 @@ def read_score(path):
 
     read = read_mml(mml)
     problems += read.problems
-    if len(read.parts) > 3 and read.parts[3]:
+    score.six = read.six
+    if len(read.parts) == 4 and read.parts[3]:
         problems.append((None, None, "the song part is not read yet, so it is left out"))
-    score.parts = (read.parts + [[], [], []])[:3]
+    score.parts = (read.parts + [[], [], []])[:len(score.names)]
     score.tempos = list(dict.fromkeys(read.tempos))  # files that repeat each change in every part
     if len({t for t, _ in score.tempos}) < len(score.tempos):
         problems.append((None, None, "two parts set different tempos at the same time"))
     if tempo_line is not None and tempo_line != score.tempos:
         problems.append((None, None, "the tempo line disagrees with the MML's tempo changes; the MML's are used"))
-    return score, (read.texts + ["", "", ""])[:3], problems
+    return score, (read.texts + ["", "", ""])[:len(score.names)], problems
 
 
 def _read_mmi(text, score, problems):
@@ -84,7 +91,8 @@ def _read_mmi(text, score, problems):
             tracks[-1][key] = value
     if unknown:
         problems.append((None, None, f"ignored what it does not know: {', '.join(dict.fromkeys(unknown))}"))
-    if len(tracks) > 1:
+    six = [t.get("name") for t in tracks] == list(SIX_TRACKS)  # as write_mmi saves six parts
+    if len(tracks) > 1 and not six:
         problems.append((None, None, f"only the first of its {len(tracks)} tracks is read"))
     score.title, score.author = header.get("title", ""), header.get("author", "")
     score.beat = _beat(header.get("time", "4/4"), problems)
@@ -100,6 +108,9 @@ def _read_mmi(text, score, problems):
     score.name = track.get("name", score.name)
     score.program = _number(track, "program", score.program, problems)
     score.exclude_song = _number(track, "songProgram", -1, problems) == -2
+    if six:  # three from each track: a song part added in another editor would push the bass out of place
+        halves = [(read_mml(t["mml-track"]).texts + ["", "", ""])[:3] for t in tracks]
+        return f"MML@{','.join(halves[0] + halves[1])};", tempo_line
     return track["mml-track"], tempo_line
 
 
@@ -175,8 +186,9 @@ def score_from(text, title=""):
     if not block:
         raise ValueError("there is no MML@ text in it")
     read = read_mml(block.group())
-    return Score(title, tempos=list(dict.fromkeys(read.tempos)), parts=(read.parts + [[], [], []])[:3],
-                 texts=(read.texts + ["", "", ""])[:3])
+    n = 6 if read.six else 3
+    return Score(title, tempos=list(dict.fromkeys(read.tempos)), parts=(read.parts + [[], [], []])[:n],
+                 texts=(read.texts + ["", "", ""])[:n], six=read.six)
 
 
 def check_file(path, exclude_song=False):

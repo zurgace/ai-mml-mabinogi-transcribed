@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "mabiscribe_convert",
-    "description": "Turn a local MIDI (.mid) or audio or video (.wav, .mp3, .flac, .ogg, .opus, .m4a, .webm, .mkv, .mp4) file into Mabinogi MML and save it as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing rank it fits, and a list of everything that was changed or left out. With a rank or limits, a song too long for one scroll is split at bar lines into several scrolls, listed in \"scrolls\", to paste and play one after another; \"mml\" is then the first scroll.",
+    "description": "Turn a local MIDI (.mid) or audio or video (.wav, .mp3, .flac, .ogg, .opus, .m4a, .webm, .mkv, .mp4) file into Mabinogi MML and save it as a MabiIcco (.mmi) score, or a Musical Nexus Editor (.mne) file. Returns the written file's path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing rank it fits, and a list of everything that was changed or left out. With a rank or limits, a song too long for one scroll is split at bar lines into several scrolls, listed in \"scrolls\", to paste and play one after another; \"mml\" is then the first scroll. Mode six writes six parts, for another game that takes them.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -23,10 +23,11 @@
           "type": "string",
           "enum": [
             "melody",
-            "chords"
+            "chords",
+            "six"
           ],
           "default": "melody",
-          "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass)."
+          "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass). six: three high and three low parts, for a game that takes six; Mabinogi can't read them. Not with rank or a .mne file."
         },
         "rank": {
           "type": [
@@ -64,8 +65,8 @@
             "minimum": 1
           },
           "minItems": 1,
-          "maxItems": 3,
-          "description": "Split the song into scrolls that each fit these character limits: melody, chord 1, chord 2. Not with rank."
+          "maxItems": 6,
+          "description": "Split the song into scrolls that each fit these character limits: melody, chord 1, chord 2 (up to six with mode six). Not with rank."
         },
         "grid": {
           "type": "integer",
@@ -142,9 +143,14 @@
                 "enum": [
                   "melody",
                   "chord1",
-                  "chord2"
+                  "chord2",
+                  "treble2",
+                  "treble3",
+                  "bass1",
+                  "bass2",
+                  "bass3"
                 ],
-                "description": "melody (the tune), chord1 (the higher backing part) or chord2 (the low backing part). chord1 and chord2 need mode chords."
+                "description": "melody (the tune), chord1 (the higher backing part) or chord2 (the low backing part). chord1 and chord2 need mode chords. treble2, treble3 (high parts), bass1, bass2 and bass3 (low parts) need mode six."
               },
               "choice": {
                 "type": "string",
@@ -152,7 +158,7 @@
                   "next_note",
                   "leave_out"
                 ],
-                "description": "next_note: the part takes the next note in line instead, down for melody and chord1, up for chord2 (the same edit twice goes one further). leave_out: the part is silent there."
+                "description": "next_note: the part takes the next note in line instead, down for melody, chord1 and the treble parts, up for chord2 and the bass parts (the same edit twice goes one further). leave_out: the part is silent there."
               }
             },
             "required": [

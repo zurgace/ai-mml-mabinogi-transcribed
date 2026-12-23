@@ -18,7 +18,7 @@ HINT = ("Type notes here, as MML: the text the game reads a song from. Or paste 
         "o and a number is how high the notes after it are, from o1 (low) to o8 (high). So o1d4 is a low d, a "
         "quarter note long.\n\n"
         "The Space bar plays what you typed. Help, How to type notes, lists the rest.")
-HELP = """<p>Each part (Melody, Chord 1 and Chord 2) is a line of text, played one note at a time. Capital or small
+HELP = """<p>Each part (the tabs at the top, such as Melody and Chord 1) is a line of text, played one note at a time. Capital or small
 letters are the same.</p><table cellpadding='3'>
 <tr><td><b>c d e f g a b</b></td><td>The notes. <b>c+</b> is a little higher (sharp), <b>c-</b> a little lower
 (flat).</td></tr>
@@ -29,7 +29,7 @@ up to 64. A dot makes it half as long again: <b>d4.</b></td></tr>
 <tr><td><b>l8</b></td><td>The length of every note after it that has no number of its own. A score starts at l4.</td></tr>
 <tr><td><b>r4</b></td><td>Silence (a rest), as long as a note with that number.</td></tr>
 <tr><td><b>v8</b></td><td>How loud, from v0 (silent) to v15. A score starts at v8.</td></tr>
-<tr><td><b>t120</b></td><td>The speed for all three parts: beats a minute, from 32 to 255.</td></tr>
+<tr><td><b>t120</b></td><td>The speed for all the parts: beats a minute, from 32 to 255.</td></tr>
 <tr><td><b>c4&amp;c8</b></td><td>Joins two of the same note into one long one.</td></tr></table>
 <p>So <b>o1d4</b> is a low d, a quarter note long. Try <b>t120 l4 ccggaag2</b>, then press the Space bar.</p>"""
 
@@ -52,7 +52,7 @@ class CodeBox(QPlainTextEdit):
     """One part's MML, to type in. show_marks() underlines the problems and marks what is playing.
 
     Space, and Ctrl with the arrow keys, are left to the window: they play and move the music, as MML needs
-    no spaces. So is Ctrl+Z when there is no typing to undo, for the passage buttons. A whole MML@...; pasted here has all three parts, so it is sent as `pasted` instead.
+    no spaces. So is Ctrl+Z when there is no typing to undo, for the passage buttons. A whole MML@...; pasted here has all the parts, so it is sent as `pasted` instead.
     """
     pasted = Signal(str)
 

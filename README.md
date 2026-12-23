@@ -40,16 +40,16 @@ window remembers your choice:
   bars are held longer. The keyboard at the left shows which piano key each row is, with each C
   named (C4 is the middle of a piano, the game's `o4c`), and the ruler at the top counts the bars. The
   part chosen in the tabs has thick bars, the others thin ones. Blue is the tune, purple the higher backing
-  part and orange the low one. Grey notes, with **Full music** or **Six parts**, are ones a
-  score scroll leaves out. Red notes are too high or too low for the instrument you chose: a red line marks where they
+  part and orange the low one. Grey notes, with **Full music**, are ones a score scroll
+  leaves out. Red notes are too high or too low for the instrument you chose: a red line marks where they
   start, such as "Notes above this line are too high for the Violin". A green line shows where the
   music is and moves across as it plays, and the view turns the page to keep it in sight. It
   follows **The song you opened** too.
 - **As sheet music**, for players who read music: a staff for each part (Melody, Chord 1 and Chord
   2, as the score scroll names them), with the tempo, bar numbers, and notes tied across bar lines.
   The same green line stands on each note as it plays, and the view scrolls down to keep it in
-  sight. Notes the instrument can't play are red. With **Full music** or **Six parts**, the notes a
-  score scroll leaves out are on staves of their own, named Other notes, under Chord 2. It is drawn by [verovio](https://www.verovio.org/) (LGPL). It has no key signature yet:
+  sight. Notes the instrument can't play are red. With **Full music**, the notes a score scroll
+  leaves out are on staves of their own, named Other notes, under Chord 2. It is drawn by [verovio](https://www.verovio.org/) (LGPL). It has no key signature yet:
   every sharp is written beside its note.
 
 Click anywhere on the notes, in either view, to move the music there. If it's playing, it plays on
@@ -70,8 +70,8 @@ Something sounds wrong in one spot? Press **Pause** right after it. The window t
 passage as times, such as "the passage from 0:32 to 0:40", and lets you change it:
 
 - Choose which sound to change: **the tune**, **the higher backing part** or **the low backing
-  part** (the deepest notes). The backing parts are there with **Full music**, **Mabi parts** and
-  **Six parts**.
+  part** (the deepest notes). The backing parts are there with **Full music** and **Mabi parts**;
+  **Six parts** has two high ones and three low ones.
 - **Hear only this part**: tick it to hear the part you chose alone, and choose another part to
   hear that one instead. This way you can tell which part sounds wrong. Untick it to hear all the
   parts again. The music goes on from the same spot, and the time beside Play says "Only the tune
@@ -134,7 +134,8 @@ you opened, or from one mabiscribe made. If you know 3MLE, it works the same way
   a shorter spelling of the same notes, then splits it into scrolls.
 - After typing over a score made from a song, the passage buttons rest, since they would undo your typing.
   Pick the version again in the **Version** list to go back to it.
-- Pasting a whole `MML@...;` text in the box (Ctrl+V) fills all three parts.
+- Pasting a whole `MML@...;` text in the box (Ctrl+V) fills all three parts, or all six (see
+  [Six parts](#six-parts-for-another-game)).
 
 The window speaks plainly, for players who know no music:
 
@@ -143,9 +144,8 @@ The window speaks plainly, for players who know no music:
   and the other notes are grey. **Mabi parts** plays only what the game plays: the tune and two
   backing parts under it. **Main tune only** plays just the tune you would hum. The choices ending
   in **notes moved to fit** move the red notes, the ones the instrument can't play, up or down to
-  the same note higher or lower, which it can play. **Six parts (not for Mabinogi)** plays up to six
-  notes at once, to hear how much fuller that sounds: the Mabi parts and three more, in grey. Copy
-  still copies only the Mabi parts. Listen to a few.
+  the same note higher or lower, which it can play. Listen to a few. **Six parts (not for Mabinogi)**
+  is for another game: see [Six parts](#six-parts-for-another-game).
 - After a score is made, the window lists the steps to get it into the game (see
   [Getting it into the game](#getting-it-into-the-game)).
 - **Find on Musical Nexus** asks for the song's name (it guesses from the file name) and searches
@@ -295,6 +295,7 @@ and the window always install the CPU-only build. In install.sh's copy, the mode
 mabiscribe song.mid                        # melody only, writes song.mmi
 mabiscribe song.mid -o song.mne            # a Musical Nexus Editor file instead
 mabiscribe song.mid --mode chords          # melody, chord 1 (inner voice) and chord 2 (bass)
+mabiscribe song.mid --mode six             # six parts, for a game that takes them (not Mabinogi)
 mabiscribe song.mid --rank 5               # split into scrolls that each fit rank 5's limits
 mabiscribe song.mid --limits 1200,800,500  # or give the limits yourself
 mabiscribe song.mid --json                 # the report as JSON, with the MML@ text
@@ -327,6 +328,26 @@ part) or `chord2` (the low one, in chords mode only). CHOICE is `next_note` (the
 edits; they apply in order, and the report lists each one with its times. LLM agents pass the same
 edits as `edits`, a list of `{"first", "last", "part", "choice"}` (see `src/mabiscribe/passage.py`).
 
+### Six parts, for another game
+
+Mabinogi plays three parts. For a game that plays six, pick **Six parts (not for Mabinogi)** in the
+window's first list, or use `--mode six`. Up to six notes then sound at once. The window shows a tab and a
+colour for each part, and Copy copies all six. Mabinogi can't read this text, and everything made for
+Mabinogi stays as it was: the other choices still make three parts.
+
+- The text is `MML@melody,treble2,treble3,bass1,bass2,bass3;`, always with all six places, even when some
+  are empty. Each part is written in the same MML as before (see [Game rules](#game-rules-it-relies-on)).
+- Within each half the most important part comes first, so an instrument that plays fewer parts can take
+  the first ones. Melody is the tune, and treble 2 and 3 are the next notes down. Bass 1 is the lowest
+  note, and bass 2 and 3 are the next notes up.
+- A `t` in any part sets the tempo for all six. A note held across a tempo change stays one note, tied with
+  `&`, and isn't cut short as it is for Mabinogi.
+- Composing ranks are Mabinogi's, so `--rank` doesn't work here. To split a long song, give your own limits,
+  up to six: `--limits 800,800,800,800,800,800`.
+- It saves a `.mmi` file with two tracks, named Treble and Bass, so other editors can open it. mabiscribe
+  opens it as one score with six parts. It can't be a `.mne` file.
+- `--edit` takes `melody`, `treble2`, `treble3`, `bass1`, `bass2` or `bass3`.
+
 ### The game's own sounds
 
 A score scroll plays on one instrument, the one you hold in game. Choose it in the window (the list
@@ -357,9 +378,9 @@ print(report["mml"])  # MML@...;  ready for the game's clipboard
 
 | Option | Default | What it does |
 |---|---|---|
-| `--mode melody` or `chords` | `melody` | One part, or the melody plus two chord parts (inner voice and bass). |
+| `--mode melody`, `chords` or `six` | `melody` | One part, the melody plus two chord parts (inner voice and bass), or [six parts](#six-parts-for-another-game) for another game. |
 | `--rank R` | off | Split a song too long for one score scroll at this Composing rank (Practice, F to A, then 9 to 1) into several that each fit, cut at bar lines. They are saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after another; `song.mmi` keeps the whole song. A song that fits stays one scroll. |
-| `--limits M,C1,C2` | off | The same, with character limits you give for melody, chord 1 and chord 2. |
+| `--limits M,C1,C2` | off | The same, with character limits you give for melody, chord 1 and chord 2 (with `--mode six`, up to six). |
 | `--exclude-song` | off | For a score without the song part, which gives each part a third of the melody limit more. Changes `--rank` and the rank reported, and marks the `.mmi` file. |
 | `--grid N` | `16` | Snap notes to 1/N notes. Use 48 for music with triplets. |
 | `--separate` | off | Audio only: split the song with Demucs first (see [How it works](#how-it-works)). |
@@ -419,6 +440,7 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
 2. Snap notes to the grid, move notes outside o1c to o8c by octaves, and drop empty bars at the start.
 3. Split the music into parts that play one note at a time. The melody is the highest note at each
    moment. In chords mode, chord 2 is the lowest of what is left and chord 1 the highest of the rest.
+   Six mode goes on the same way: bass 1, treble 2, bass 2, treble 3, then bass 3.
    - A MIDI file's track names can say which track is the tune: names such as Vocal, Voice, Vox,
      Sing, Lead or Melody, in any letter case, or メロディ, ボーカル, 歌, 멜로디 and 보컬. Then that
      track is the melody, and where it is silent for a bar or more, the melody follows the other

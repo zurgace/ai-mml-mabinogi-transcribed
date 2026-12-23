@@ -6,7 +6,7 @@ through it. No LLM code lives here.
 """
 from . import convert
 from .mml import LENGTHS, RANK_LIMITS
-from .passage import CHOICES, PARTS
+from .passage import CHOICES, MODE_PARTS, PART_WORDS, PARTS, SIX
 
 NAME = "mabiscribe_convert"
 DESCRIPTION = (
@@ -15,7 +15,8 @@ DESCRIPTION = (
     "path, the MML@ text for the game's clipboard, each part's character count, the lowest Composing "
     "rank it fits, and a list of everything that was changed or left out. With a rank or limits, a "
     "song too long for one scroll is split at bar lines into several scrolls, listed in \"scrolls\", "
-    "to paste and play one after another; \"mml\" is then the first scroll.")
+    "to paste and play one after another; \"mml\" is then the first scroll. Mode six writes six parts, "
+    "for another game that takes them.")
 
 EDIT_SCHEMA = {
     "type": "object",
@@ -23,12 +24,14 @@ EDIT_SCHEMA = {
         "first": {"type": "integer", "minimum": 1,
                   "description": "The first bar it covers, counted from 1 in the written score."},
         "last": {"type": "integer", "minimum": 1, "description": "The last bar it covers, included."},
-        "part": {"type": "string", "enum": list(PARTS),
+        "part": {"type": "string", "enum": list(PART_WORDS),
                  "description": "melody (the tune), chord1 (the higher backing part) or chord2 (the low "
-                                "backing part). chord1 and chord2 need mode chords."},
+                                "backing part). chord1 and chord2 need mode chords. treble2, treble3 "
+                                "(high parts), bass1, bass2 and bass3 (low parts) need mode six."},
         "choice": {"type": "string", "enum": list(CHOICES),
-                   "description": "next_note: the part takes the next note in line instead, down for melody "
-                                  "and chord1, up for chord2 (the same edit twice goes one further). "
+                   "description": "next_note: the part takes the next note in line instead, down for melody, "
+                                  "chord1 and the treble parts, up for chord2 and the bass parts (the same "
+                                  "edit twice goes one further). "
                                   "leave_out: the part is silent there."},
     },
     "required": ["first", "last", "part", "choice"],
@@ -43,16 +46,18 @@ REQUEST_SCHEMA = {
         "output_path": {"type": ["string", "null"], "minLength": 1,
                         "description": "Where to write: a .mmi file, or a .mne file for Musical Nexus "
                                        "Editor. Default: the input with .mmi."},
-        "mode": {"type": "string", "enum": ["melody", "chords"], "default": "melody",
-                 "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass)."},
+        "mode": {"type": "string", "enum": list(MODE_PARTS), "default": "melody",
+                 "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass). "
+                                "six: three high and three low parts, for a game that takes six; Mabinogi "
+                                "can't read them. Not with rank or a .mne file."},
         "rank": {"type": ["string", "null"], "enum": [*RANK_LIMITS, None],
                  "description": "Split the song at bar lines into scrolls that each fit this Composing "
                                 "rank's character limits. Not with limits. Default: one scroll, "
                                 "however long."},
         "limits": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1},
-                   "minItems": 1, "maxItems": 3,
+                   "minItems": 1, "maxItems": 6,
                    "description": "Split the song into scrolls that each fit these character limits: "
-                                  "melody, chord 1, chord 2. Not with rank."},
+                                  "melody, chord 1, chord 2 (up to six with mode six). Not with rank."},
         "grid": {"type": "integer", "enum": list(LENGTHS), "default": 16,
                  "description": "Snap notes to 1/grid notes. 48 keeps triplets."},
         "melody_track": {"type": ["integer", "null"], "minimum": 0,
@@ -78,17 +83,19 @@ REQUEST_SCHEMA = {
     "additionalProperties": False,
 }
 
+CHARS_SCHEMA = {  # melody, chord1 and chord2, or mode six's six parts
+    "type": "object",
+    "properties": {k: {"type": "integer", "minimum": 0} for k in dict.fromkeys(PARTS + SIX)},
+    "required": ["melody"],
+    "additionalProperties": False,
+}
+
 REPORT_SCHEMA = {
     "type": "object",
     "properties": {
         "output_path": {"type": "string"},
         "mml": {"type": "string"},
-        "chars": {
-            "type": "object",
-            "properties": {k: {"type": "integer", "minimum": 0} for k in ("melody", "chord1", "chord2")},
-            "required": ["melody", "chord1", "chord2"],
-            "additionalProperties": False,
-        },
+        "chars": CHARS_SCHEMA,
         "min_rank": {"type": ["string", "null"], "enum": [*RANK_LIMITS, None]},
         "limits": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1}},
         "duration_s": {"type": "number"},
@@ -124,10 +131,7 @@ REPORT_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string"}, "mml": {"type": "string"},
-                    "chars": {"type": "object",
-                              "properties": {k: {"type": "integer", "minimum": 0}
-                                             for k in ("melody", "chord1", "chord2")},
-                              "required": ["melody", "chord1", "chord2"], "additionalProperties": False},
+                    "chars": CHARS_SCHEMA,
                     "bars": {"type": "array", "items": {"type": "integer", "minimum": 1},
                              "minItems": 2, "maxItems": 2},
                     "start_s": {"type": "number"}, "end_s": {"type": "number"},

@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 
 from . import clock, convert, seconds
+from .passage import MODE_PARTS
+from .read import SIX_FITS, lengths
 from .score import check_file, read_score
 
 
@@ -27,11 +29,13 @@ def main(argv=None):
     p.add_argument("input", help="MIDI file (.mid), or audio or video file (.wav, .mp3, .flac, .ogg; with ffmpeg also .opus, .m4a, .webm, .mkv, .mp4)")
     p.add_argument("-o", "--output", help="where to write the .mmi file (default: next to the input); "
                                           "a name ending in .mne writes a Musical Nexus Editor file")
-    p.add_argument("--mode", choices=("melody", "chords"), default="melody",
-                   help="melody only (default), or melody plus two chord parts (inner voice and bass)")
+    p.add_argument("--mode", choices=tuple(MODE_PARTS), default="melody",
+                   help="melody only (default), melody plus two chord parts (inner voice and bass), or six parts "
+                        "(three high, three low) for a game that takes six, which Mabinogi can't read")
     fit = p.add_mutually_exclusive_group()
     fit.add_argument("--rank", help="split the song into scrolls that each fit this Composing rank (Practice, F..A, 9..1)")
-    fit.add_argument("--limits", help="split the song into scrolls that each fit these character limits: MELODY,CHORD1,CHORD2")
+    fit.add_argument("--limits", help="split the song into scrolls that each fit these character limits: MELODY,CHORD1,CHORD2 "
+                                    "(with --mode six, up to six: the high parts, then the low ones)")
     p.add_argument("--exclude-song", action="store_true",
                    help="for a score without the song part: each part gets a third of the melody limit more")
     p.add_argument("--separate", action="store_true",
@@ -46,8 +50,9 @@ def main(argv=None):
                                         "(listed by mabiscribe instruments); notes it can't play move by octaves")
     p.add_argument("--edit", action="append", metavar="BARS:PART:CHOICE",
                    help="change which notes one part takes for some bars, such as 12-16:chord1:next_note. "
-                        "PART is melody, chord1 or chord2 (the low part); CHOICE is next_note (the next note "
-                        "down, or up for chord2) or leave_out. Give it again for more edits, applied in order")
+                        "PART is melody, chord1 or chord2 (the low part), or with --mode six melody, treble2, "
+                        "treble3, bass1, bass2 or bass3; CHOICE is next_note (the next note "
+                        "down, or up for a low part) or leave_out. Give it again for more edits, applied in order")
     p.add_argument("--json", action="store_true", help="print the report as JSON, including the MML@ text")
     a = p.parse_args(argv)
     try:
@@ -80,11 +85,11 @@ def main(argv=None):
 
 def summary(report):
     """What a conversion did, as lines of text."""
-    c = report["chars"]
+    chars = report["chars"].values()
     rank = (f"Fits on a score scroll at Composing rank {report['min_rank']} or higher." if report["min_rank"] else
-            "Too long for a score scroll at any Composing rank.")
+            f"It has {SIX_FITS}." if len(chars) > 3 else "Too long for a score scroll at any Composing rank.")
     return [f"Wrote {report['output_path']} (the score, {clock(report['duration_s'])} long)",
-            f"Length in characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}. {rank}",
+            f"Length in characters: {lengths(chars)}. {rank}",
             *melody_lines(report.get("melody")),
             *(f"- {line}" for line in report["changes"]),
             *scroll_lines(report)]
@@ -97,10 +102,10 @@ def scroll_lines(report):
         return []
     lines = ["Play the scrolls in game one after another:"]
     for i, s in enumerate(scrolls, 1):
-        c, (first, last) = s["chars"], s["bars"]
+        first, last = s["bars"]
         lines.append(f"  Scroll {i} of {len(scrolls)}: {clock(s['start_s'])} to {clock(s['end_s'])} "
                      f"(bars {first}-{last}), {Path(s['path']).name}, "
-                     f"characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}")
+                     f"characters: {lengths(s['chars'].values())}")
     return lines
 
 

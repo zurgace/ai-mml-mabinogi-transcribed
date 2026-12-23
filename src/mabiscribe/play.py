@@ -11,7 +11,6 @@ import mido
 
 from . import instruments, seconds
 from .midi import TPQN
-from .read import PART_NAMES
 
 # A General MIDI SoundFont as Linux packages install it: Arch (soundfont-fluid), Fedora
 # (fluid-soundfont-gm), then Debian and Ubuntu (fluid-soundfont-gm).
@@ -41,9 +40,9 @@ def to_midi(score, game=False):
             (0, mido.MetaMessage("time_signature", numerator=score.beat[0], denominator=score.beat[1]))]
     head += [(t, mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(bpm))) for t, bpm in score.tempos]
     mid.tracks.append(_track(head))
-    for i, notes in enumerate(score.parts):  # Full music in the window has more than the game's three
+    for i, notes in enumerate(score.parts):  # Full music in the window has more than the game's
         channel = min(i + (i >= 9), 15)  # shortcut: channel 10 is drums; parts past 15 share the last channel
-        name = PART_NAMES[i] if i < 3 else "other notes"
+        name = score.names[i] if i < len(score.names) else "other notes"
         events = [(0, mido.MetaMessage("track_name", name=name)),
                   (0, mido.Message("program_change", channel=channel, program=program & 0x7F))]
         for n in notes:
