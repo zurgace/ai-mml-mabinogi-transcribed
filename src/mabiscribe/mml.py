@@ -20,8 +20,10 @@ RANK_LIMITS = {
     "4": (1050, 550, 300), "3": (1100, 600, 350), "2": (1150, 700, 400), "1": (1200, 800, 500),
 }
 
-SIX_TRACKS = ("Treble", "Bass")  # the tracks a .mmi file keeps six parts in, three in each
-SIX_AS_MNE = "a score with six parts can't be a Musical Nexus Editor file (.mne); save it as .mmi instead"
+# A text with six parts, for a game that takes six: the three high ones (melody, chord 1, extra 3), then the three
+# low ones (chord 2, extra 1, extra 2), so that game can tell them apart. The numbers count the window's tabs.
+SIX_ORDER = (0, 1, 5, 2, 3, 4)
+EXTRA_TRACK = "Extra parts"  # the second track of a .mmi file with six parts; the first is the Mabi parts
 
 _tables = {}
 
@@ -131,7 +133,7 @@ def spell(events, default, unit):
 def place(parts, tempos):
     """Which part carries each tempo change in game MML.
 
-    A 't' in any part sets the tempo for them all (MabiIcco's MusicQ rule), so each change goes in
+    A 't' in any part sets the tempo for all three (MabiIcco's MusicQ rule), so each change goes in
     one part: where it needs the fewest extra rests, melody first on a tie. Only when every part holds
     a note across it is the melody note split there. Returns (tempos for each part, notes split).
     """
@@ -203,16 +205,17 @@ def timeline(notes, tempos=(), game=True):
 
 
 def encode(parts, tempos=(), game=True):
-    """MML for melody, chord 1 and chord 2 (or for six parts), and how many melody notes a tempo change split.
+    """MML for melody, chord 1 and chord 2, and how many melody notes a tempo change split. Extra parts after
+    them are spelled apart, without the tempo changes, so the first three stay the same, letter for letter.
 
-    game=True: what the game reads, each tempo change in one part (see place). Six parts are for a game that
-    holds a tied note across a tempo change, so there none is split.
-    game=False: what editors save, every tempo change in the melody (with six parts, in each track's first).
+    game=True: what the game reads, each tempo change in one part (see place).
+    game=False: what editors save, every tempo change in the melody.
     """
-    parts = list(parts) + [[] for _ in range(3 - len(parts))]
-    carried, splits = place(parts, tempos) if game else ([[] if i % 3 else list(tempos) for i in range(len(parts))], 0)
     if len(parts) > 3:
-        game, splits = False, 0
+        texts, splits = encode(parts[:3], tempos, game)
+        return texts + encode(parts[3:])[0], splits
+    parts = list(parts) + [[] for _ in range(3 - len(parts))]
+    carried, splits = place(parts, tempos) if game else ([list(tempos), [], []], 0)
     timelines = [timeline(p, t, game) for p, t in zip(parts, carried)]
     durations = [e[1] for events in timelines for e in events if e[0] in ("r", "n")]
     units = [t for t in sorted(set(TICKS.values())) if all(d % t == 0 for d in durations)]
@@ -224,9 +227,7 @@ def encode(parts, tempos=(), game=True):
 
 
 def lowest_rank(chars, exclude_song=False):
-    """The lowest Composing rank whose limits fit these part lengths; None for six parts, which no scroll holds."""
-    if len(chars) > 3:
-        return None
+    """The lowest Composing rank whose limits fit these part lengths."""
     for rank in RANK_LIMITS:
         if all(c <= lim for c, lim in zip(chars, rank_limits(rank, exclude_song))):
             return rank
@@ -234,14 +235,19 @@ def lowest_rank(chars, exclude_song=False):
 
 
 def clipboard(texts):
-    """The text the game's Compose skill reads with "Read from the Clipboard": three parts, or all six."""
-    return "MML@" + ",".join(list(texts) + [""] * (3 - len(texts))) + ";"
+    """The text the game's Compose skill reads with "Read from the Clipboard"."""
+    return "MML@" + ",".join((list(texts) + ["", "", ""])[:3]) + ";"
+
+
+def clipboard_six(texts):
+    """All six parts as one text, for a game that takes six. Mabinogi can't read it."""
+    return "MML@" + ",".join(texts[i] for i in SIX_ORDER) + ";"
 
 
 def write_mne(path, texts, title="", beat=(4, 4), author="", instrument=21):
     """Write a one-part Musical Nexus Editor project (layout copied from files MNE saves)."""
     if len(texts) > 4:
-        raise ValueError(SIX_AS_MNE)
+        raise ValueError("a .mne file holds only three parts, so save a score with six as .mmi")
     head = [
         ("FORMAT", "MNE"), ("MODE", "mabinogi"), ("TITLE", " ".join(title.split())),
         ("AUTHOR", " ".join(author.split())), ("SOURCE", ""), ("MEMO", ""), ("TPQN", TPQN), ("BEAT", f"{beat[0]}/{beat[1]}"),
@@ -261,11 +267,9 @@ def write_mne(path, texts, title="", beat=(4, 4), author="", instrument=21):
 
 def write_mmi(path, texts, tempos=(), title="", beat=(4, 4), exclude_song=False, author="", name="Track1",
               program=21):
-    """Write a one-track MabiIcco score (.mmi), laid out the way MabiIcco saves one.
-
-    Six parts are saved as two tracks (SIX_TRACKS), as other editors know only three parts and a song to a track.
-    """
-    tracks = [(name, texts)] if len(texts) <= 4 else zip(SIX_TRACKS, (texts[:3], texts[3:]))
+    """Write a one-track MabiIcco score (.mmi), laid out the way MabiIcco saves one. Six parts take two tracks,
+    as a track holds three and the song part."""
+    tracks = [(name, texts)] if len(texts) <= 4 else [(name, texts[:3]), (EXTRA_TRACK, texts[3:])]
     lines = [
         "[mml-score]", "version=1", f"title={' '.join(title.split())}", f"author={' '.join(author.split())}",
         f"time={beat[0]}/{beat[1]}", "tempo=" + ",".join(f"{t}T{b}" for t, b in tempos),

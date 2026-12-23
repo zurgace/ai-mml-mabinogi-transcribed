@@ -56,6 +56,11 @@ def test_notes_the_instrument_cant_play_are_red_and_other_notes_get_a_staff():
     assert sheet.OUT in sheet.pages(violin, 600)[0][0]
 
 
+def test_the_extra_parts_have_their_own_names():
+    six = Score(parts=[[Note(0, 96, 60 + i)] for i in range(6)], texts=["c"] * 6)
+    assert re.search(r'^\*I"Extra 3\t\*I"Extra 2\t\*I"Extra 1\t\*I"Chord 2\t', sheet.kern(six), re.M)
+
+
 def test_pages_are_svg_qt_can_draw():
     pytest.importorskip("verovio")
     song = score("MML@t120l8cdefgab>c4,o3l2ceg1,;")

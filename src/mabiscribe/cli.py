@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 
 from . import clock, convert, seconds
-from .passage import MODE_PARTS
-from .read import SIX_FITS, lengths
+from .midi import MODES
+from .read import extras_line
 from .score import check_file, read_score
 
 
@@ -29,20 +29,21 @@ def main(argv=None):
     p.add_argument("input", help="MIDI file (.mid), or audio or video file (.wav, .mp3, .flac, .ogg; with ffmpeg also .opus, .m4a, .webm, .mkv, .mp4)")
     p.add_argument("-o", "--output", help="where to write the .mmi file (default: next to the input); "
                                           "a name ending in .mne writes a Musical Nexus Editor file")
-    p.add_argument("--mode", choices=tuple(MODE_PARTS), default="melody",
-                   help="melody only (default), melody plus two chord parts (inner voice and bass), or six parts "
-                        "(three high, three low) for a game that takes six, which Mabinogi can't read")
+    p.add_argument("--mode", choices=MODES, default="melody",
+                   help="melody only (default); chords: melody plus two chord parts (inner voice and bass); six: those "
+                        "three and three softer parts, for a game that takes six (Mabinogi can't). --json gives the "
+                        "text with all six")
     fit = p.add_mutually_exclusive_group()
     fit.add_argument("--rank", help="split the song into scrolls that each fit this Composing rank (Practice, F..A, 9..1)")
-    fit.add_argument("--limits", help="split the song into scrolls that each fit these character limits: MELODY,CHORD1,CHORD2 "
-                                    "(with --mode six, up to six: the high parts, then the low ones)")
+    fit.add_argument("--limits", help="split the song into scrolls that each fit these character limits: MELODY,CHORD1,CHORD2")
     p.add_argument("--exclude-song", action="store_true",
                    help="for a score without the song part: each part gets a third of the melody limit more")
     p.add_argument("--separate", action="store_true",
                    help="audio only: split the stems with Demucs first; a singer gets the melody")
     p.add_argument("--start", help="audio only: use the recording from this time on, such as 0:45")
     p.add_argument("--end", help="audio only: use the recording up to this time, such as 1:30")
-    p.add_argument("--grid", type=int, default=16, help="snap notes to 1/N notes (default 16; 48 keeps triplets)")
+    p.add_argument("--grid", type=int, help="snap notes to 1/N notes (default 16, or 32 for a recording with fast "
+                                            "notes over a slow beat; 48 keeps triplets)")
     p.add_argument("--melody-track", type=int, help="take the melody from this MIDI track, or with --separate "
                                                     "this stem: 1 vocals, 2 other, 3 bass (listed by --json)")
     p.add_argument("--title", help="song title to store in the file (default: the file name)")
@@ -50,9 +51,8 @@ def main(argv=None):
                                         "(listed by mabiscribe instruments); notes it can't play move by octaves")
     p.add_argument("--edit", action="append", metavar="BARS:PART:CHOICE",
                    help="change which notes one part takes for some bars, such as 12-16:chord1:next_note. "
-                        "PART is melody, chord1 or chord2 (the low part), or with --mode six melody, treble2, "
-                        "treble3, bass1, bass2 or bass3; CHOICE is next_note (the next note "
-                        "down, or up for a low part) or leave_out. Give it again for more edits, applied in order")
+                        "PART is melody, chord1 or chord2 (the low part); CHOICE is next_note (the next note "
+                        "down, or up for chord2) or leave_out. Give it again for more edits, applied in order")
     p.add_argument("--json", action="store_true", help="print the report as JSON, including the MML@ text")
     a = p.parse_args(argv)
     try:
@@ -85,11 +85,12 @@ def main(argv=None):
 
 def summary(report):
     """What a conversion did, as lines of text."""
-    chars = report["chars"].values()
+    c = report["chars"]
     rank = (f"Fits on a score scroll at Composing rank {report['min_rank']} or higher." if report["min_rank"] else
-            f"It has {SIX_FITS}." if len(chars) > 3 else "Too long for a score scroll at any Composing rank.")
+            "Too long for a score scroll at any Composing rank.")
     return [f"Wrote {report['output_path']} (the score, {clock(report['duration_s'])} long)",
-            f"Length in characters: {lengths(chars)}. {rank}",
+            f"Length in characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}. {rank}",
+            *([extras_line(list(c.values()))] if "extra1" in c else ()),
             *melody_lines(report.get("melody")),
             *(f"- {line}" for line in report["changes"]),
             *scroll_lines(report)]
@@ -102,10 +103,10 @@ def scroll_lines(report):
         return []
     lines = ["Play the scrolls in game one after another:"]
     for i, s in enumerate(scrolls, 1):
-        first, last = s["bars"]
+        c, (first, last) = s["chars"], s["bars"]
         lines.append(f"  Scroll {i} of {len(scrolls)}: {clock(s['start_s'])} to {clock(s['end_s'])} "
                      f"(bars {first}-{last}), {Path(s['path']).name}, "
-                     f"characters: {lengths(s['chars'].values())}")
+                     f"characters: melody {c['melody']}, chord 1 {c['chord1']}, chord 2 {c['chord2']}")
     return lines
 
 

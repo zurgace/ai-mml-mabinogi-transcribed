@@ -71,11 +71,11 @@ def test_reads_a_whole_clipboard_text():
     ("c,e;", "the text does not start with MML@"),
     ("MML@c,e", "the text does not end with ;"),
     ("MML@c;d", "text after ; is ignored"),
-    ("MML@a,b,c,d,e,f,g;", "more than 6 parts; the rest are ignored"),
+    ("MML@a,b,c,d,e;", "more than 4 parts; the rest are ignored"),
 ])
 def test_clipboard_text_problems(text, message):
     mml = read_mml(text)
-    assert [m for _, _, m in mml.problems] == [message] and len(mml.texts) <= 6
+    assert [m for _, _, m in mml.problems] == [message] and len(mml.texts) <= 4
 
 
 def test_check_reads_files_mabiscribe_writes(tmp_path, capsys):

@@ -10,8 +10,8 @@ from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QScrollArea
 from . import instruments, sheet
 from .midi import TPQN
 
-# The tune, the higher backing part, the low backing part; the last three only for a score with six parts.
-COLOURS = ("#4d8dff", "#c07af0", "#ff9a2e", "#ffe04d", "#2fd3c4", "#ff9ecb")
+# The tune, the higher backing part, the low backing part, then the three extra parts of Six parts.
+COLOURS = ("#4d8dff", "#c07af0", "#ff9a2e", "#35c9c9", "#f0d04a", "#f79ac8")
 OTHER = "#a8a8a8"  # Full music's other notes, which the game's three parts leave out
 OUT = "#ff4545"  # notes the instrument can't play, and the lines past which they are
 LINE = "#00b000"  # where the music is
@@ -24,8 +24,8 @@ ROLL_HELP = ("Each bar is a note. Higher bars are higher notes, and longer bars 
              "past a red line, are too high or too low for the instrument. Grey notes are heard here only: "
              "the game plays at most three notes at once.")
 SHEET_HELP = ("The notes written as sheet music, for players who read music. Melody, Chord 1 and Chord 2 are "
-              "the score scroll's three parts. The green line shows where the music is, and moves along as it "
-              "plays. Click a note to move the music there. Red notes are too high or too low for the instrument.")
+              "the score scroll's three parts; Extra 1 to 3 are there only with Six parts. "
+              "The green line shows where the music is, and moves along as it plays. Click a note to move the music there. Red notes are too high or too low for the instrument.")
 
 
 class PianoRoll(QAbstractScrollArea):
@@ -122,8 +122,8 @@ class PianoRoll(QAbstractScrollArea):
             p.drawLine(round(self.x(tick)), 0, round(self.x(tick)), height)
         if self.score is not None:
             inst = instruments.instrument(self.score.program)
-            known = len(self.score.names)
-            fills = COLOURS[:known] + (OTHER,) * (len(self.score.parts) - known)
+            named = self.score.named
+            fills = COLOURS[:named] + (OTHER,) * (len(self.score.parts) - named)
             bars = list(enumerate(zip(fills, self.score.parts)))
             for i, (colour, part) in sorted(bars, key=lambda b: (b[0] == self.active, -b[0])):  # the chosen part on top
                 thick = row if i == self.active else row * 0.5

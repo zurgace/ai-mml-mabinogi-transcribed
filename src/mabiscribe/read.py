@@ -3,15 +3,14 @@ import re
 from typing import NamedTuple
 
 from .midi import TPQN, Note
-from .mml import lowest_rank
+from .mml import SIX_ORDER, lowest_rank
 
 WHOLE = TPQN * 4
 LOWEST, HIGHEST = 12, 108  # n0 and n96 as MIDI notes: the game plays nothing outside them
 STEPS = dict(c=0, d=2, e=4, f=5, g=7, a=9, b=11)
 SHIFT = {"+": 1, "#": 1, "-": -1, "": 0}
 PART_NAMES = ("melody", "chord 1", "chord 2", "song")
-SIX_NAMES = ("melody", "treble 2", "treble 3", "bass 1", "bass 2", "bass 3")  # not Mabinogi's: see section 3.1
-SIX_FITS = "six parts, which Mabinogi can't read: its score scrolls hold three"
+SIX_NAMES = (*PART_NAMES[:3], "extra 1", "extra 2", "extra 3")  # six parts: mabiscribe's own, not for the game
 # One token: a note, a command and its number, a tie, an octave step, or anything else.
 TOKEN = re.compile(r"([a-g])([+#-]?)(\d*)(\.?)|([nrlotv])(\d*)(\.?)|(&)|([<>])|(\d+|.)", re.I | re.S)
 
@@ -32,11 +31,6 @@ class MML(NamedTuple):
     parts: list  # each part's notes
     tempos: list  # (tick, bpm) from every part, in time order
     problems: list  # (part index, or None for the MML@...; around the parts; index in that text; message)
-
-    @property
-    def six(self):
-        """Whether it has six parts, for a game that takes them, and not Mabinogi's three and a song."""
-        return len(self.texts) > 4
 
 
 def read_part(text, spots=None):
@@ -134,8 +128,8 @@ def read_part(text, spots=None):
 
 
 def read_mml(text):
-    """A whole MML@melody,chord1,chord2; text, as the game's clipboard holds it (up to 4 parts, as in .mmi).
-    With a fifth part it is a six-part text (SIX_NAMES), and any part missing from it is empty."""
+    """A whole MML@melody,chord1,chord2; text, as the game's clipboard holds it (up to 4 parts, as in .mmi), or
+    a text with six parts (see mml.SIX_ORDER), given back as melody, chord 1, chord 2 and the extra ones."""
     problems = []
     start = len(text) - len(text.lstrip())
     if text[start:start + 4].upper() == "MML@":
@@ -149,11 +143,11 @@ def read_mml(text):
     elif text[end + 1:].strip():
         problems.append((None, end + 1, "text after ; is ignored"))
     texts = text[start:end].split(",")
-    if len(texts) > 6:
-        problems.append((None, start + len(",".join(texts[:6])), "more than 6 parts; the rest are ignored"))
-        texts = texts[:6]
-    if len(texts) == 5:
-        texts.append("")
+    if len(texts) > 4 and len(texts) != len(SIX_NAMES):
+        problems.append((None, start + len(",".join(texts[:4])), "more than 4 parts; the rest are ignored"))
+        texts = texts[:4]
+    if len(texts) == len(SIX_NAMES):
+        texts = [texts[SIX_ORDER.index(i)] for i in range(len(texts))]
     parts, tempos = [], []
     for i, part in enumerate(texts):
         notes, changes, found = read_part(part)
@@ -163,19 +157,22 @@ def read_mml(text):
     return MML(texts, parts, sorted(tempos, key=lambda t: t[0]), problems)
 
 
-def lengths(chars):
-    """Each part's characters in words, such as "melody 20, chord 1 8, chord 2 4"."""
-    return ", ".join(f"{name} {n}" for name, n in zip(SIX_NAMES if len(chars) > 3 else PART_NAMES, chars))
+def extras_line(chars):
+    """The characters of Six parts' extra parts, from those of all six, as a line of text."""
+    return ("Extra parts, which Mabinogi can't play: "
+            + ", ".join(f"{name} {n}" for name, n in zip(SIX_NAMES[3:], chars[3:])) + " characters.")
 
 
 def report_lines(texts, problems, exclude_song=False, label=""):
     """Each part's characters, the lowest rank they fit, and the problems, as lines of text."""
-    six = len(texts) > 4
-    names = SIX_NAMES if six else PART_NAMES
-    chars = [len("".join(t.split())) for t in texts[:6 if six else 3]] + [0] * (3 - len(texts))  # .mne wraps lines
+    chars = [len("".join(t.split())) for t in texts[:3]] + [0] * (3 - len(texts))  # .mne wraps lines
     rank = lowest_rank(chars, exclude_song)
-    lines = [f"{label}Characters: {lengths(chars)}, "
-             + (f"fits rank {rank}" if rank else SIX_FITS if six else "over rank 1 limits")]
+    lines = [f"{label}Characters: melody {chars[0]}, chord 1 {chars[1]}, chord 2 {chars[2]}, "
+             f"{f'fits rank {rank}' if rank else 'over rank 1 limits'}"]
+    names = PART_NAMES
+    if len(texts) == len(SIX_NAMES):
+        names = SIX_NAMES
+        lines.append(extras_line([len("".join(t.split())) for t in texts]))
     for part, at, message in problems:
         where = (f"{names[part]}, character {at + 1}: " if part is not None
                  else "MML@...;: " if at is not None else "")

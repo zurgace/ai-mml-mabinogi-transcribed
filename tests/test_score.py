@@ -5,9 +5,9 @@ import pytest
 
 from mabiscribe.cli import main
 from mabiscribe.midi import Note, arrange, read_midi
-from mabiscribe.mml import encode
+from mabiscribe.mml import clipboard_six, encode
 from mabiscribe.read import read_mml
-from mabiscribe.score import Score, read_score, save_mml, save_score
+from mabiscribe.score import Score, read_score, save_mml, save_score, score_from
 from test_mabiscribe import EXAMPLES, write_midi
 
 
@@ -113,6 +113,31 @@ def test_broken_files_are_problems_not_failures(tmp_path):
         read_score(tmp_path / "s.mid")
     with pytest.raises(ValueError):
         save_score(score, tmp_path / "s.txt")
+
+
+def test_six_parts_are_two_tracks_in_a_file_and_the_first_is_the_mabi_parts(tmp_path):
+    six = score_from("MML@t90c,d,a,e,f,g;")  # three high parts, then three low ones: chord 2, extra 1, extra 2
+    assert six.named == 6 and six.texts == ["t90c", "d", "e", "f", "g", "a"]
+    assert clipboard_six(six.texts) == "MML@t90c,d,a,e,f,g;"
+    six.program, six.beat = 3, (3, 4)
+    path = tmp_path / "s.mmi"
+    save_score(six, path, six.texts)
+    text = path.read_text()
+    assert [line for line in text.splitlines() if line.startswith(("mml-track", "name", "program"))] == [
+        "mml-track=MML@t90c,d,e,;", "name=Track1", "program=3", "mml-track=MML@f,g,a,;", "name=Extra parts", "program=3"]
+    score, texts, problems = read_score(path)
+    assert texts == six.texts and score.parts == six.parts and not problems
+    assert (score.program, score.beat, score.tempos) == (3, (3, 4), [(0, 90)])
+    save_mml("MML@t90c,d,a,e,f,g;", path)  # pasted
+    assert read_score(path)[1] == six.texts
+
+    path.write_text(text.replace("MML@f,g,a,;", "MML@f,g,a,gg;"))  # a song part added in another editor
+    score, texts, problems = read_score(path)
+    assert texts == six.texts and [m for _, _, m in problems] == ["the song part is not read yet, so it is left out"]
+    path.write_text(text.replace("Extra parts", "Drums"))  # any other second track is another instrument's
+    assert len(read_score(path)[0].parts) == 3 and "only the first of its 2 tracks" in read_score(path)[2][0][2]
+    with pytest.raises(ValueError, match="save a score with six as .mmi"):
+        save_score(six, tmp_path / "s.mne", six.texts)
 
 
 def test_check_takes_the_song_part_setting_from_the_file(tmp_path, capsys):

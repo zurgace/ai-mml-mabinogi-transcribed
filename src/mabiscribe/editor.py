@@ -18,7 +18,7 @@ HINT = ("Type notes here, as MML: the text the game reads a song from. Or paste 
         "o and a number is how high the notes after it are, from o1 (low) to o8 (high). So o1d4 is a low d, a "
         "quarter note long.\n\n"
         "The Space bar plays what you typed. Help, How to type notes, lists the rest.")
-HELP = """<p>Each part (the tabs at the top, such as Melody and Chord 1) is a line of text, played one note at a time. Capital or small
+HELP = """<p>Each part (a tab at the top, such as Melody) is a line of text, played one note at a time. Capital or small
 letters are the same.</p><table cellpadding='3'>
 <tr><td><b>c d e f g a b</b></td><td>The notes. <b>c+</b> is a little higher (sharp), <b>c-</b> a little lower
 (flat).</td></tr>

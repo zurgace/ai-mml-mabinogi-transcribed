@@ -9,8 +9,7 @@ the command line, an LLM agent or a small local model can all make one:
 - first, last: the bars it covers, counted from 1 in the score mabiscribe writes (after the empty
   bars at the start are removed), both included. A note belongs to the bar it starts in.
 - part: "melody" (the tune), "chord1" (the higher backing part) or "chord2" (the low backing part).
-  "chord1" and "chord2" are only there in chords mode ("Full music" and "Mabi parts" in the window).
-  Six mode has "melody", "treble2" and "treble3" (high parts), and "bass1" to "bass3" (low parts).
+  "chord1" and "chord2" are only there in chords and six mode ("Full music", "Mabi parts" and "Six parts" in the window).
 - choice:
   - "next_note": the part takes the next note in line instead. For the tune and chord 1 that is
     the next note down; for chord 2, which takes the lowest note, the next note up. The note it
@@ -24,13 +23,9 @@ Edits apply in the order given. Nothing here depends on Qt; the window's buttons
 from dataclasses import asdict, dataclass
 
 PARTS = ("melody", "chord1", "chord2")
-SIX = ("melody", "treble2", "treble3", "bass1", "bass2", "bass3")  # for games with six lines, not Mabinogi
-MODE_PARTS = {"melody": PARTS[:1], "chords": PARTS, "six": SIX}  # the parts each way of arranging makes, in order
 CHOICES = ("next_note", "leave_out")
 # Plain words for the window and the report: the player knows no music.
-PART_WORDS = {"melody": "the tune", "chord1": "the higher backing part", "chord2": "the low backing part",
-              "treble2": "the 2nd high part", "treble3": "the 3rd high part", "bass1": "the lowest part",
-              "bass2": "the 2nd low part", "bass3": "the 3rd low part"}
+PART_WORDS = {"melody": "the tune", "chord1": "the higher backing part", "chord2": "the low backing part"}
 CHOICE_WORDS = {"next_note": "takes another note", "leave_out": "is left out"}
 
 
@@ -47,8 +42,8 @@ class Edit:
         if self.first < 1 or self.last < self.first:
             raise ValueError(f"an edit's bars must count from 1, with the last ({self.last}) not before the "
                              f"first ({self.first})")
-        if self.part not in PART_WORDS:
-            raise ValueError(f"an edit's part must be one of {', '.join(PART_WORDS)}, not {self.part!r}")
+        if self.part not in PARTS:
+            raise ValueError(f"an edit's part must be one of {', '.join(PARTS)}, not {self.part!r}")
         if self.choice not in CHOICES:
             raise ValueError(f"an edit's choice must be one of {', '.join(CHOICES)}, not {self.choice!r}")
 
@@ -78,10 +73,8 @@ def as_edits(edits, mode="chords"):
                 raise ValueError("an edit needs first, last, part and choice") from None
         elif not isinstance(e, Edit):
             raise ValueError(f"an edit must be a dict with first, last, part and choice, not {e!r}")
-        if e.part not in MODE_PARTS[mode]:
-            needs = "chords" if e.part in PARTS else "six"
-            raise ValueError(f"an edit of {e.part} needs {needs} mode: {mode} mode has only "
-                             + ("the melody part" if mode == "melody" else ", ".join(MODE_PARTS[mode])))
+        if mode == "melody" and e.part != "melody":
+            raise ValueError(f"an edit of {e.part} needs chords mode: melody mode has only the melody part")
         out.append(e)
     return out
 

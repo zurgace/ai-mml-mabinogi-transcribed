@@ -6,6 +6,8 @@ from . import instruments
 from .midi import TPQN
 
 NAMES = ("c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b")
+# As the game's score scroll names its parts, then the three that Six parts adds.
+TITLES = ("Melody", "Chord 1", "Chord 2", "Extra 1", "Extra 2", "Extra 3")
 BAR = TPQN * 4
 # Lengths that have a note value: whole to 1/128, dotted too (all multiples of 3 ticks), then triplets.
 PLAIN = sorted({BAR // n * k // 2 for n in (1, 2, 4, 8, 16, 32, 64) for k in (2, 3)} | {3}, reverse=True)
@@ -67,7 +69,7 @@ def split(a, b, bar):
 
 def kern(score):
     """The score as **kern text: a staff for each part that has notes, the melody on top, and the window's
-    Full music's other notes under the game's parts. Notes the instrument can't play are red. None if no notes."""
+    Full music's other notes under the game's three. Notes the instrument can't play are red. None if no notes."""
     parts = [(i, p) for i, p in enumerate(score.parts) if any(n.volume for n in p)][::-1]  # kern lists bottom up
     if not parts:
         return None
@@ -80,7 +82,7 @@ def kern(score):
     def every(text):
         return "\t".join([text] * len(parts))
     lines = ["!!!filter: autobeam", f'!!!RDF**kern: @ = marked note, color="{OUT}"', every("**kern"),
-             "\t".join(f'*I"{score.names[i].capitalize() if i < len(score.names) else "Other notes"}' for i, _ in parts),
+             "\t".join(f'*I"{TITLES[i] if i < score.named else "Other notes"}' for i, _ in parts),
              "\t".join("*clefG2" if sorted(n.pitch for n in p)[len(p) // 2] >= 60 else "*clefF4" for _, p in parts),
              every(f"*M{score.beat[0]}/{score.beat[1]}")]
     tempos = dict(score.tempos)

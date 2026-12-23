@@ -191,26 +191,22 @@ The items below keep to three rules:
   - [ ] Maybe: hear each note as it is typed; keep a copy of typing not saved yet, in case of a crash; the
     time signature, title and author of a typed score.
   - [ ] Windows, after Linux.
-- [x] **Six-part scores.** Asked for on 2026-12-23: three notes at once is too few for music written for
+- [ ] **Six-part scores.** In the window since 2026-12-23. Asked for on 2026-12-23: three notes at once is too few for music written for
   two hands. Mabinogi stays at three parts; this is one more way to arrange a song, for games that hold
-  more, the author's own first. On made-up two-hand pieces, three parts kept 49% of the sound and six 82%.
-  - [x] Step 1, hear it: one more way in the first list (`MODES` in `src/mabiscribe/gui.py`), last, called
-    **Six parts (not for Mabinogi)**.
-  - [x] Step 2, write it: `MML@melody,treble2,treble3,bass1,bass2,bass3;`, always with all five commas. A
-    fourth part alone already means the song part, so the commas tell the two apart. The first plan had the
-    Mabi parts first and then chords 3 to 5. The author's game has three high and three low parts, and some
-    of its instruments play only some of them, so it needs to know which are which. The Mabi parts are still
-    in there unchanged: melody, treble 2 and bass 1. Also on the command line (`--mode six`) and in the tool
-    schema.
-  - [x] Step 3, read it back: `read_mml()` takes six parts, and the window has six tabs, colours and sheet
-    music names. A `.mmi` file holds them as two tracks of three parts, so other editors open it too.
-  - [x] Tests: `tests/test_six.py`. Mabinogi's output does not change.
-  - [ ] Listen to Mabi parts, Six parts and Full music on a few real songs. While listening: do held notes
-    stop too soon? A part takes the highest (or lowest) note at each moment (`skyline()`), which cuts some
-    held notes short.
-  - [ ] Paste a real song into the author's game, in its own compose window, and listen to it there.
-  - [ ] Once that game's limits per part are settled, let the window split a long six-part song to fit them.
-    Today only `--limits` does.
+  more. On a made-up two-hand piece, three parts kept 44% of the sound and six kept 89%.
+  - The first three parts stay exactly today's Mabi parts, and chords 3 to 5 come from the notes those
+    leave out. So passage edits work as they do now, and the first three parts still play in Mabinogi.
+  - [x] In the window: **Six parts (not for Mabinogi)**, last in the first list, with a tab, a text, a colour
+    and a staff for each part. Saved as `.mmi` and opened again. **Copy all six parts** is for a game that takes six. How the extra parts are picked, and the
+    measurements behind it: docs/editor-spec.md, section 7, Six parts.
+  - [x] Do held notes stop too soon? They do in the Mabi parts, so the extra parts play the rest of them.
+  - [ ] Listen to it on a few real songs, next to Mabi parts and Full music.
+  - [ ] **Hear only this part**, **Try another note** and **Leave it out here** for Extra 1, 2 and 3. They offer
+    only the first three parts. The branch `claude/project-thread-l7j8c2` has one way to do it (`MODE_PARTS` in
+    `passage.py`), with other part names.
+  - [x] The command line and the tool: `--mode six`, and the text with all six in the report (`mml_six`).
+  - [ ] Open a six-part `.mmi` file in MabiIcco, and hear whether both tracks play, at the right speed.
+  - [ ] Split a long text with six parts, once a game that takes six says how much each part holds.
   - Not planned: any other number of parts, or more than one instrument in a score.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
   a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in
@@ -252,6 +248,12 @@ takes the highest instrument notes. The report says in which bars. The code is `
 
 ## Open problems
 
+- [ ] With `--separate`, the tune is still wrong for part of the singing. On one minute each of five pop songs,
+  compared with the pitch of the vocals stem, the right note plays 69 to 75% of the time (50 to 69% before
+  2026-12-23), a wrong one 11 to 19%, and none 9 to 19%. A pitch tracker for one voice on the vocals stem may do
+  better than Basic Pitch, which listens for many notes at once.
+- [ ] Recordings with fast notes now make about 1.6 times as much text, so they need more scrolls. If that puts
+  players off, join notes over gaps of a 1/32 note: it saved about 10%, for 1 to 5% more wrong moments.
 - [ ] Without `--separate`, the melody is the highest note at each moment, so the singer gets lost
   under higher instruments. If that matters, try an audio model that picks out the lead line in a
   mix (melody extraction), not an LLM.

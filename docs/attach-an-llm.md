@@ -38,7 +38,7 @@ A request names the input file and, if you like, any of the
 ```
 
 The keys are `input_path`, `output_path`, `mode` (`melody`, `chords`, or `six` for a game that takes six
-parts, which Mabinogi can't read), `rank`, `limits` (a list such as `[1200, 800, 500]`),
+parts: the report's `mml_six` is then the text with all six), `rank`, `limits` (a list such as `[1200, 800, 500]`),
 `grid`, `melody_track`, `title`, `exclude_song`, `separate` and `instrument` (the game
 instrument's number, such as 21 for Piano). Unknown keys and wrong types are
 refused with an error that says what is wrong, so a model can correct its call.

@@ -42,8 +42,7 @@ Build every feature, message and install step for this player:
 
 ## What comes out: the game's limits
 
-The result is always something the game plays as written. The one exception is the choice named Six parts,
-which is for the author's own game: README.md, "Six parts, for another game".
+The result is always something the game plays as written.
 
 - A score scroll has three instrument parts: melody, chord 1 and chord 2. Each plays one note at a
   time, so at most three notes sound at once. Arranging means choosing the three that keep the song

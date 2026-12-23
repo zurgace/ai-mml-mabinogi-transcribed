@@ -308,6 +308,6 @@ def report(parts, inst):
     if outside:
         lines.append(f"{outside} note{'s' * (outside != 1)} {'are' if outside != 1 else 'is'} outside what the "
                      f"{inst.name} can play ({note_name(inst.low)} to {note_name(inst.high)}).")
-    if inst.melody_only and any(parts[1:]) and len(parts) <= 3:  # six parts are for another game
+    if inst.melody_only and any(parts[1:]):
         lines.append(f"The {inst.name} plays only the melody, so the two chord parts will be silent in game.")
     return lines
