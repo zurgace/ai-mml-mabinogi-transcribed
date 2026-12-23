@@ -180,6 +180,15 @@ The items below keep to three rules:
   parts. Notes the instrument can't play are red, in both views, past a red line in the bars.
   - [ ] Try Full music with real recordings: a busy one can make many grey lines. Is it readable,
     and is it clear that Copy gives only the Mabi parts?
+- [x] **Type notes, in a window laid out like 3MLE's.** Asked for on 2026-12-23: everyone has a computer
+  keyboard, so typing `o1d4` for octave 1's d, a quarter note, is quick. Done on Linux:
+  docs/editor-spec.md sections 7.1 and 7.2.
+  - [ ] Try it on a real desktop with sound, side by side with 3MLE: what is missing or in the wrong place?
+  - [ ] Find and replace in the text, as 3MLE has.
+  - [ ] Then change it bit by bit, so it is better than 3MLE and not a copy of it.
+  - [ ] Maybe: hear each note as it is typed; keep a copy of typing not saved yet, in case of a crash; the
+    time signature, title and author of a typed score.
+  - [ ] Windows, after Linux.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
   a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in
   `src/mabiscribe/passage.py` (also the tool schema's `edits`), so the model only fills in four

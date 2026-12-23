@@ -16,6 +16,9 @@ Build every feature, message and install step for this player:
     sounds from the player's own game install (see the rules below). General MIDI sounds are only
     the fallback.
   - No music words in the window (chord, octave, tempo, rank) without a plain explanation.
+  - Typing notes as MML (`o1d4`) is there for players who want it, such as those who know 3MLE. It is an
+    extra: everything else still works by ear, without typing. The window's layout follows 3MLE's for now,
+    and is to become its own bit by bit (docs/editor-spec.md section 1).
 - **They are new to computers.**
   - Installing and updating take no technical knowledge. On Linux, one pasted command installs it;
     on Windows, a setup file and Next, Install. After that, one button updates. Nothing else asks

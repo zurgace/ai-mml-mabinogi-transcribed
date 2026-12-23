@@ -23,6 +23,7 @@ class Score:
     name: str = "Track1"
     program: int = 21  # the instrument; 21 is Piano in both .mmi and .mne
     exclude_song: bool = False  # the score leaves the song part out, which gives the parts more characters
+    texts: list = None  # each part's MML as the window's typing boxes show it; None when nobody asked for it
 
 
 def read_text(path):
@@ -132,10 +133,13 @@ def _number(fields, key, default, problems):
         return default
 
 
-def save_score(score, path):
-    """Save as .mmi or .mne, by the file name. Raises ValueError if a note length has no MML spelling."""
+def save_score(score, path, texts=None):
+    """Save as .mmi or .mne, by the file name. Raises ValueError if a note length has no MML spelling.
+
+    texts: each part's MML as the player typed it, saved as it is instead of spelled again.
+    """
     path = Path(path)
-    texts, _ = encode(score.parts, score.tempos, game=False)
+    texts = texts or encode(score.parts, score.tempos, game=False)[0]
     if path.suffix.lower() == ".mne":
         write_mne(path, texts, score.title, score.beat, score.author, score.program)
     elif path.suffix.lower() == ".mmi":
@@ -163,6 +167,16 @@ def save_mml(text, path):
         write_mne(path, texts, path.stem)
     else:
         write_mmi(path, texts, list(dict.fromkeys(read.tempos)), path.stem)
+
+
+def score_from(text, title=""):
+    """The first MML@...; in a text as a Score, with each part's text as written."""
+    block = re.search(r"MML@[^;]*;?", text, re.I)
+    if not block:
+        raise ValueError("there is no MML@ text in it")
+    read = read_mml(block.group())
+    return Score(title, tempos=list(dict.fromkeys(read.tempos)), parts=(read.parts + [[], [], []])[:3],
+                 texts=(read.texts + ["", "", ""])[:3])
 
 
 def check_file(path, exclude_song=False):

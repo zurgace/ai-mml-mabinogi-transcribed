@@ -2,9 +2,9 @@
 
 Turn a MIDI file, a recording (mp3, wav, flac, ogg, opus, m4a) or a video's sound (webm, mkv, mp4)
 into Mabinogi MML you can play in game.
-mabiscribe writes a score (`.mmi`) or a Musical Nexus Editor file (`.mne`) that you open in an MML
-editor to listen to the result, tweak it and copy the MML from there. No editor comes with mabiscribe;
-see [Editors](#editors) for free ones.
+In its window you listen to the result, change it, and copy the MML for the game. You can also type
+notes yourself, as in 3MLE: see [Type notes yourself](#type-notes-yourself). It saves scores (`.mmi`)
+and Musical Nexus Editor files (`.mne`), which [other editors](#editors) open too.
 
 **Status:** alpha, released as v0.0.x: expect bugs and changes. MIDI and audio input work, from the command line, from Python,
 or from an LLM agent through an MCP server, an OpenAI-style tool schema or a local HTTP endpoint.
@@ -21,19 +21,25 @@ curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed
 
 Then start **mabiscribe** from your app menu. Open a MIDI, audio or video file to turn it into MML,
 or a `.mmi` or `.mne` score to check its MML. You can also drag a file onto the window. **Copy MML for the game** puts the result on the clipboard.
-**Paste MML…** (or Ctrl+V) saves MML you copied as a score, such as a part copied from a song's
+**Paste MML…** saves MML you copied as a score, such as a part copied from a song's
 page on [Musical Nexus](https://musicalnexus.net/): one part at a time, kept as written.
 **Play** (or the Space bar) lets you hear the song it made, or the score you opened. While it plays,
 Play turns into **Pause**, which stops at that spot; Play goes on from there. **Stop** goes back to
 the start. The time next to them shows how far it has played and how long the song is, such as
 0:12 / 0:45.
 
-**Show the notes** (right of Play) shows the song's notes in one of two ways, or not at all; the
+The **Song** tab at the left has everything that turns a song into a score: the ways to arrange it, your
+Composing rank, the versions, the passage buttons and the report. The **Note list** tab beside it lists
+every note of the part chosen in the tabs at the top (**Melody**, **Chord 1** and **Chord 2**). At the
+right are the notes, and under them the text of that part, to [type in](#type-notes-yourself).
+
+**Show the notes** (at the right of the Play row) shows the song's notes in one of two ways, or not at all; the
 window remembers your choice:
 
 - **As bars beside a piano keyboard**: each bar is a note. Higher bars are higher notes, and longer
   bars are held longer. The keyboard at the left shows which piano key each row is, with each C
-  named (C4 is the middle of a piano, the game's `o4c`). Blue is the tune, purple the higher backing
+  named (C4 is the middle of a piano, the game's `o4c`), and the ruler at the top counts the bars. The
+  part chosen in the tabs has thick bars, the others thin ones. Blue is the tune, purple the higher backing
   part and orange the low one. Grey notes, with **Full music**, are the ones a score scroll leaves
   out. Red notes are too high or too low for the instrument you chose: a red line marks where they
   start, such as "Notes above this line are too high for the Violin". A green line shows where the
@@ -49,7 +55,7 @@ window remembers your choice:
 Click anywhere on the notes, in either view, to move the music there. If it's playing, it plays on
 from there; if it's paused, the passage to change (see below) moves there too.
 
-To compare by ear, pick **The song you opened** under Play: Play, Pause and Stop then play the
+To compare by ear, pick **The song you opened** in the Song tab: Play, Pause and Stop then play the
 recording, video or MIDI file you opened, at the same spot as the score. Pick **The score** to go
 back; it goes on from where the song was. Music that is playing keeps playing as you switch. For a
 recording, "the same spot" follows the recording's own beat, even where it speeds up or slows down,
@@ -101,7 +107,33 @@ remembers it. The rank sets how long one score scroll can be. A song too long fo
 split at bar lines into several, saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after
 another. The button then reads **Copy scroll 1 of 3**: paste that scroll in game, click again for
 the next, and the window says which one is on the clipboard. **Play** still plays the whole song.
-To change your rank, or not split at all, use the list next to the instrument.
+To change your rank, or not split at all, use the second list in the Song tab.
+
+#### Type notes yourself
+
+The box under the notes holds the text of one part, as MML: the text the game reads a song from. Type in
+it, and the notes show at once. You can start from nothing (**New**, or just start typing), from a score
+you opened, or from one mabiscribe made. If you know 3MLE, it works the same way.
+
+- `c d e f g a b` are the notes, with `+` or `-` after one for sharp or flat. A number is its length: `d4`
+  is a quarter note, `d8` half as long. `o1` to `o8` sets how high the notes after it are, and `<` and `>`
+  go one lower or higher. So `o1d4` is a low d, a quarter note long. **Help > How to type notes** (F1)
+  lists the rest: `l`, `r`, `v`, `t`, `.` and `&`.
+- The tabs **Melody**, **Chord 1** and **Chord 2** choose the part (Alt+Left and Alt+Right).
+- **Space** plays and pauses, also while you type, as MML needs no spaces. **Ctrl+Space** plays from the
+  cursor. Ctrl+Left and Ctrl+Right move the music one bar. While it plays, the note you hear is marked in
+  the text. Pause, or click the notes, and the cursor goes to that note. Typing pauses the music.
+- What isn't MML is underlined in red. The line at the bottom says why, how many characters the part has
+  (red when it is over your rank's limit), and what is in force at the cursor, such as `t120 o4 v8 l4`.
+- **Save** (Ctrl+S) saves the score with your text as you typed it. mabiscribe writes `song.mmi` itself
+  each time you open `song.mid`, so typing over a song's score is saved under another name, such as
+  `song-edited.mmi`. When you open or start something else, or close the window, it asks about changes
+  you haven't saved.
+- **Copy MML for the game** copies your text as it is. If it's too long for your rank, mabiscribe looks for
+  a shorter spelling of the same notes, then splits it into scrolls.
+- After typing over a score made from a song, the passage buttons rest, since they would undo your typing.
+  Pick the version again in the **Version** list to go back to it.
+- Pasting a whole `MML@...;` text in the box (Ctrl+V) fills all three parts.
 
 The window speaks plainly, for players who know no music:
 
@@ -144,7 +176,7 @@ About the installer:
 - On Fedora it installs Fedora's own `ffmpeg-free`. If that can't read m4a or mp4 files, the
   installer says so: install the full ffmpeg from [RPM Fusion](https://rpmfusion.org/Configuration)
   with `sudo dnf swap ffmpeg-free ffmpeg --allowerasing`.
-- To update, click **Scan for updates** at the top left of the window: it says whether a newer
+- To update, click **Scan for updates** at the bottom right of the window: it says whether a newer
   release is out and installs it if you agree. Or run the same command again, which also repairs
   it: it starts over each time.
 - In a recording, mabiscribe takes the highest notes as the melody, so a violin or synth playing
@@ -178,7 +210,7 @@ has an installer that brings everything mabiscribe needs. While in alpha, releas
 
 - It also adds the `mabiscribe` command for Command Prompt and PowerShell windows opened after
   installing, such as `mabiscribe play song.mmi` to hear a score.
-- To update, click **Scan for updates** at the top left of the window: it says whether a newer
+- To update, click **Scan for updates** at the bottom right of the window: it says whether a newer
   release is out and installs it if you agree, then opens again. Or run the newest
   `mabiscribe-setup.exe` again, which also repairs it.
 - To remove it, use **Settings > Apps**.
@@ -350,7 +382,7 @@ HTTP endpoint. Everything runs on your computer. The Linux install includes all 
 
 ## Editors
 
-Free editors that open what mabiscribe writes. None of them is part of mabiscribe or made by its authors.
+mabiscribe's window plays and edits scores itself. These free editors also open what it writes. None of them is part of mabiscribe or made by its authors.
 
 - [MabiIcco](https://fourthline.jp/mabiicco/), by Fourthline (たんらる), for Windows: opens `.mmi` files.
   On first start it asks for the game's instrument files.
@@ -446,7 +478,8 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 ## Known limits
 
 - One instrument part (melody and two chords). The song part and ensembles are not written.
-- No volume changes: every part plays at the game's default `v8`.
+- No volume changes in a score made from a song: every part plays at the game's default `v8`. You can type
+  them (`v`).
 - The instrument numbers and ranges come from community posts, and most are not yet checked
   against the game: `mabiscribe instruments` marks those. Which instruments play only the melody is
   not known yet.
@@ -454,7 +487,7 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
   can be short. A note held across the cut ends there, and is not played again in the next scroll.
   Each scroll begins at a bar line, so one bar must fit a scroll on its own.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
-- Audio is transcribed, not read: expect wrong and missing notes, and fix them in an editor by ear.
+- Audio is transcribed, not read: expect wrong and missing notes, and fix them by ear.
 - Basic Pitch breaks some held notes into repeats of the same note: a sung note with vibrato, or a
   note held while another instrument strikes its octave.
 - From audio, the tempo can come out at half or double speed, and where the bar starts is a guess, so
