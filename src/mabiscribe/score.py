@@ -30,7 +30,7 @@ class Score:
     @property
     def named(self):
         """How many parts have a name and a text: 6 with Six parts, else 3."""
-        return max(3, len(self.texts or ()))
+        return 6 if len(self.parts if self.texts is None else self.texts) == 6 else 3
 
 
 def read_text(path):

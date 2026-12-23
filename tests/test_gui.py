@@ -37,6 +37,7 @@ def wait(window):
     while not window.open.isEnabled() and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.01)
+    app.processEvents()  # `finished` may still be reaching the last of its slots, which would end the next wait early
     return window.report.toPlainText()
 
 
@@ -344,6 +345,7 @@ def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
     assert window.heard.parts[:3] == three and window.mml == mml and mml.count(",") == 2
     assert [{n.pitch for n in part} for part in window.heard.parts] == [{67}, {64}, {36}, {48}, {52}, {55}]  # not 60
     assert not window.copy_six.isHidden() and window.copy_six.isEnabled()
+    assert [row.text() for row in window.part_rows if row.isVisible()] == shown_tabs(window)  # in the Track menu
     window.copy_six.click()
     assert QApplication.clipboard().text() in (clipboard_six(window.heard.texts), "")
     assert window.copied.text().startswith("All six parts")
@@ -371,6 +373,7 @@ def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
     said = run(window, tmp_path / "three.mmi")  # a finished score has no other notes to add, and says so
     assert "To hear six parts, open the song itself" in said and len(shown_tabs(window)) == 3
     assert window.tabs.currentIndex() == 0 and window.copy_six.isHidden()
+    assert [row.text() for row in window.part_rows if row.isVisible()] == shown_tabs(window)
 
 
 def test_typing_in_an_extra_part_is_saved_and_opens_again(tmp_path, monkeypatch):

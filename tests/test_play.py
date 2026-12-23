@@ -54,6 +54,8 @@ def test_more_parts_than_the_game_has_each_get_a_channel():
     mid = play.to_midi(Score(parts=[[Note(0, 96, 60 + i)] for i in range(12)]))  # the window's Full music
     assert [{m.channel for m in t if not m.is_meta} for t in mid.tracks[1:]] == [{c} for c in (*range(9), 10, 11, 12)]
     assert mid.tracks[4][0].name == "other notes"
+    six = play.to_midi(Score(parts=[[Note(0, 96, 60 + i)] for i in range(6)]))
+    assert [t[0].name for t in six.tracks[1:]] == ["melody", "chord 1", "chord 2", "extra 1", "extra 2", "extra 3"]
 
 
 def test_repeated_note_ends_before_it_starts_again():
