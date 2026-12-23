@@ -18,8 +18,10 @@ from test_mabiscribe import decode, parts
 has_basic_pitch = importlib.util.find_spec("basic_pitch") is not None
 needs_basic_pitch = pytest.mark.skipif(not has_basic_pitch, reason="needs the audio extra")
 # Demucs downloads its model (80 MB) the first time
-needs_demucs = pytest.mark.skipif(not (has_basic_pitch and importlib.util.find_spec("demucs")),
+has_swift_f0 = importlib.util.find_spec("swift_f0") is not None
+needs_demucs = pytest.mark.skipif(not (has_basic_pitch and has_swift_f0 and importlib.util.find_spec("demucs")),
                                   reason="needs the audio and separate extras")
+needs_swift_f0 = pytest.mark.skipif(not (has_basic_pitch and has_swift_f0), reason="needs the audio extra and SwiftF0")
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 TWINKLE = [60, 60, 67, 67, 69, 69, 67, 65, 65, 64, 64, 62, 62, 60]  # quarter notes, the 7th and last held
 
@@ -158,6 +160,51 @@ def test_the_singers_line_is_the_strongest_voice_not_the_highest():
     louder = (1.5, 2.0, 67, 1.2, None)  # another voice takes over where it is much stronger
     assert audio.one_voice([*lead, louder]) == ([lead[0], (1.0, 1.5, 62, 0.8, None), louder], [])
     assert audio.one_voice([]) == ([], [])
+
+
+def write_singer(path, notes, rate=22050):
+    """A buzzing voice that slides from note to note: (start s, end s, pitch). Notes over 0.6 s get vibrato, and
+    each one starts with a soft consonant."""
+    np, sf = pytest.importorskip("numpy"), pytest.importorskip("soundfile")
+    pitch, loud = np.zeros(int((notes[-1][1] + 0.3) * rate)), np.zeros(int((notes[-1][1] + 0.3) * rate))
+    before = notes[0][2]
+    for start, end, p in notes:
+        i, j = int(start * rate), int(end * rate)
+        t = np.arange(j - i) / rate
+        wobble = 0.6 * np.sin(2 * np.pi * 5.8 * t) * np.clip((t - 0.15) / 0.15, 0, 1) if end - start > 0.6 else 0
+        pitch[i:j] = p + (before - p) * np.exp(-t / 0.025) + wobble
+        loud[i:j] = np.where(t < 0.045, 0.3, 1)
+        before = p
+    turns = np.cumsum(440 * 2 ** ((pitch - 69) / 12)) / rate
+    voice = sum(np.sin(2 * np.pi * k * turns) / k for k in range(1, 12)) * np.convolve(loud, np.ones(200) / 200, "same")
+    sf.write(str(path), 0.5 * voice / np.abs(voice).max(), rate)
+    return path
+
+
+# Held with vibrato, one pitch sung four times, then slides up and down
+SUNG = [(0.5, 1.7, 64), (1.7, 1.95, 67), (1.95, 2.2, 67), (2.2, 2.45, 67), (2.45, 2.7, 67), (2.7, 3.2, 72), (3.2, 3.7, 65)]
+
+
+@needs_swift_f0
+def test_sung_syllables_stay_apart_and_vibrato_stays_together(tmp_path):
+    import librosa
+    y, sr = librosa.load(str(write_singer(tmp_path / "voice.wav", SUNG)), sr=22050)
+    heard = audio.sung_notes(y, sr)
+    assert [n[2] for n in heard] == [p for _, _, p in SUNG]
+    assert [n[0] for n in heard] == pytest.approx([s for s, _, _ in SUNG], abs=0.06)
+    assert audio.sung_notes(0 * y, sr) == []
+
+
+@needs_swift_f0
+def test_separate_hears_the_singer_once(tmp_path, monkeypatch):
+    voice = write_singer(tmp_path / "voice.wav", SUNG)
+    monkeypatch.setattr(audio, "split_stems", lambda path, folder: [("vocals", voice)])
+    notes, _, _, tracks = audio.read_audio(voice, separate=True)
+    assert [n.pitch for n in notes if n.track == 1] == [p for _, _, p in SUNG]
+    line = [n for n in notes if n.track == 1]
+    assert tracks[0] == {"index": 1, "name": "vocals", "notes": 7, "faint": 0} and tracks[1]["name"] == "backing vocals"
+    assert not [n for n in notes if n.track == 2 for m in line
+                if n.pitch == m.pitch and n.start < m.end and n.end > m.start]  # not again as a backing voice
 
 
 @pytest.mark.parametrize("bpm, tune", [(90, [(0, 12, 60), (12, 96, 62)]), (150, [(0, 96, 62)])])

@@ -67,7 +67,7 @@ EXTRA_NOTES = {
     "six": ("- Six parts: Extra 1, 2 and 3 play up to three more notes at once, a little softer. Mabinogi plays at "
             "most three, so Copy MML for the game leaves the extra parts out. Pick Mabi parts to hear only what it "
             "plays. Copy all six parts is for a game that takes six.")}
-NO_EXTRAS = "- Six parts: the Mabi parts already play every note of this song, so the extra parts are empty."
+NO_EXTRAS = "- Six parts: this song has no more notes that fit, so the extra parts are empty."
 SIX_NEEDS_THE_SONG = ("- This is a finished score, so there are no other notes to make six parts from. To hear six "
                       "parts, open the song itself: the recording, video or MIDI file.")
 VIEWS = {"roll": "as bars beside a piano keyboard", "sheet": "as sheet music", "none": "no"}
@@ -1531,7 +1531,9 @@ class Window(QMainWindow):
         failed = isinstance(release, Exception)
         if not failed:
             self.release = release
-        self.upgrade.setText(f"Update to {self.release['tag_name']}" if self.release else "Scan for updates")
+        change = self.release and self.release.get("change")  # install.sh --dev: a change in the repo, not a release
+        self.upgrade.setText("Update to the newest change" if change else
+                             f"Update to {self.release['tag_name']}" if self.release else "Scan for updates")
         self.upgrade.setStyleSheet("font-weight: bold" if self.release else "")
         if not asked:  # the start-up check stays quiet, even when it failed
             return
@@ -1541,7 +1543,8 @@ class Window(QMainWindow):
                                 "online, then click Scan for updates again.")
         elif not release:
             QMessageBox.information(self, "mabiscribe", f"No newer mabiscribe is out: you have {__version__}.")
-        elif QMessageBox.question(self, "mabiscribe", f"mabiscribe {release['tag_name']} is out; you have "
+        elif QMessageBox.question(self, "mabiscribe", f"mabiscribe has changed. The newest change is:\n\n{change}\n\n"
+                                  "Update now?" if change else f"mabiscribe {release['tag_name']} is out; you have "
                                   f"{__version__}. Update now?") == QMessageBox.Yes:
             self.install_update()
 
@@ -1552,8 +1555,7 @@ class Window(QMainWindow):
             QDesktopServices.openUrl(QUrl(self.release["html_url"]))
             return
         self.busy(True)
-        self.report.setPlainText(f"Downloading and installing mabiscribe {self.release['tag_name']}… "
-                                 "It opens again when it is done.")
+        self.report.setPlainText("Downloading and installing the newest mabiscribe… It opens again when it is done.")
 
         def work():
             try:

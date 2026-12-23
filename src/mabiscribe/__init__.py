@@ -113,9 +113,10 @@ class Song:
         if audio:
             notes, tempos, beat, tracks = read_audio(src, separate, start, end, self.timing)
             how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
+            ears = "Basic Pitch and SwiftF0" if separate else "Basic Pitch"
             why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
             faint = sum(t["faint"] for t in tracks)
-            self.heard = count(len(notes), "note", f"{how} {{}} with Basic Pitch, at a speed of "
+            self.heard = count(len(notes), "note", f"{how} {{}} with {ears}, at a speed of "
                                                    f"{round(tempos[0][1])} beats a minute, leaving out {faint} "
                                                    f"faint ones ({why}).")
             vocals = tracks[0]["index"]
@@ -211,7 +212,8 @@ class Song:
               f"(bar{f's {e.first}-{e.last}' if e.last > e.first else f' {e.first}'})." for e in edits),
             count(log["dropped"], "note", f"Left out {{}} played at the same time as others: each part plays one "
                                           f"note at a time, and this score has {len(parts)} part{'s' * (len(parts) > 1)}."
-                                          + (" Mabi parts keeps more of them." if len(parts) == 1 else "")),
+                                          + (" Mabi parts keeps more of them." if len(parts) == 1 else
+                                             " Notes that clash with the tune or the low part are left out too.")),
             count(log["tempo_clamped"], "speed change", "Changed {} to fit the game's speeds, 32 to 255 beats a "
                                                          "minute."),
             count(splits, "melody note", "Shortened {} where the song changes speed: the game changes "

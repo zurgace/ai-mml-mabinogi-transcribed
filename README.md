@@ -147,8 +147,8 @@ The window speaks plainly, for players who know no music:
 - The first list says how to arrange the song. **Full music**, the first choice, plays every note of
   the song. A score scroll plays at most three notes at once, so Copy copies only the Mabi parts,
   and the other notes are grey. **Mabi parts** plays only what the game plays: the tune and two
-  backing parts under it. **Main tune only** plays just the tune you would hum. The choices ending
-  in **notes moved to fit** move the red notes, the ones the instrument can't play, up or down to
+  softer backing parts under it, without the notes that clash with the tune. **Main tune only**
+  plays just the tune you would hum. The choices ending in **notes moved to fit** move the red notes, the ones the instrument can't play, up or down to
   the same note higher or lower, which it can play. **Six parts (not for Mabinogi)** plays up to six
   notes at once, for a fuller sound: the Mabi parts, and Extra 1, 2 and 3, which fill in the harmony a
   little softer, with notes the three have no room for. Each has its own tab, to read, change and copy. **Copy MML for the game** still copies only
@@ -190,6 +190,16 @@ About the installer:
 - To update, click **Scan for updates** at the bottom right of the window: it says whether a newer
   release is out and installs it if you agree. Or run the same command again, which also repairs
   it: it starts over each time.
+- To test mabiscribe as it changes, install it once with `--dev`. **Scan for updates** then finds every
+  change pushed to the `main` branch, says what the newest one is, and installs it if you agree. These
+  changes are newer than any release and may be broken. If one stops the window from opening, run the
+  install command again once it is fixed. To go back to releases only, delete
+  `~/.local/share/mabiscribe/follow-main`.
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed/main/install.sh | sh -s -- --dev
+  ```
+
 - In a recording, mabiscribe takes the highest notes as the melody, so a violin or synth playing
   above the singer can take it over. Tick **Melody follows the singer** to pick the singer's voice
   out of the recording first ([Demucs](#for-audio-input)). The first time, the window asks before it
@@ -283,8 +293,9 @@ make the environment with [uv](https://docs.astral.sh/uv/) instead of `python -m
 (`sudo pacman -S uv` on Arch): `uv venv --seed --python 3.14 .venv`.
 
 `--separate` also needs [Demucs](https://github.com/adefossez/demucs), which splits a song into
-vocals, bass and other instruments first. It brings PyTorch, and downloads its model (80 MB) the
-first time it runs. Install PyTorch's CPU-only build first:
+vocals, bass and other instruments first, and [SwiftF0](https://github.com/lars76/swift-f0), which
+follows the singer (its model is 135 KB and comes with it). Demucs brings PyTorch, and downloads its model
+(80 MB) the first time it runs. Install PyTorch's CPU-only build first:
 
 ```sh
 pip install torch --index-url https://download.pytorch.org/whl/cpu
@@ -428,6 +439,9 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
 2. Snap notes to the grid, move notes outside o1c to o8c by octaves, and drop empty bars at the start.
 3. Split the music into parts that play one note at a time. The melody is the highest note at each
    moment. In chords mode, chord 2 is the lowest of what is left and chord 1 the highest of the rest.
+   Both play softer than the melody (`v5`, and the melody `v8`), so the tune stands out. Chord 1 is
+   moved down by octaves where it would play above the melody. A note that clashes with the melody or
+   chord 2 (a semitone apart, in any octave) for more than a quarter of its length is left out.
    - A MIDI file's track names can say which track is the tune: names such as Vocal, Voice, Vox,
      Sing, Lead or Melody, in any letter case, or メロディ, ボーカル, 歌, 멜로디 and 보컬. Then that
      track is the melody, and where it is silent for a bar or more, the melody follows the other
@@ -463,9 +477,11 @@ A recording is turned into notes like this, then goes through steps 2 to 5:
 - With `--separate`, Demucs first splits the song into vocals, bass and other instruments; drums are
   left out. Basic Pitch hears each stem on its own. Since it also hears notes in a stem that is
   nearly silent, a stem's notes count only where that stem is clearly heard in the mix. When the
-  singer sings for a tenth of the song or more, the melody comes from the vocals. Sung notes
-  down to 60 ms count, since fast singing has many. Where two voices overlap, the melody keeps the
-  strongest, not the highest, which is often a harmony; the other voices go to the backing parts. Where the singer
+  singer sings for a tenth of the song or more, the melody comes from the vocals. There,
+  [SwiftF0](https://github.com/lars76/swift-f0) follows the pitch of the one singer, so vibrato and
+  slides stay in one note, and a new note starts where librosa hears a new syllable. Sung notes
+  down to 60 ms count, since fast singing has many. The other voices Basic Pitch hears in the vocals,
+  such as a harmony, go to the backing parts. Where the singer
   is silent for a bar or more, such as in an intro or a solo, the melody follows the other
   instruments, and the report says in which bars.
 
@@ -493,8 +509,8 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 ## Known limits
 
 - One instrument part (melody and two chords). The song part and ensembles are not written.
-- No volume changes in a score made from a song: every part plays at the game's default `v8`. You can type
-  them (`v`).
+- In a score made from a song, each part keeps one volume: the melody the game's default `v8`, the
+  chords `v5`. It doesn't follow how loud the song is. You can type other volumes (`v`).
 - The instrument numbers and ranges come from community posts, and most are not yet checked
   against the game: `mabiscribe instruments` marks those. Which instruments play only the melody is
   not known yet.
@@ -503,8 +519,10 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
   Each scroll begins at a bar line, so one bar must fit a scroll on its own.
 - When a higher note cuts a held melody note, the rest of the held note is dropped.
 - Audio is transcribed, not read: expect wrong and missing notes, and fix them by ear.
-- Basic Pitch breaks some held notes into repeats of the same note: a sung note with vibrato, or a
-  note held while another instrument strikes its octave.
+- Basic Pitch breaks some held notes into repeats of the same note: a note held while another instrument
+  strikes its octave or, without **Melody follows the singer**, a sung note with vibrato.
+- With **Melody follows the singer**, a syllable sung at the same pitch as the one before, without a
+  consonant between them, can join it. Shouted or growled singing still gets wrong notes.
 - From audio, the tempo can come out at half or double speed, and where the bar starts is a guess, so
   bar lines can be off. Audio always gets one tempo and 4/4 time.
 

@@ -297,6 +297,16 @@ None. `.mmi` is the save format, so files keep working in other editors.
     belongs to the passage is one that starts in it. A note the part gave up is left out, not handed
     to another part, nor played as one of Full music's grey notes or in Six parts' extra parts; the note it takes is no longer there for the parts picked after it (the tune,
     then the low part, then the higher backing part).
+  - **The backing parts** play at v5 under the tune's v8 (`BACKING_VOLUME`). `apart()` leaves out a backing note that
+    is a semitone, in any octave, from the tune or the low part for more than a quarter of its length (`CLASH`), and
+    `under()` moves the higher part down by octaves until it is below the tune, but not below o2c. Leaving a part
+    out of a passage changes nothing in the others. Full music still plays every note: those left out, at v4.
+    - Why so: a listener found the backing of natori's Serenade too busy, and clashing with the tune (2026-12-23).
+      The higher part was above the tune 85% of the time there, and as loud. In one minute each of ten Japanese and
+      Korean songs, the backing clashed with the tune for 4 to 15% of the time the tune plays; now for 0.2 to 1.2%,
+      and 3.5% in NIGHT DANCER. More than half of those clashes were in the recording too, in nine of the ten songs,
+      so they are the song's own chords, which sound harsher when every part is as loud. The listener chose this
+      version by ear, over the old one and over the same notes at v8.
   - **Six parts (not for Mabinogi)**, last in the first list, adds three parts, Extra 1, 2 and 3, each with
     a tab, a text and a colour of its own (`Score.named` is 6). The first three stay the Mabi parts, letter
     for letter, and Copy MML for the game copies only those. It is `arrange()`'s mode `six`, also on the command
@@ -304,9 +314,10 @@ None. `.mmi` is the save format, so files keep working in other editors.
     the three leave unplayed (`uncovered()` in `midi.py`): notes no part took, what is left of
     held notes the three cut short, and, for a recording, notes of the instruments that Basic Pitch hears less
     surely (`UNSURE` in `audio.py`), which the Mabi parts never use. Notes an edit took away stay out. Each part
-    takes the lowest note left at each moment (`skyline()`), and plays at v6 while the others play at v8.
-    - Why so: one minute each of five pop songs was rendered and compared with the recording without its
-      drums, note by note over time, on 2026-12-23. 1 would be the same sound. Three parts: 0.468. Six, as they
+    takes the lowest note left at each moment (`skyline()`), and plays at v4, while the tune plays at v8
+    and the two backing parts at v5. Notes that clash with the tune or the low part stay out, as in the Mabi parts.
+    - Why so (measured before the backing became softer): one minute each of five pop songs was rendered and
+      compared with the recording without its drums, note by note over time, on 2026-12-23. 1 would be the same sound. Three parts: 0.468. Six, as they
       were (the highest notes left, at v8): 0.492. The lowest first: 0.495. At v6 too: 0.497. With the rest of
       held notes: 0.501. With the unsure notes: 0.502, and the extra parts sound for 78%, 64% and 46% of the
       song in place of 56%, 36% and 18%. Even less sure notes came no closer. Six beat three on all five songs,
@@ -508,7 +519,8 @@ directly, keeps one language, and ships in the same release.
 - The instrument splitter (Demucs, with PyTorch's CPU-only build) is not in the normal install. On
   Linux the window adds it to install.sh's Python the first time the player ticks **Melody follows
   the singer**, after asking (`src/mabiscribe/splitter.py`), and creates `with-demucs` beside the
-  `venv` so updates put it back. Demucs (MIT) and PyTorch (BSD-3-Clause) are allowed licenses.
+  `venv` so updates put it back. Demucs (MIT) and PyTorch (BSD-3-Clause) are allowed licenses. SwiftF0
+  (MIT, code and model), which follows the singer's pitch in the vocals, comes with it.
 - pyfluidsynth only wraps the FluidSynth library (LGPL-2.1), which pip does not install. On Linux it
   comes from the system's package manager: `install.sh` installs it with `sudo`, which asks for the
   password once, and carries on without it if that fails. On Windows the release ships FluidSynth's

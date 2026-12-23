@@ -1,7 +1,7 @@
 """Read a MIDI file and arrange it into one-note-at-a-time Mabinogi parts."""
 import re
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import mido
 
@@ -9,7 +9,10 @@ from .passage import as_edits
 
 TPQN = 96  # ticks per quarter note, as 3MLE, MabiIcco and Musical Nexus Editor use
 MODES = ("melody", "chords", "six")
-EXTRA_VOLUME = 6  # of 15, for the extra parts of "six"; the others play at 8, so the extra ones stay under them
+BACKING_VOLUME = 5  # of 15, for the two backing parts: the tune plays at 8, so it stands out
+EXTRA_VOLUME = 4  # for the extra parts of "six" and the rest of Full music, which stay under the backing
+CLASH = 0.25  # a backing note is left out if it rubs against the tune or the bass for more of its length than this
+INNER_LOW = 36  # o2c: the higher backing part is not moved down past it, where notes turn to a rumble
 LOW, HIGH = 24, 108  # o1c..o8c as MIDI numbers: the game plays nothing above n96 (o8c)
 
 
@@ -20,6 +23,7 @@ class Note:
     pitch: int
     track: int = 0
     volume: int = 8  # v0 to v15, as MML sets it
+    moved: int = field(default=0, compare=False, repr=False)  # how far under() moved it down
 
 
 def read_midi(path):
@@ -144,6 +148,35 @@ def uncovered(notes, *lines):
     return out
 
 
+def beside(n, line):
+    """The notes of a line that sound while n does."""
+    return [m for m in line if m.start < n.end and m.end > n.start]
+
+
+def apart(notes, line):
+    """Split notes into (those that go with a line, those that clash with it): a semitone away, in any octave,
+    for more than CLASH of their length."""
+    fits, harsh = [], []
+    for n in notes:
+        rubs = sum(min(n.end, m.end) - max(n.start, m.start) for m in beside(n, line)
+                   if (n.pitch - m.pitch) % 12 in (1, 11))
+        (harsh if rubs > CLASH * (n.end - n.start) else fits).append(n)
+    return fits, harsh
+
+
+def under(n, line):
+    """The note moved down by octaves until it is below the notes of the line it sounds with."""
+    top, pitch = min((m.pitch for m in beside(n, line)), default=HIGH + 1), n.pitch
+    while pitch >= top and pitch - 12 >= INNER_LOW:
+        pitch -= 12
+    return replace(n, pitch=pitch, moved=n.pitch - pitch)
+
+
+def unmoved(notes):
+    """The notes where the song has them, before under() moved them."""
+    return [replace(n, pitch=n.pitch + n.moved, moved=0) for n in notes]
+
+
 def pick(notes, top, edits, bar):
     """One part's line, as skyline() picks it, changed by this part's passage edits (see passage.py).
 
@@ -204,7 +237,8 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
     """Snap to the grid, fold into range and split into parts.
 
     Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
-    non-overlapping Notes; chord1 is the inner voice and chord2 the bass. tempos is
+    non-overlapping Notes; chord1 is the inner voice and chord2 the bass. Both play softer than the melody and leave
+    out notes that clash with it, and chord1 stays below it. tempos is
     [(tick, bpm)] with game-legal values; log counts what had to change, and log["left_out"] holds the
     notes the melody and chords leave out, without those an edit took away.
     mode "six" adds three softer parts, for a game that takes six: each plays the lowest note left at each moment,
@@ -273,28 +307,40 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
             lead, other, log["filled"] = fill_gaps(lead, other, bar, end)
     def edits_of(part):
         return [e for e in edits if e.part == part]
+
+    def whole_line(notes, top, part):  # also where an edit leaves the part out: the others keep their notes there
+        return pick(notes, top, [e for e in edits_of(part) if e.choice != "leave_out"], bar)[0]
     melody, rest, left_out, ends = pick(lead, True, edits_of("melody"), bar)
     parts = [melody]
     if mode != "melody":
-        bass, rest, gone, cut = pick(rest + other, False, edits_of("chord2"), bar)
-        inner, rest, more, off = pick(rest, True, edits_of("chord1"), bar)
-        parts += [inner, bass]
-        left_out += gone + more
-        ends += cut + off
+        tune = whole_line(lead, True, "melody")
+        fits, harsh = apart(rest + other, tune)
+        bass, rest, gone, cut = pick(fits, False, edits_of("chord2"), bar)
+        low = whole_line(fits, False, "chord2")
+        fits, harsher = apart(rest, low)
+        inner, rest, more, off = pick([under(n, tune) for n in fits], True, edits_of("chord1"), bar)
+        rest = unmoved(rest) + harsh + harsher
+        parts += [[replace(n, volume=BACKING_VOLUME) for n in line] for line in (inner, bass)]
+        left_out += gone + unmoved(more)
+        ends += cut + unmoved(off)
     else:
         rest += other
     log["dropped"] = len(rest) + len(left_out)
-    log["left_out"] = rest  # for the window's Full music; what an edit took away stays out
+    # For the window's Full music; what an edit took away stays out.
+    log["left_out"] = [replace(n, volume=EXTRA_VOLUME) for n in rest]
     if mode == "six":
         gone = {(n.start, n.pitch) for n in left_out}  # whole notes, also where the part had cut them short
         left = uncovered(uncovered([n for n in pool if (n.start, n.pitch) not in gone], left_out, ends)
-                         + uncovered(unsure, pool), *parts)
+                         + uncovered(unsure, pool), *parts, unmoved(inner))
+        left, harsh = apart(left, tune)
+        left, harsher = apart(left, low)
         for _ in range(3):
             line, _ = skyline(left, top=False)
             left = uncovered(left, line)
             parts.append([replace(n, volume=EXTRA_VOLUME) for n in line])
         whole = {(n.start, n.end, n.pitch) for n in rest}
-        log["dropped"] = len(left_out) + sum((n.start, n.end, n.pitch) in whole for n in left)
+        log["dropped"] = len(left_out) + sum((n.start, n.end, n.pitch) in whole
+                                               for n in left + harsh + harsher)
     return parts, tempo_out, log
 
 

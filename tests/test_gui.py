@@ -120,6 +120,11 @@ def test_scan_for_updates_says_what_it_found_and_asks_before_updating(monkeypatc
     scan(lambda: release)
     assert [u.toString() for u in opened] == ["https://example.invalid/v9.9.9"]
 
+    answer[0] = QMessageBox.No
+    assert scan(lambda: {**release, "tag_name": "b" * 40, "change": "Fix a note"}) == [
+        "mabiscribe has changed. The newest change is:\n\nFix a note\n\nUpdate now?"]
+    assert window.upgrade.text() == "Update to the newest change"
+
     window.restart("no network")  # an update that failed leaves the window usable and says why
     assert window.report.toPlainText().startswith("Could not update mabiscribe, so this version stays.")
     assert window.report.toPlainText().endswith("(What went wrong: no network)")
@@ -351,10 +356,10 @@ def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
     assert window.copied.text().startswith("All six parts")
     window.copy.click()
     assert QApplication.clipboard().text() in (mml, "") and window.copied.text().startswith("The MML")
-    assert {n.volume for part in window.heard.parts[3:] for n in part} == {6}  # softer than the game's three
+    assert {n.volume for part in window.heard.parts[3:] for n in part} == {4}  # softer than the game's three
     assert [len(read[0]) for read in window.reads] == [8] * 6  # each has its own text, which says the same
     window.tabs.setCurrentIndex(5)
-    assert window.code.toPlainText().startswith("v6") and window.chars.text().endswith("not for Mabinogi)")
+    assert window.code.toPlainText().startswith("v4") and window.chars.text().endswith("not for Mabinogi)")
     window.tabs.setCurrentIndex(0)
     window.move_tab(-1)  # round to the last part in sight
     assert window.tabs.tabText(window.tabs.currentIndex()) == "Extra 3"
@@ -368,7 +373,7 @@ def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
 
     slows = write_midi(tmp_path / "slows.mid", [(0, 4, p) for p in (48, 67, 76)], tempos=[(0, 100), (2, 60)])
     run(window, slows)
-    assert window.heard.texts[0] == "t100>e2t60&e2" and window.mml == "MML@t100>e2t60v0e2,g1,<c1;"
+    assert window.heard.texts[0] == "t100>e2t60&e2" and window.mml == "MML@t100>e2t60v0e2,v5g1,v5<c1;"
 
     small = write_midi(tmp_path / "small.mid", [(0, 1, p) for p in (60, 64, 67)])
     assert "so the extra parts are empty." in run(window, small)

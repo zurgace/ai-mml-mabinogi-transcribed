@@ -1,4 +1,4 @@
-"""Updates: find a newer release on GitHub, and install it the way this copy was installed."""
+"""Updates: find a newer release (or change) on GitHub, and install it the way this copy was installed."""
 import json
 import os
 import re
@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from importlib import metadata
 from pathlib import Path
 
 from . import __version__
@@ -29,11 +30,25 @@ def version(text):
     return tuple(int(n) for n in re.findall(r"\d+", text))
 
 
+def installed_commit():
+    """The commit this copy was built from, if it was installed as one; else None."""
+    source = json.loads(metadata.distribution("mabiscribe").read_text("direct_url.json") or "{}").get("url", "")
+    commit = re.search(r"/archive/([0-9a-f]{40})\.tar\.gz$", source)
+    return commit and commit[1]
+
+
 def newer_release(current=__version__):
     """The newest release, as GitHub's API describes it, if its version is above `current`; else None.
 
-    Pre-releases count: every v0.x release is one.
+    Pre-releases count: every v0.x release is one. A copy installed with install.sh --dev gets the newest
+    commit on main instead, in the same shape, with its title as "change".
     """
+    if installed_by() == "linux" and (Path(sys.prefix).parent / "follow-main").is_file():
+        newest = json.loads(fetch(f"https://api.github.com/repos/{REPO}/commits/main"))
+        if newest["sha"] == installed_commit():
+            return None
+        return {"tag_name": newest["sha"], "html_url": newest["html_url"],
+                "change": newest["commit"]["message"].splitlines()[0]}
     releases = json.loads(fetch(f"https://api.github.com/repos/{REPO}/releases?per_page=1"))
     if releases and version(releases[0]["tag_name"]) > version(current):
         return releases[0]

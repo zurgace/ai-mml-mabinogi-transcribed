@@ -16,7 +16,8 @@ test = ["pytest"]
 # Basic Pitch's own runtime needs. Install basic-pitch itself with --no-deps: its pins pull in
 # TensorFlow, which has no builds for new Pythons and breaks with numpy 2.
 audio = ["librosa", "mir-eval", "pretty-midi", "resampy", "scipy", "onnxruntime"]
-separate = ["demucs>=4.1"]
+# SwiftF0 is pinned: the settings in audio.py (SUNG, SETTLE) were measured with this version.
+separate = ["demucs>=4.1", "swift-f0==0.3.0"]
 # The MCP server (mabiscribe-mcp). The SDK needs Python 3.10 or newer; the core runs on 3.9.
 mcp = ["mcp>=2.0"]
 # The window (mabiscribe-gui), which install.sh puts in the app menu. PySide6 needs Python 3.10+.
