@@ -1531,7 +1531,9 @@ class Window(QMainWindow):
         failed = isinstance(release, Exception)
         if not failed:
             self.release = release
-        self.upgrade.setText(f"Update to {self.release['tag_name']}" if self.release else "Scan for updates")
+        change = self.release and self.release.get("change")  # install.sh --dev: a change in the repo, not a release
+        self.upgrade.setText("Update to the newest change" if change else
+                             f"Update to {self.release['tag_name']}" if self.release else "Scan for updates")
         self.upgrade.setStyleSheet("font-weight: bold" if self.release else "")
         if not asked:  # the start-up check stays quiet, even when it failed
             return
@@ -1541,7 +1543,8 @@ class Window(QMainWindow):
                                 "online, then click Scan for updates again.")
         elif not release:
             QMessageBox.information(self, "mabiscribe", f"No newer mabiscribe is out: you have {__version__}.")
-        elif QMessageBox.question(self, "mabiscribe", f"mabiscribe {release['tag_name']} is out; you have "
+        elif QMessageBox.question(self, "mabiscribe", f"mabiscribe has changed. The newest change is:\n\n{change}\n\n"
+                                  "Update now?" if change else f"mabiscribe {release['tag_name']} is out; you have "
                                   f"{__version__}. Update now?") == QMessageBox.Yes:
             self.install_update()
 
@@ -1552,8 +1555,7 @@ class Window(QMainWindow):
             QDesktopServices.openUrl(QUrl(self.release["html_url"]))
             return
         self.busy(True)
-        self.report.setPlainText(f"Downloading and installing mabiscribe {self.release['tag_name']}… "
-                                 "It opens again when it is done.")
+        self.report.setPlainText("Downloading and installing the newest mabiscribe… It opens again when it is done.")
 
         def work():
             try:

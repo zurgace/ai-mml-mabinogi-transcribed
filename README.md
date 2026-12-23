@@ -190,6 +190,16 @@ About the installer:
 - To update, click **Scan for updates** at the bottom right of the window: it says whether a newer
   release is out and installs it if you agree. Or run the same command again, which also repairs
   it: it starts over each time.
+- To test mabiscribe as it changes, install it once with `--dev`. **Scan for updates** then finds every
+  change pushed to the `main` branch, says what the newest one is, and installs it if you agree. These
+  changes are newer than any release and may be broken. If one stops the window from opening, run the
+  install command again once it is fixed. To go back to releases only, delete
+  `~/.local/share/mabiscribe/follow-main`.
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/zurgace/ai-mml-mabinogi-transcribed/main/install.sh | sh -s -- --dev
+  ```
+
 - In a recording, mabiscribe takes the highest notes as the melody, so a violin or synth playing
   above the singer can take it over. Tick **Melody follows the singer** to pick the singer's voice
   out of the recording first ([Demucs](#for-audio-input)). The first time, the window asks before it

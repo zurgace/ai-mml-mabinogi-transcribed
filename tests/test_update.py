@@ -26,6 +26,26 @@ def test_newer_release(monkeypatch):
     assert update.newer_release("0.0.1") is None
 
 
+def test_a_dev_copy_follows_main(tmp_path, monkeypatch):
+    app = tmp_path / "mabiscribe"
+    (app / "uv").mkdir(parents=True)
+    (app / "uv" / "uv").touch()
+    monkeypatch.setattr(sys, "prefix", str(app / "venv"))
+    main = {"sha": "b" * 40, "html_url": "https://example.invalid/b", "commit": {"message": "Fix a note\n\nMore."}}
+    monkeypatch.setattr(update, "fetch", lambda url: json.dumps(main if url.endswith("/commits/main") else []).encode())
+    source = {}
+    monkeypatch.setattr(update.metadata, "distribution", lambda name: type(
+        "Installed", (), {"read_text": lambda self, file: json.dumps(source) if source else None})())
+    assert update.newer_release() is None  # not a dev copy: only releases count
+    (app / "follow-main").touch()
+    newest = {"tag_name": "b" * 40, "html_url": "https://example.invalid/b", "change": "Fix a note"}
+    assert update.newer_release() == newest  # installed some other way, so its commit is unknown
+    source["url"] = f"https://github.com/x/y/archive/{'a' * 40}.tar.gz"
+    assert update.newer_release() == newest
+    source["url"] = f"https://github.com/x/y/archive/{'b' * 40}.tar.gz"
+    assert update.newer_release() is None
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="install.sh and its sh are Linux's")
 def test_linux_runs_that_releases_install_sh_on_this_copy(tmp_path, monkeypatch):
     app = tmp_path / "share" / "mabiscribe"
