@@ -1,6 +1,5 @@
 """Read a MIDI file and arrange it into one-note-at-a-time Mabinogi parts."""
 import re
-from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field, replace
 
@@ -151,12 +150,7 @@ def uncovered(notes, *lines):
 
 def beside(n, line):
     """The notes of a line that sound while n does."""
-    out = []
-    for i in range(bisect_right(line, n.start, key=lambda m: m.end), len(line)):
-        if line[i].start >= n.end:
-            break
-        out.append(line[i])
-    return out
+    return [m for m in line if m.start < n.end and m.end > n.start]
 
 
 def apart(notes, line):
