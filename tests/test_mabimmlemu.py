@@ -12,13 +12,16 @@ from pathlib import Path
 import pytest
 
 from mabiscribe import convert
-from mabiscribe.midi import TPQN, arrange, read_midi
+from mabiscribe.midi import BACKING_VOLUME, TPQN, arrange, read_midi
 from mabiscribe.read import read_mml
 from test_mabiscribe import EXAMPLES, write_midi
 
 HERE = Path(__file__).parent
 pytestmark = pytest.mark.skipif(not shutil.which("node") or not (HERE / "node_modules/@logue/smfplayer").exists(),
                                 reason="run npm install --prefix tests to check with MabiMmlEmu's reader")
+
+
+VOLUMES = (8, BACKING_VOLUME, BACKING_VOLUME)  # melody, chord 1, chord 2
 
 
 def reader(*args):
@@ -36,14 +39,14 @@ def reader(*args):
     return sorted(tempos), notes
 
 
-def heard(notes):
+def heard(notes, loud):
     """Notes as the game plays them: a silent (v0) note right after the same pitch continues it."""
     out = []
     for start, end, pitch, volume in notes:
         if volume == 0 and out and out[-1][1:] == (start, pitch):
             out[-1] = (out[-1][0], end, pitch)
         else:
-            assert volume == 8
+            assert volume == loud
             out.append((start, end, pitch))
     return out
 
@@ -84,10 +87,10 @@ def test_mabimmlemu_reads_back_every_note_and_tempo(tmp_path, mode):
         got_tempos, got = reader("mmi", report["output_path"])  # the file
         assert got_tempos == tempos and got[3] == []
         assert [[n[:3] for n in p] for p in got[:3]] == [cut(want[0], tempos)] + want[1:]
-        assert all(n[3] == 8 for p in got for n in p)
+        assert all(n[3] == loud for p, loud in zip(got, VOLUMES) for n in p)
 
         got_tempos, got = reader("game", report["mml"])  # the MML@ text, as the game reads it
-        assert got_tempos == tempos and [heard(p) for p in got[:3]] == want
+        assert got_tempos == tempos and [heard(p, loud) for p, loud in zip(got, VOLUMES)] == want
 
 
 @pytest.mark.parametrize("text", [

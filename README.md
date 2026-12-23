@@ -147,8 +147,8 @@ The window speaks plainly, for players who know no music:
 - The first list says how to arrange the song. **Full music**, the first choice, plays every note of
   the song. A score scroll plays at most three notes at once, so Copy copies only the Mabi parts,
   and the other notes are grey. **Mabi parts** plays only what the game plays: the tune and two
-  backing parts under it. **Main tune only** plays just the tune you would hum. The choices ending
-  in **notes moved to fit** move the red notes, the ones the instrument can't play, up or down to
+  softer backing parts under it, without the notes that clash with the tune. **Main tune only**
+  plays just the tune you would hum. The choices ending in **notes moved to fit** move the red notes, the ones the instrument can't play, up or down to
   the same note higher or lower, which it can play. **Six parts (not for Mabinogi)** plays up to six
   notes at once, for a fuller sound: the Mabi parts, and Extra 1, 2 and 3, which fill in the harmony a
   little softer, with notes the three have no room for. Each has its own tab, to read, change and copy. **Copy MML for the game** still copies only
@@ -439,6 +439,9 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
 2. Snap notes to the grid, move notes outside o1c to o8c by octaves, and drop empty bars at the start.
 3. Split the music into parts that play one note at a time. The melody is the highest note at each
    moment. In chords mode, chord 2 is the lowest of what is left and chord 1 the highest of the rest.
+   Both play softer than the melody (`v5`, and the melody `v8`), so the tune stands out. Chord 1 is
+   moved down by octaves where it would play above the melody. A note that clashes with the melody or
+   chord 2 (a semitone apart, in any octave) for more than a quarter of its length is left out.
    - A MIDI file's track names can say which track is the tune: names such as Vocal, Voice, Vox,
      Sing, Lead or Melody, in any letter case, or メロディ, ボーカル, 歌, 멜로디 and 보컬. Then that
      track is the melody, and where it is silent for a bar or more, the melody follows the other
@@ -505,8 +508,8 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 ## Known limits
 
 - One instrument part (melody and two chords). The song part and ensembles are not written.
-- No volume changes in a score made from a song: every part plays at the game's default `v8`. You can type
-  them (`v`).
+- In a score made from a song, each part keeps one volume: the melody the game's default `v8`, the
+  chords `v5`. It doesn't follow how loud the song is. You can type other volumes (`v`).
 - The instrument numbers and ranges come from community posts, and most are not yet checked
   against the game: `mabiscribe instruments` marks those. Which instruments play only the melody is
   not known yet.

@@ -281,9 +281,14 @@ takes the highest instrument notes. The report says in which bars. The code is `
   in one minute each of five Japanese songs and a Korean one (2026-12-23, with `--separate`, before SwiftF0), 114
   right notes were outside the song's scale, and only 5 of the 97 wrong ones. These songs leave their scale on
   purpose. The larger loss was notes not heard at all. Chord patterns themselves were not tried.
-- [ ] A bass that clashes on purpose sounds harsher on the game's clean instruments. In Ado's Usseewa, from 1:15, it
-  plays B, F and E on every eighth note, under a tune on E and F sharp. mabiscribe hears it right, but plays it as
-  loud as the tune. If a listener agrees that this is the harsh note, try a softer low backing part.
+- [x] The backing clashed with the tune and sounded too busy, a listener said of natori's Serenade. Done on 2026-12-23:
+  the backing plays softer, stays under the tune, and leaves out notes that clash with it. The clashes fell from 4
+  to 15% of the time the tune plays to 0.2 to 1.2% in nine of ten songs, and to 3.5% in NIGHT DANCER. Numbers and
+  reasons: docs/editor-spec.md, section 7, The backing parts.
+  - [ ] Listen to it in the game: is `v5` soft enough, or too soft, on each instrument?
+  - [ ] Ado's Usseewa, from 1:15, has a bass that clashes on purpose: B, F and E on every eighth note, under a tune on
+    E and F sharp. It is softer now, and its clashing notes are left out. Does it still sound like the song?
+  - [ ] A MIDI file's backing follows the same rules. Try some whose backing is written to clash.
 - [ ] Recordings with fast notes now make about 1.6 times as much text, so they need more scrolls. If that puts
   players off, join notes over gaps of a 1/32 note: it saved about 10%, for 1 to 5% more wrong moments.
 - [ ] Without `--separate`, the melody is the highest note at each moment, so the singer gets lost
