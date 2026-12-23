@@ -4,12 +4,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import instruments
-from .mml import encode, write_mmi, write_mne
+from .mml import EXTRA_TRACK, clipboard_six, encode, write_mmi, write_mne
 from .read import SIX_NAMES, check, read_mml, report_lines
 
 TYPES = (".mmi", ".mne")
 MMI_KEYS = {"version", "title", "author", "time", "tempo", "mml-track", "name", "program", "songProgram",
             "panpot", "visible"}
+NO_SONG_PART = "the song part is not read yet, so it is left out"
 
 
 @dataclass
@@ -62,15 +63,16 @@ def read_score(path):
 
     read = read_mml(mml)
     problems += read.problems
-    if len(read.parts) > 3 and read.parts[3]:
-        problems.append((None, None, "the song part is not read yet, so it is left out"))
-    score.parts = (read.parts + [[], [], []])[:3]
+    n = 6 if len(read.texts) == len(SIX_NAMES) else 3
+    if n == 3 and any(read.parts[3:]):
+        problems.append((None, None, NO_SONG_PART))
+    score.parts = (read.parts + [[], [], []])[:n]
     score.tempos = list(dict.fromkeys(read.tempos))  # files that repeat each change in every part
     if len({t for t, _ in score.tempos}) < len(score.tempos):
         problems.append((None, None, "two parts set different tempos at the same time"))
     if tempo_line is not None and tempo_line != score.tempos:
         problems.append((None, None, "the tempo line disagrees with the MML's tempo changes; the MML's are used"))
-    return score, (read.texts + ["", "", ""])[:3], problems
+    return score, (read.texts + ["", "", ""])[:n], problems
 
 
 def _read_mmi(text, score, problems):
@@ -90,7 +92,8 @@ def _read_mmi(text, score, problems):
             tracks[-1][key] = value
     if unknown:
         problems.append((None, None, f"ignored what it does not know: {', '.join(dict.fromkeys(unknown))}"))
-    if len(tracks) > 1:
+    six = len(tracks) == 2 and tracks[1].get("name") == EXTRA_TRACK  # as write_mmi() saves six parts
+    if len(tracks) > 1 and not six:
         problems.append((None, None, f"only the first of its {len(tracks)} tracks is read"))
     score.title, score.author = header.get("title", ""), header.get("author", "")
     score.beat = _beat(header.get("time", "4/4"), problems)
@@ -106,6 +109,12 @@ def _read_mmi(text, score, problems):
     score.name = track.get("name", score.name)
     score.program = _number(track, "program", score.program, problems)
     score.exclude_song = _number(track, "songProgram", -1, problems) == -2
+    if six:
+        halves = [read_mml(t["mml-track"]) for t in tracks]
+        problems += [p for half in halves for p in half.problems if p[0] is None]
+        if any(any(half.parts[3:]) for half in halves):  # added in another editor
+            problems.append((None, None, NO_SONG_PART))
+        return clipboard_six([t for half in halves for t in (half.texts + ["", "", ""])[:3]]), tempo_line
     return track["mml-track"], tempo_line
 
 
@@ -140,18 +149,14 @@ def _number(fields, key, default, problems):
 
 
 def save_score(score, path, texts=None):
-    """Save as .mmi or .mne, by the file name. Raises ValueError if a note length has no MML spelling.
-    Those hold only the game's three parts, so a score with six is saved as text (.txt), which score_from() reads.
+    """Save as .mmi or .mne, by the file name. Raises ValueError if a note length has no MML spelling, or for six
+    parts in a .mne file, which holds three.
 
     texts: each part's MML as the player typed it, saved as it is instead of spelled again.
     """
     path = Path(path)
     texts = texts or encode(score.parts, score.tempos, game=False)[0]
-    if len(texts) == len(SIX_NAMES):
-        if path.suffix.lower() != ".txt":
-            raise ValueError(f"a score with six parts must be saved as .txt, not {path.name}")
-        path.write_text("MML@" + ",".join(texts) + ";\n", encoding="utf-8")
-    elif path.suffix.lower() == ".mne":
+    if path.suffix.lower() == ".mne":
         write_mne(path, texts, score.title, score.beat, score.author, score.program)
     elif path.suffix.lower() == ".mmi":
         write_mmi(path, texts, score.tempos, score.title, score.beat, score.exclude_song, score.author,

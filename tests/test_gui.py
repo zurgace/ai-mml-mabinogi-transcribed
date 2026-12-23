@@ -9,6 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from mabiscribe.gui import Window  # noqa: E402
+from mabiscribe.mml import clipboard_six  # noqa: E402
+from mabiscribe.score import save_mml  # noqa: E402
 from test_mabiscribe import write_midi  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
@@ -341,6 +343,12 @@ def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
     assert shown_tabs(window) == ["Melody", "Chord 1", "Chord 2", "Extra 1", "Extra 2", "Extra 3"]
     assert window.heard.parts[:3] == three and window.mml == mml and mml.count(",") == 2
     assert [{n.pitch for n in part} for part in window.heard.parts] == [{67}, {64}, {36}, {48}, {52}, {55}]  # not 60
+    assert not window.copy_six.isHidden() and window.copy_six.isEnabled()
+    window.copy_six.click()
+    assert QApplication.clipboard().text() in (clipboard_six(window.heard.texts), "")
+    assert window.copied.text().startswith("All six parts")
+    window.copy.click()
+    assert QApplication.clipboard().text() in (mml, "") and window.copied.text().startswith("The MML")
     assert {n.volume for part in window.heard.parts[3:] for n in part} == {6}  # softer than the game's three
     assert [len(read[0]) for read in window.reads] == [8] * 6  # each has its own text, which says the same
     window.tabs.setCurrentIndex(5)
@@ -359,12 +367,13 @@ def test_six_parts_gets_six_tabs_and_copy_gives_the_mabi_parts(tmp_path):
     small = write_midi(tmp_path / "small.mid", [(0, 1, p) for p in (60, 64, 67)])
     assert "so the extra parts are empty." in run(window, small)
     assert not any(window.heard.parts[3:])
-    said = run(window, tmp_path / "song.mmi")  # a finished score has no other notes to add, and says so
+    save_mml(mml, tmp_path / "three.mmi")
+    said = run(window, tmp_path / "three.mmi")  # a finished score has no other notes to add, and says so
     assert "To hear six parts, open the song itself" in said and len(shown_tabs(window)) == 3
-    assert window.tabs.currentIndex() == 0
+    assert window.tabs.currentIndex() == 0 and window.copy_six.isHidden()
 
 
-def test_typing_in_an_extra_part_is_saved_as_text_and_opens_again(tmp_path, monkeypatch):
+def test_typing_in_an_extra_part_is_saved_and_opens_again(tmp_path, monkeypatch):
     window = Window()
     song = write_midi(tmp_path / "song.mid", [(b, 1, p) for b in range(4) for p in (36, 48, 52, 55, 64, 67)])
     window.mode.setCurrentIndex(window.mode.findText("Six parts (not for Mabinogi)"))
@@ -376,10 +385,11 @@ def test_typing_in_an_extra_part_is_saved_as_text_and_opens_again(tmp_path, monk
     asked = []
     monkeypatch.setattr("mabiscribe.gui.QFileDialog.getSaveFileName",
                         lambda parent, title, start, kinds: asked.append((start, kinds)) or (str(tmp_path / "six"), kinds))
-    assert window.save_typed() and asked[0][0].endswith("song-edited.txt") and "*.mmi" not in asked[0][1]
+    assert window.save_typed() and asked[0][0].endswith("song-edited.mmi") and "*.mne" not in asked[0][1]
     texts, parts = window.heard.texts, [[(n.start, n.pitch) for n in p] for p in window.heard.parts]
     other = Window()
-    assert run(other, tmp_path / "six.txt").endswith("No problems found.")
+    assert run(other, tmp_path / "six.mmi").endswith("No problems found.")
+    assert other.file == tmp_path / "six.mmi"  # Save writes it there again
     assert other.heard.texts == texts and len(shown_tabs(other)) == 6
     assert [[(n.start, n.pitch) for n in p] for p in other.heard.parts] == parts
 

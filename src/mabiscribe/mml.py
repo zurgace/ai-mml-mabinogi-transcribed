@@ -20,6 +20,11 @@ RANK_LIMITS = {
     "4": (1050, 550, 300), "3": (1100, 600, 350), "2": (1150, 700, 400), "1": (1200, 800, 500),
 }
 
+# A text with six parts, for a game that takes six: the three high ones (melody, chord 1, extra 3), then the three
+# low ones (chord 2, extra 1, extra 2), so that game can tell them apart. The numbers count the window's tabs.
+SIX_ORDER = (0, 1, 5, 2, 3, 4)
+EXTRA_TRACK = "Extra parts"  # the second track of a .mmi file with six parts; the first is the Mabi parts
+
 _tables = {}
 
 
@@ -200,11 +205,15 @@ def timeline(notes, tempos=(), game=True):
 
 
 def encode(parts, tempos=(), game=True):
-    """MML for melody, chord 1 and chord 2, and how many melody notes a tempo change split.
+    """MML for melody, chord 1 and chord 2, and how many melody notes a tempo change split. Extra parts after
+    them are spelled apart, without the tempo changes, so the first three stay the same, letter for letter.
 
     game=True: what the game reads, each tempo change in one part (see place).
     game=False: what editors save, every tempo change in the melody.
     """
+    if len(parts) > 3:
+        texts, splits = encode(parts[:3], tempos, game)
+        return texts + encode(parts[3:])[0], splits
     parts = list(parts) + [[] for _ in range(3 - len(parts))]
     carried, splits = place(parts, tempos) if game else ([list(tempos), [], []], 0)
     timelines = [timeline(p, t, game) for p, t in zip(parts, carried)]
@@ -230,8 +239,15 @@ def clipboard(texts):
     return "MML@" + ",".join((list(texts) + ["", "", ""])[:3]) + ";"
 
 
+def clipboard_six(texts):
+    """All six parts as one text, for a game that takes six. Mabinogi can't read it."""
+    return "MML@" + ",".join(texts[i] for i in SIX_ORDER) + ";"
+
+
 def write_mne(path, texts, title="", beat=(4, 4), author="", instrument=21):
     """Write a one-part Musical Nexus Editor project (layout copied from files MNE saves)."""
+    if len(texts) > 4:
+        raise ValueError("a .mne file holds only three parts, so save a score with six as .mmi")
     head = [
         ("FORMAT", "MNE"), ("MODE", "mabinogi"), ("TITLE", " ".join(title.split())),
         ("AUTHOR", " ".join(author.split())), ("SOURCE", ""), ("MEMO", ""), ("TPQN", TPQN), ("BEAT", f"{beat[0]}/{beat[1]}"),
@@ -251,13 +267,18 @@ def write_mne(path, texts, title="", beat=(4, 4), author="", instrument=21):
 
 def write_mmi(path, texts, tempos=(), title="", beat=(4, 4), exclude_song=False, author="", name="Track1",
               program=21):
-    """Write a one-track MabiIcco score (.mmi), laid out the way MabiIcco saves one."""
-    fields = (list(texts) + ["", "", "", ""])[:4]  # melody, chord 1, chord 2, song
+    """Write a one-track MabiIcco score (.mmi), laid out the way MabiIcco saves one. Six parts take two tracks,
+    as a track holds three and the song part."""
+    tracks = [(name, texts)] if len(texts) <= 4 else [(name, texts[:3]), (EXTRA_TRACK, texts[3:])]
     lines = [
         "[mml-score]", "version=1", f"title={' '.join(title.split())}", f"author={' '.join(author.split())}",
         f"time={beat[0]}/{beat[1]}", "tempo=" + ",".join(f"{t}T{b}" for t, b in tempos),
-        "mml-track=MML@" + ",".join(fields) + ";", f"name={' '.join(name.split())}", f"program={program}",
-        f"songProgram={-2 if exclude_song else -1}", "panpot=64", "visible=true",  # -2: song part left out
     ]
+    for name, texts in tracks:
+        fields = (list(texts) + ["", "", "", ""])[:4]  # melody, chord 1, chord 2, song
+        lines += [
+            "mml-track=MML@" + ",".join(fields) + ";", f"name={' '.join(name.split())}", f"program={program}",
+            f"songProgram={-2 if exclude_song else -1}", "panpot=64", "visible=true",  # -2: song part left out
+        ]
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")

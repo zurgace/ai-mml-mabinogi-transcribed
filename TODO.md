@@ -197,13 +197,14 @@ The items below keep to three rules:
   - The first three parts stay exactly today's Mabi parts, and chords 3 to 5 come from the notes those
     leave out. So passage edits work as they do now, and the first three parts still play in Mabinogi.
   - [x] In the window: **Six parts (not for Mabinogi)**, last in the first list, with a tab, a text, a colour
-    and a staff for each part. Saved as text and opened again. How the extra parts are picked, and the
+    and a staff for each part. Saved as `.mmi` and opened again. **Copy all six parts** is for a game that takes six. How the extra parts are picked, and the
     measurements behind it: docs/editor-spec.md, section 7, Six parts.
   - [x] Do held notes stop too soon? They do in the Mabi parts, so the extra parts play the rest of them.
   - [ ] Listen to it on a few real songs, next to Mabi parts and Full music.
   - [ ] **Hear only this part** for Extra 1, 2 and 3. It offers only the three parts that passage edits change.
-  - [ ] The command line and the tool: a `six` mode for `arrange()` in `midi.py`, and its text in the report.
-    Composing ranks don't apply.
+  - [x] The command line and the tool: `--mode six`, and the text with all six in the report (`mml_six`).
+  - [ ] Open a six-part `.mmi` file in MabiIcco, and hear whether both tracks play, at the right speed.
+  - [ ] Split a long text with six parts, once a game that takes six says how much each part holds.
   - Not planned: any other number of parts, or more than one instrument in a score.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
   a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in

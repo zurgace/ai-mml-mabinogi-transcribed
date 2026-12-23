@@ -54,7 +54,7 @@ def test_report_schema_covers_audio_tracks():
     ({"input_path": "a.mid", "melody_track": True}, "melody_track must be integer or null, not boolean"),
     ({"input_path": "a.mid", "melody_track": -1}, "melody_track must be at least 0"),
     ({"input_path": "a.mid", "separate": "yes"}, "separate must be boolean, not string"),
-    ({"input_path": "a.mid", "mode": "harmony"}, "mode must be one of melody, chords"),
+    ({"input_path": "a.mid", "mode": "harmony"}, "mode must be one of melody, chords, six"),
     ({"input_path": "a.mid", "rank": "Z"}, "rank must be one of Practice, F,"),
     ({"input_path": "a.mid", "limits": [1200, 0]}, "limits[1] must be at least 1"),
     ({"input_path": "a.mid", "limits": [1, 2, 3, 4]}, "limits must have 1 to 3 items"),

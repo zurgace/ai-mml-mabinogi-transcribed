@@ -8,6 +8,8 @@ import mido
 from .passage import as_edits
 
 TPQN = 96  # ticks per quarter note, as 3MLE, MabiIcco and Musical Nexus Editor use
+MODES = ("melody", "chords", "six")
+EXTRA_VOLUME = 6  # of 15, for the extra parts of "six"; the others play at 8, so the extra ones stay under them
 LOW, HIGH = 24, 108  # o1c..o8c as MIDI numbers: the game plays nothing above n96 (o8c)
 
 
@@ -204,15 +206,16 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
     Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
     non-overlapping Notes; chord1 is the inner voice and chord2 the bass. tempos is
     [(tick, bpm)] with game-legal values; log counts what had to change, and log["left_out"] holds the
-    notes no part took, without those an edit took away. log["spare"] holds every note that may play in more
-    parts than three, whole: those the parts play or cut short too (see uncovered), and the unsure ones.
+    notes the melody and chords leave out, without those an edit took away.
+    mode "six" adds three softer parts, for a game that takes six: each plays the lowest note left at each moment,
+    also what is left of notes the parts before it cut short. Why so: docs/editor-spec.md, section 7, Six parts.
     With fill, wherever melody_track is silent for a bar or more the melody comes from the other
     tracks, and log["filled"] lists those (start, end) ticks.
     edits: passage edits (passage.Edit or dicts), each changing one part's notes for some bars.
-    unsure: notes heard less surely, which none of the three parts takes.
+    unsure: notes heard less surely, which only the three softer parts of "six" take.
     """
-    if mode not in ("melody", "chords"):
-        raise ValueError("mode must be 'melody' or 'chords'")
+    if mode not in MODES:
+        raise ValueError("mode must be 'melody', 'chords' or 'six'")
     edits = as_edits(edits, mode)
     log = Counter()
 
@@ -272,7 +275,7 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
         return [e for e in edits if e.part == part]
     melody, rest, left_out, ends = pick(lead, True, edits_of("melody"), bar)
     parts = [melody]
-    if mode == "chords":
+    if mode != "melody":
         bass, rest, gone, cut = pick(rest + other, False, edits_of("chord2"), bar)
         inner, rest, more, off = pick(rest, True, edits_of("chord1"), bar)
         parts += [inner, bass]
@@ -282,9 +285,16 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
         rest += other
     log["dropped"] = len(rest) + len(left_out)
     log["left_out"] = rest  # for the window's Full music; what an edit took away stays out
-    gone = {(n.start, n.pitch) for n in left_out}  # whole notes, also where the part had cut them short
-    log["spare"] = (uncovered([n for n in pool if (n.start, n.pitch) not in gone], left_out, ends)
-                    + uncovered(unsure, pool))  # for Six parts
+    if mode == "six":
+        gone = {(n.start, n.pitch) for n in left_out}  # whole notes, also where the part had cut them short
+        left = uncovered(uncovered([n for n in pool if (n.start, n.pitch) not in gone], left_out, ends)
+                         + uncovered(unsure, pool), *parts)
+        for _ in range(3):
+            line, _ = skyline(left, top=False)
+            left = uncovered(left, line)
+            parts.append([replace(n, volume=EXTRA_VOLUME) for n in line])
+        whole = {(n.start, n.end, n.pitch) for n in rest}
+        log["dropped"] = len(left_out) + sum((n.start, n.end, n.pitch) in whole for n in left)
     return parts, tempo_out, log
 
 

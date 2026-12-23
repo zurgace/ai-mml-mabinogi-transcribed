@@ -23,10 +23,11 @@
           "type": "string",
           "enum": [
             "melody",
-            "chords"
+            "chords",
+            "six"
           ],
           "default": "melody",
-          "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass)."
+          "description": "melody: one part. chords: melody, chord 1 (inner voice) and chord 2 (bass). six: those three and three softer parts, for a game that takes six; Mabinogi can't. The report's mml_six is then all six as one text, and mml, rank, limits and scrolls stay about the first three. Not for a .mne file."
         },
         "rank": {
           "type": [
