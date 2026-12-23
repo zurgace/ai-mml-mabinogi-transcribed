@@ -113,9 +113,10 @@ class Song:
         if audio:
             notes, tempos, beat, tracks = read_audio(src, separate, start, end, self.timing)
             how = "Split the stems with Demucs (drums left out) and transcribed" if separate else "Transcribed"
+            ears = "Basic Pitch and SwiftF0" if separate else "Basic Pitch"
             why = "mostly overtones, or other instruments bleeding into a stem" if separate else "mostly overtones"
             faint = sum(t["faint"] for t in tracks)
-            self.heard = count(len(notes), "note", f"{how} {{}} with Basic Pitch, at a speed of "
+            self.heard = count(len(notes), "note", f"{how} {{}} with {ears}, at a speed of "
                                                    f"{round(tempos[0][1])} beats a minute, leaving out {faint} "
                                                    f"faint ones ({why}).")
             vocals = tracks[0]["index"]

@@ -1,4 +1,4 @@
-"""Audio input: Basic Pitch hears the notes, librosa finds the beat, Demucs can split stems first."""
+"""Audio input: Basic Pitch hears the notes, SwiftF0 the singer, librosa the beat. Demucs can split stems first."""
 import contextlib
 import io
 import logging
@@ -19,6 +19,8 @@ STEMS = ("vocals", "other", "bass")  # the Demucs stems that have pitch; drums a
 FAINT = 0.6  # notes heard this much less surely than the median are mostly noise
 QUIET = 0.05  # a stem this much quieter than the mix during a note is only other instruments bleeding in
 SHORTEST = 60  # ms: the shortest sung note to hear; Basic Pitch's own 128 misses fast singing
+SUNG = 0.35  # how sure SwiftF0 must be that someone sings; its own 0.5 leaves twice as much singing without a note
+SETTLE = 50  # ms a new pitch must last to be a note; SwiftF0's own 80 misses fast singing
 UNSURE = (0.4, 0.25)  # onset and frame thresholds for notes heard less surely; Basic Pitch's own are 0.5 and 0.3
 HOLD = 1.3  # another voice must be this much stronger to take over from the one being sung
 OVERTONES = {12, 19, 24, 28, 31, 34, 36}  # harmonics 2 to 8, in semitones above the note
@@ -38,7 +40,7 @@ def read_audio(path, separate=False, start=None, end=None, timing=None):
     Every beat librosa finds becomes a quarter note, so notes keep to the music's own beat even
     where the recording speeds up or slows down. The tempo is the average beat. Each track also
     counts the "faint" notes left out (see clean and, for stems, audible). The vocals stem gives two
-    tracks: the singer's own line, and the voices around it (see one_voice), which come last.
+    tracks: the singer's own line (see sung_notes), and the voices around it (see one_voice), which come last.
     """
     try:
         import librosa
@@ -69,16 +71,21 @@ def read_audio(path, separate=False, start=None, end=None, timing=None):
                 output, _, events = predict(str(file), **({"minimum_note_length": SHORTEST} if name == "vocals" else {}))
             keep = clean
             if separate:  # bleed goes first, so that clean's median is of the stem's own notes
-                rms = librosa.feature.rms(y=librosa.load(str(file), sr=sr, mono=True)[0])[0]
+                stem = librosa.load(str(file), sr=sr, mono=True)[0]
+                rms = librosa.feature.rms(y=stem)[0]
                 keep = lambda events, rms=rms: clean(audible(events, rms, mix))  # noqa: E731
             heard.append((name, keep(events), len(events)))
+            if name == "vocals":
+                sung = sung_notes(stem, sr)
+                line = audible(sung, rms, mix)
             if name in ("audio", "other"):
                 unsure = keep(model_output_to_notes(output, *UNSURE)[1])
         if separate:
-            name, sung, total = heard[0]
-            line, around = one_voice(sung)
-            heard[0] = (name, line, len(line) + total - len(sung))
-            heard.append(("backing vocals", around, len(around)))
+            name, voices, total = heard[0]
+            around = [e for e in one_voice(voices)[1]  # not the singer's own notes a second time
+                      if not any(n[2] == e[2] and n[0] < e[1] and n[1] > e[0] for n in line)]
+            heard[0] = (name, line, len(sung))
+            heard.append(("backing vocals", around, len(around) + total - len(voices)))
 
     tick, bpm = beat_clock(beats)
     found = [(tick(s), tick(e), int(p), i) for i, (_, events, _) in enumerate(heard, 1) for s, e, p, *_ in events]
@@ -228,6 +235,30 @@ def clean(events):
     return [e for e in events if e[3] >= floor]
 
 
+def sung_notes(y, sr):
+    """The singer's notes in the vocals stem, shaped like Basic Pitch's events. Voices around the singer are left out.
+
+    SwiftF0 follows the pitch of one voice, so vibrato and slides stay in one note. It joins syllables
+    sung at one pitch, so notes are cut where librosa hears a new one start.
+    """
+    import librosa
+    from swift_f0 import SwiftF0, segment_notes
+    sung = SwiftF0().detect(y, sr)
+    sure = sung.confidence * (1 - SUNG)
+    sung.confidence = sure / (sure + (1 - sung.confidence) * SUNG)  # moves SUNG to 0.5, segment_notes' own bar
+    # lag and max_size (SuperFlux) keep vibrato from counting as new syllables
+    onsets = librosa.onset.onset_strength(y=y, sr=sr, hop_length=256, lag=2, max_size=3)
+    starts = librosa.onset.onset_detect(onset_envelope=onsets, sr=sr, hop_length=256, units="time", delta=0.05).tolist()
+    notes = []
+    for n in segment_notes(sung, pitch_hold_ms=SETTLE):
+        cuts = [n.start]
+        for t in starts:
+            if min(t - cuts[-1], n.end - t) >= SHORTEST / 1000:
+                cuts.append(t)
+        notes += [(a, b, round(librosa.hz_to_midi(n.pitch_hz)), 1.0, None) for a, b in zip(cuts, [*cuts[1:], n.end])]
+    return notes
+
+
 def one_voice(events):
     """The singer's own line out of the vocals' notes, and the notes of the voices around it: (line, around).
 
@@ -284,9 +315,10 @@ def split_stems(path, folder):
     """Demucs stems with pitch, written as WAV files in `folder`: [(name, path)]."""
     try:
         from demucs.api import Separator, save_audio
+        import swift_f0  # noqa: F401  sung_notes needs it: say so before the slow part
     except ImportError as e:
-        raise ImportError(f"--separate needs Demucs ({e}). Tick the box that makes the melody follow the singer "
-                          "in the window to add it, or see the README") from e
+        raise ImportError(f"--separate needs Demucs and SwiftF0 ({e}). Tick the box that makes the melody follow "
+                          "the singer in the window to add it, or see the README") from e
     from .splitter import use_model_folder
     use_model_folder()  # install.sh's copy keeps the model in its own folder
     try:

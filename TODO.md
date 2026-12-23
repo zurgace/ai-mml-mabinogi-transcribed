@@ -253,15 +253,34 @@ takes the highest instrument notes. The report says in which bars. The code is `
 
 ## Open problems
 
-- [ ] With `--separate`, the tune is still wrong for part of the singing. On one minute each of five pop songs,
-  compared with the pitch of the vocals stem, the right note plays 69 to 75% of the time (50 to 69% before
-  2026-12-23), a wrong one 11 to 19%, and none 9 to 19%. A pitch tracker for one voice on the vocals stem may do
-  better than Basic Pitch, which listens for many notes at once.
-  - Modern Japanese songs come first, then Korean and Chinese pop (decided on 2026-12-23): choose test songs from them.
-  - Would knowing the scale, or the usual chords of Japanese pop, fix the tune? Not by moving notes into the scale:
-    in one minute each of five Japanese songs and a Korean one (2026-12-23, with `--separate`), 114 right notes were
-    outside the song's scale, and only 5 of the 97 wrong ones. These songs leave their scale on purpose. The larger
-    loss is notes not heard at all: 17 to 27% of the clearly sung time has none. No Chinese song was tried.
+- Modern Japanese songs come first, then Korean and Chinese pop (decided on 2026-12-23): choose test songs from them.
+- [x] With `--separate`, hear the singer better than Basic Pitch does. Done on 2026-12-23 with SwiftF0, a pitch
+  tracker for one voice (`sung_notes()` in `src/mabiscribe/audio.py`). Measured on one minute each of ten songs,
+  eight Japanese (Ado, imase, natori) and two Korean (Epik High), against the pitch CREPE hears in the vocals
+  stem. The numbers are shares of the clearly sung time, averaged over the songs:
+
+  | | Right note | Wrong note | No note |
+  |---|---|---|---|
+  | Notes heard, before | 79% | 4% | 18% |
+  | Notes heard, now | 88% | 5% | 8% |
+  | Finished tune, before | 72% | 7% | 21% |
+  | Finished tune, now | 78% | 8% | 14% |
+
+  - The right note plays more of the time in all ten songs, and the wrong one a little more, too.
+  - On a made-up singer whose notes are known, it found 332 of 361 notes with 6 extra ones. Basic Pitch found 338,
+    with 180 extra ones, half of them held notes cut into repeats.
+  - Tried and left out: librosa's `pyin` (the right note a little more often than SwiftF0 with its own settings,
+    but the wrong one nearly twice as often, and several times slower), Basic Pitch's own pitch curve (far
+    worse), and Basic Pitch's note starts for telling syllables apart (they cut vibrato into pieces). GAME, which
+    writes sung notes directly, has a model for non-commercial use only.
+- [ ] The finished tune plays the right note 78% of the time, and the notes heard 88%. Find out how much of that
+  comes from snapping notes to the beat.
+- [ ] Try the singer on Chinese songs: none has been measured yet.
+- [ ] Shouted and growled singing still gets wrong notes and gaps, such as in Ado's Show and Usseewa.
+- [x] Would knowing the scale, or the usual chords of Japanese pop, fix the tune? Not by moving notes into the scale:
+  in one minute each of five Japanese songs and a Korean one (2026-12-23, with `--separate`, before SwiftF0), 114
+  right notes were outside the song's scale, and only 5 of the 97 wrong ones. These songs leave their scale on
+  purpose. The larger loss was notes not heard at all. Chord patterns themselves were not tried.
 - [ ] A bass that clashes on purpose sounds harsher on the game's clean instruments. In Ado's Usseewa, from 1:15, it
   plays B, F and E on every eighth note, under a tune on E and F sharp. mabiscribe hears it right, but plays it as
   loud as the tune. If a listener agrees that this is the harsh note, try a softer low backing part.
