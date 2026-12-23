@@ -1649,7 +1649,8 @@ def arrange(song, arranging, edits):
     extra = options.pop("extra")
     report = song.arrange(**options, edits=list(edits))
     score = read_score(report["output_path"])[0]  # the whole song, however many scrolls
-    score.texts = encode(score.parts, score.tempos)[0]  # as the game reads it, however many scrolls
+    # as the game reads it, however many scrolls; a game that takes six holds a note across a change of speed
+    score.texts = encode(score.parts, score.tempos, game=extra != "six")[0]
     if extra == "full":
         score.parts += voices(song.left_out)
     return report, score
