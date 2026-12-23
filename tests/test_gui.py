@@ -120,6 +120,11 @@ def test_scan_for_updates_says_what_it_found_and_asks_before_updating(monkeypatc
     scan(lambda: release)
     assert [u.toString() for u in opened] == ["https://example.invalid/v9.9.9"]
 
+    answer[0] = QMessageBox.No
+    assert scan(lambda: {**release, "tag_name": "b" * 40, "change": "Fix a note"}) == [
+        "mabiscribe has changed. The newest change is:\n\nFix a note\n\nUpdate now?"]
+    assert window.upgrade.text() == "Update to the newest change"
+
     window.restart("no network")  # an update that failed leaves the window usable and says why
     assert window.report.toPlainText().startswith("Could not update mabiscribe, so this version stays.")
     assert window.report.toPlainText().endswith("(What went wrong: no network)")

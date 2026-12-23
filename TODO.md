@@ -208,6 +208,11 @@ The items below keep to three rules:
   - [ ] Open a six-part `.mmi` file in MabiIcco, and hear whether both tracks play, at the right speed.
   - [ ] Split a long text with six parts, once a game that takes six says how much each part holds.
   - Not planned: any other number of parts, or more than one instrument in a score.
+- [x] **Scan for updates follows the repository, for testing.** Asked for on 2026-12-23: a copy installed with
+  `install.sh --dev` offers each change pushed to `main`, not only releases (`newer_release()` in
+  `src/mabiscribe/update.py`). Other players still get only releases.
+  - [ ] If an update fails halfway, the old version is already gone, though the window says it stays: `install.sh`
+    removes it before it builds the new one. Build the new one beside it, then swap.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into
   a part, a choice and a range of bars, and mabiscribe makes the edit. The edit is the data in
   `src/mabiscribe/passage.py` (also the tool schema's `edits`), so the model only fills in four
@@ -252,6 +257,14 @@ takes the highest instrument notes. The report says in which bars. The code is `
   compared with the pitch of the vocals stem, the right note plays 69 to 75% of the time (50 to 69% before
   2026-12-23), a wrong one 11 to 19%, and none 9 to 19%. A pitch tracker for one voice on the vocals stem may do
   better than Basic Pitch, which listens for many notes at once.
+  - Modern Japanese songs come first, then Korean and Chinese pop (decided on 2026-12-23): choose test songs from them.
+  - Would knowing the scale, or the usual chords of Japanese pop, fix the tune? Not by moving notes into the scale:
+    in one minute each of five Japanese songs and a Korean one (2026-12-23, with `--separate`), 114 right notes were
+    outside the song's scale, and only 5 of the 97 wrong ones. These songs leave their scale on purpose. The larger
+    loss is notes not heard at all: 17 to 27% of the clearly sung time has none. No Chinese song was tried.
+- [ ] A bass that clashes on purpose sounds harsher on the game's clean instruments. In Ado's Usseewa, from 1:15, it
+  plays B, F and E on every eighth note, under a tune on E and F sharp. mabiscribe hears it right, but plays it as
+  loud as the tune. If a listener agrees that this is the harsh note, try a softer low backing part.
 - [ ] Recordings with fast notes now make about 1.6 times as much text, so they need more scrolls. If that puts
   players off, join notes over gaps of a 1/32 note: it saved about 10%, for 1 to 5% more wrong moments.
 - [ ] Without `--separate`, the melody is the highest note at each moment, so the singer gets lost

@@ -5,6 +5,8 @@
 # Options go after "sh -s --":
 #   --demucs      also install Demucs, which makes the melody follow the singer in a recording (about
 #                 320 MB to download, 1 GB on disk); later runs keep it. The window offers it too.
+#   --dev         for testing mabiscribe: Scan for updates then finds every change pushed to the repository's
+#                 main branch, not only releases; later runs keep it
 #   --uninstall   remove mabiscribe and everything this script installed
 # MABISCRIBE_SOURCE installs from somewhere else, such as a checkout: file:///home/me/mabiscribe
 set -eu
@@ -17,6 +19,7 @@ SOURCE="${MABISCRIBE_SOURCE:-https://github.com/zurgace/ai-mml-mabinogi-transcri
 for arg in "$@"; do
 	case "$arg" in
 	--demucs) mkdir -p "$APP" && touch "$APP/with-demucs" ;;
+	--dev) mkdir -p "$APP" && touch "$APP/follow-main" ;;
 	--uninstall)
 		rm -rf "$APP" "$MENU"
 		for cmd in mabiscribe mabiscribe-mcp mabiscribe-http; do
@@ -24,9 +27,15 @@ for arg in "$@"; do
 		done
 		echo "mabiscribe removed. FluidSynth, its SoundFont and ffmpeg came from your package manager, so they stay."
 		exit 0 ;;
-	*) echo "install.sh: unknown option $arg (use --demucs or --uninstall)" >&2; exit 2 ;;
+	*) echo "install.sh: unknown option $arg (use --demucs, --dev or --uninstall)" >&2; exit 2 ;;
 	esac
 done
+
+# Install main as its newest commit: the window reads that commit from the install to tell when main has moved on.
+if [ -e "$APP/follow-main" ] && [ -z "${MABISCRIBE_SOURCE:-}" ] && commit=$(curl -fsSL \
+	-H "Accept: application/vnd.github.sha" https://api.github.com/repos/zurgace/ai-mml-mabinogi-transcribed/commits/main); then
+	SOURCE="https://github.com/zurgace/ai-mml-mabinogi-transcribed/archive/$commit.tar.gz"
+fi
 
 trap 'if [ $? -ne 0 ]; then echo "
 mabiscribe is not installed: something above went wrong. Run the same command again; it starts over." >&2; fi' EXIT
