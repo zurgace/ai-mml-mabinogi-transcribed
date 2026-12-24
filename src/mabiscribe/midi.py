@@ -11,9 +11,13 @@ from .passage import as_edits
 
 TPQN = 96  # ticks per quarter note, as 3MLE, MabiIcco and Musical Nexus Editor use
 MODES = ("melody", "chords", "six")
-BACKING_VOLUME = 5  # of 15, for the two backing parts: the tune plays at 8, so it stands out
+BACKING_VOLUME = 5  # of 15, for the two backing parts where the tune plays at 8, so it stands out (see softer)
 EXTRA_VOLUME = 4  # for the extra parts of "six" and the rest of Full music, which stay under the backing
 CLASH = 0.25  # a backing note is left out if it rubs against the tune or the bass for more of its length than this
+SLIDE = 6  # ticks a quick slide into a note of the tune lasts, a 1/64 note
+SLIDE_GAP = (0.02, 0.11)  # seconds a slide starts before its note; closer together, the two are a chord
+SLIDE_LONG = 0.25  # seconds: a note this long is no slide
+SLIDE_FAR = 3  # semitones: a slide is no further from its note than this
 INNER_LOW = 36  # o2c: the higher backing part is not moved down past it, where notes turn to a rumble
 STEP_DOWN = 7  # semitones a recording's tune may step down to a new note while its last one still rings
 FAR_BELOW = 15  # semitones: a note this far under a recording's tune is backing that shows through a gap in it
@@ -28,6 +32,7 @@ class Note:
     track: int = 0
     volume: int = 8  # v0 to v15, as MML sets it
     moved: int = field(default=0, compare=False, repr=False)  # how far under() moved it down
+    slide: int = field(default=0, compare=False, repr=False)  # semitones from here to the slide into it; 0 for none
 
 
 def read_midi(path):
@@ -160,12 +165,12 @@ def beside(n, line, starts):
 
 
 def apart(notes, line):
-    """Split notes into (those that go with a line, those that clash with it): a semitone away, in any octave,
-    for more than CLASH of their length."""
+    """Split notes into (those that go with a line, those that clash with it): a semitone apart, or that and whole
+    octaves, for more than CLASH of their length. A semitone less than an octave, a major seventh, is no clash."""
     fits, harsh, starts = [], [], [m.start for m in line]
     for n in notes:
         rubs = sum(min(n.end, m.end) - max(n.start, m.start) for m in beside(n, line, starts)
-                   if (n.pitch - m.pitch) % 12 in (1, 11))
+                   if abs(n.pitch - m.pitch) % 12 == 1)
         (harsh if rubs > CLASH * (n.end - n.start) else fits).append(n)
     return fits, harsh
 
@@ -181,6 +186,47 @@ def under(n, line, starts):
 def unmoved(notes):
     """The notes where the song has them, before under() moved them."""
     return [replace(n, pitch=n.pitch + n.moved, moved=0) for n in notes]
+
+
+def softer(n, volume):
+    """The note at this volume where the tune plays at 8, and in the same proportion where the tune is louder or
+    softer: taking off the same number of steps would all but silence the backing of a soft tune."""
+    return replace(n, volume=round(n.volume * volume / 8))
+
+
+def join_slides(notes, grid, bpm):
+    """A recording's notes with its quick slides (grace notes) joined to the notes they lead into, as Note.slide.
+
+    Only where both would start on the same grid step, which would play them together or lose the slide."""
+    notes, second = sorted(notes, key=lambda n: n.start), TPQN * bpm / 60
+    starts, joined = [n.start for n in notes], {}
+    first, last = (s * second for s in SLIDE_GAP)
+    for i, a in enumerate(notes):
+        if a.end - a.start < SLIDE_LONG * second:
+            for j in range(bisect_left(starts, a.start + first), bisect_right(starts, a.start + last)):
+                b = notes[j]
+                if (a.track == b.track and 1 <= abs(a.pitch - b.pitch) <= SLIDE_FAR
+                        and round(a.start / grid) == round(b.start / grid)):
+                    joined[j] = a.pitch - b.pitch
+                    notes[i] = None
+                    break
+    return [replace(n, slide=joined.get(i, 0)) for i, n in enumerate(notes) if n]
+
+
+def write_slides(line, slid, grid):
+    """The line with each slide as a short note just before its own note, cutting the note before; and the slides
+    into the notes of `slid` that the line has no room for, or whose own note it does not play."""
+    out, written = [], set()
+    for n in line:
+        at = n.start - SLIDE
+        if n.slide and at >= 0 and LOW <= n.pitch + n.slide <= HIGH and not (out and out[-1].start >= at):
+            if out:
+                out[-1].end = min(out[-1].end, at)
+            out.append(Note(at, n.start, n.pitch + n.slide, n.track, n.volume))
+            written.add((n.start, n.pitch))
+        out.append(n)
+    return out, [replace(n, end=n.start + grid, pitch=n.pitch + n.slide, slide=0) for n in slid
+                 if (n.start, n.pitch) not in written]
 
 
 def crowded(notes, grid):
@@ -269,7 +315,7 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
 
     Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
     non-overlapping Notes; chord1 is the inner voice and chord2 the bass. Both play softer than the melody and leave
-    out notes that clash with it, and chord1 stays below it. tempos is
+    out notes that clash with it, and chord1 stays below it. A note's volume is the tune's there. tempos is
     [(tick, bpm)] with game-legal values; log counts what had to change, and log["left_out"] holds the
     notes the melody and chords leave out, without those an edit took away.
     mode "six" adds three softer parts, for a game that takes six: each plays the lowest note left at each moment,
@@ -279,7 +325,8 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
     edits: passage edits (passage.Edit or dicts), each changing one part's notes for some bars.
     unsure: notes heard less surely, which only the three softer parts of "six" take.
     recording: the notes were heard, not read. Notes ring on there, so the tune may step down while its last note
-    sounds (STEP_DOWN), low backing stays out of its gaps (without_backing), and short notes last a grid step.
+    sounds (STEP_DOWN), low backing stays out of its gaps (without_backing), short notes last a grid step, and
+    quick slides go just before their note (join_slides).
     """
     if mode not in MODES:
         raise ValueError("mode must be 'melody', 'chords' or 'six'")
@@ -293,7 +340,7 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
             start, end = round(n.start / grid) * grid, round(n.end / grid) * grid
             if end <= start:
                 if not recording or id(n) in lost:
-                    log["too_short"] += 1
+                    log["too_short"] += 1 + bool(n.slide)
                     continue
                 end = start + grid
             pitch = n.pitch
@@ -304,8 +351,10 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
             log["folded"] += pitch != n.pitch
             if (start, pitch) not in seen:  # the same note doubled on several tracks
                 seen.add((start, pitch))
-                pool.append(Note(start, end, pitch, n.track))
+                pool.append(Note(start, end, pitch, n.track, n.volume, slide=n.slide))
         return pool
+    if recording:
+        notes = join_slides(notes, grid, tempos[0][1] if tempos else 120)
     pool = snap(sorted(notes, key=lambda n: n.track != melody_track), log)  # melody track wins doublings
     unsure = snap(unsure, Counter())
     if not pool:
@@ -358,18 +407,19 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
         fits, harsh = apart(rest + other, tune)
         bass, rest, gone, cut = pick(fits, False, edits_of("chord2"), bar)
         low = whole_line(fits, False, "chord2")
-        fits, harsher = apart(rest, low)
         starts = [m.start for m in tune]
-        inner, rest, more, off = pick([under(n, tune, starts) for n in fits], True, edits_of("chord1"), bar)
-        rest = unmoved(rest) + harsh + harsher
-        parts += [[replace(n, volume=BACKING_VOLUME) for n in line] for line in (inner, bass)]
+        fits, harsh = apart([under(n, tune, starts) for n in rest + harsh], tune)  # as they sound once moved
+        fits, harsher = apart(fits, low)
+        inner, rest, more, off = pick(fits, True, edits_of("chord1"), bar)
+        rest = unmoved(rest + harsh + harsher)
+        parts += [[softer(n, BACKING_VOLUME) for n in line] for line in (inner, bass)]
         left_out += gone + unmoved(more)
         ends += cut + unmoved(off)
     else:
         rest += other
     log["dropped"] = len(rest) + len(left_out)
     # For the window's Full music; what an edit took away stays out.
-    log["left_out"] = [replace(n, volume=EXTRA_VOLUME) for n in rest]
+    log["left_out"] = [softer(n, EXTRA_VOLUME) for n in rest]
     if mode == "six":
         gone = {(n.start, n.pitch) for n in left_out}  # whole notes, also where the part had cut them short
         left = uncovered(uncovered([n for n in pool if (n.start, n.pitch) not in gone], left_out, ends)
@@ -379,10 +429,15 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
         for _ in range(3):
             line, _ = skyline(left, top=False)
             left = uncovered(left, line)
-            parts.append([replace(n, volume=EXTRA_VOLUME) for n in line])
+            parts.append([softer(n, EXTRA_VOLUME) for n in line])
         whole = {(n.start, n.end, n.pitch) for n in rest}
         log["dropped"] = len(left_out) + sum((n.start, n.end, n.pitch) in whole
                                                for n in left + harsh + harsher)
+    if recording:
+        gone = {(n.start, n.pitch) for n in left_out}  # last, so that nothing fills in for what the slides cut
+        parts[0], unplayed = write_slides(melody, [n for n in pool if n.slide and (n.start, n.pitch) not in gone], grid)
+        log["dropped"] += len(unplayed)
+        log["left_out"] += [softer(n, EXTRA_VOLUME) for n in unplayed]
     return parts, tempo_out, log
 
 

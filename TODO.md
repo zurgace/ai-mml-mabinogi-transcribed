@@ -297,6 +297,15 @@ takes the highest instrument notes. The report says in which bars. The code is `
   - [ ] Ado's Usseewa, from 1:15, has a bass that clashes on purpose: B, F and E on every eighth note, under a tune on
     E and F sharp. It is softer now, and its clashing notes are left out. Does it still sound like the song?
   - [ ] A MIDI file's backing follows the same rules. Try some whose backing is written to clash.
+- [x] A piano sheet of I Miss You carried the song's feeling better than the score. Done on 2026-12-24: the backing
+  keeps major sevenths, which had counted as clashes, so the song's main chord has its root again; quick slides are
+  short notes just before their note; and each bar plays as loud as the recording is there. Numbers and reasons:
+  docs/editor-spec.md, section 7, The tune of a recording and The backing parts.
+  - [ ] Listen to the volumes in the game: is `v5` to `v11` the right range? How much louder one step of `v` is in the
+    game has not been measured.
+  - [ ] In the middle of I Miss You (from 1:15), the tune still drops into the low notes: 25 of its 65 notes there are
+    below o4a+, and only half of those start clearly in the sound.
+  - [ ] Loudness follows bars, not single notes, so accents are lost.
 - [x] A recording without a singer lost notes of its tune, and long notes came back as several short ones: a
   listener heard about 80% of the tune in Ichika Nito's I Miss You (guitar). Done on 2026-12-24, without another
   model: most of the missing notes had been heard, then thrown away. Of 93 notes marked by eye, 85 are in the
