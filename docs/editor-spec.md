@@ -316,6 +316,41 @@ None. `.mmi` is the save format, so files keep working in other editors.
     belongs to the passage is one that starts in it. A note the part gave up is left out, not handed
     to another part, nor played as one of Full music's grey notes or in Six parts' extra parts; the note it takes is no longer there for the parts picked after it (the tune,
     then the low part, then the higher backing part).
+  - **The tune of a recording** has its own rules, since a recording's notes are heard, not read, and ring on.
+    - `played()` in `audio.py` keeps only the notes Basic Pitch hears start, from 60 ms (`SHORTEST`), and not the
+      ones it guesses. Where that pitch still sounds, the start must be surer, 0.65 in place of 0.5 (`AGAIN`).
+      Otherwise the note before goes on.
+    - `skyline()` lets the tune step down by up to 7 semitones (`STEP_DOWN`) while its last note still sounds.
+    - `without_backing()` keeps low notes out of the tune's gaps: those more than 15 semitones (`FAR_BELOW`) under
+      the middle one of the tune's notes, from two bars before to two bars after. They can go to the backing. What
+      the singer sings stays, and **Try another note** still reaches every note the tune covers.
+    - A note too short for the grid lasts one grid step, unless another note of its track starts in that step
+      (`crowded()`). A recording slower than 120 gets a 1/32 grid when 1/16 would lose more than 1 in 30 of the
+      notes the tune is picked from that way.
+    - Why so (2026-12-24): a listener found about 80% of the tune right in Ichika Nito's I Miss You (guitar, no
+      singer), and long notes broken into short ones. So 93 notes of its tune were marked by eye, on pictures of
+      the sound. Ten Japanese and Korean pop songs, one minute each, were checked against the pitch SwiftF0 hears in
+      the vocals, as shares of the clearly sung time. Seven scores (six that mabiscribe had made, and a riff typed by
+      hand) were played by a guitar and a piano, with General MIDI sounds, and heard again: there, every note is known.
+
+      | | Before | Now |
+      |---|---|---|
+      | I Miss You: marked notes in the tune | 72 of 93 | 85 of 93 |
+      | I Miss You: wrong notes in the same passages | 19 | 7 |
+      | I Miss You: notes broken up, all three parts | 56 | 28 |
+      | Pop songs: right note, wrong note, no note | 40%, 37%, 23% | 47%, 29%, 25% |
+      | Pop songs with `--separate` | 75%, 17%, 8% | 75%, 17%, 8% |
+      | Known scores, the tune: notes found, notes right | 57%, 61% | 61%, 69% |
+      | Known scores, all three parts | 77%, 69% | 77%, 79% |
+
+    - The right note plays more in all ten pop songs. With strings, pads or voices playing the known scores, about
+      as many notes are found, and far more of the notes heard are right: 38%, 44% and 60% before, 66%, 64% and 88%
+      now. Played back on an organ, the new score is closer to the recording in 12 of 13 songs, a little further off
+      in one (Epik High), and about the same with `--separate`.
+    - Tried and left out: measuring whether the pitch got louder at each start (it lost about half of the real
+      repeats in the known scores), keeping Basic Pitch's longer guesses (no closer), and asking for a surer
+      start beside a pitch that already sounds. That one stops strong vibrato from turning into short notes, but it
+      lost 3 to 8 of the 93 marked notes, and the right note's share in the pop songs fell from 47% to 41 to 44%.
   - **The backing parts** play at v5 under the tune's v8 (`BACKING_VOLUME`). `apart()` leaves out a backing note that
     is a semitone, in any octave, from the tune or the low part for more than a quarter of its length (`CLASH`), and
     `under()` moves the higher part down by octaves until it is below the tune, but not below o2c. Leaving a part

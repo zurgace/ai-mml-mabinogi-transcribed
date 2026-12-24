@@ -297,8 +297,24 @@ takes the highest instrument notes. The report says in which bars. The code is `
   - [ ] Ado's Usseewa, from 1:15, has a bass that clashes on purpose: B, F and E on every eighth note, under a tune on
     E and F sharp. It is softer now, and its clashing notes are left out. Does it still sound like the song?
   - [ ] A MIDI file's backing follows the same rules. Try some whose backing is written to clash.
+- [x] A recording without a singer lost notes of its tune, and long notes came back as several short ones: a
+  listener heard about 80% of the tune in Ichika Nito's I Miss You (guitar). Done on 2026-12-24, without another
+  model: most of the missing notes had been heard, then thrown away. Of 93 notes marked by eye, 85 are in the
+  tune now (72 before), with 7 wrong ones (19 before), and half as many notes are broken up. In ten pop songs without
+  `--separate`, the right note plays 47% of the sung time (40% before), and the wrong one 29% (37% before). With
+  `--separate`, the tune stays as it was. Rules, numbers and what was tried: docs/editor-spec.md, section 7, The
+  tune of a recording.
+  - [ ] Listen to more music without a singer, such as piano and electronic music. Only I Miss You was marked by
+    eye, and no Chinese song has been tried.
+  - [ ] Low held notes in the backing are still broken up now and then (19 in I Miss You).
+  - [ ] Without `--separate`, a note sung with strong vibrato can come back as short notes a step apart.
+  - [ ] If guitar pieces need more, try a model made for guitar. `xavriley/hf_midi_transcription` (95 MB) says it is
+    MIT, but its license file was missing on 2026-12-24, and it is made for single notes, not chords. MuScriptor's
+    model is for non-commercial use only, so mabiscribe can't ship it.
 - [ ] Recordings with fast notes now make about 1.6 times as much text, so they need more scrolls. If that puts
-  players off, join notes over gaps of a 1/32 note: it saved about 10%, for 1 to 5% more wrong moments.
+  players off, join notes over gaps of a 1/32 note: it saved about 10%, for 1 to 5% more wrong moments. Since
+  2026-12-24 this happens more without `--separate` too: four of ten pop songs get the finer grid there (one did
+  before), and the ten together make 23% more text.
 - [ ] Without `--separate`, the melody is the highest note at each moment, so the singer gets lost
   under higher instruments. If that matters, try an audio model that picks out the lead line in a
   mix (melody extraction), not an LLM.

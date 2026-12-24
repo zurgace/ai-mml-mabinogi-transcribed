@@ -66,6 +66,12 @@ def test_each_choice_changes_one_part_for_its_bars():
     assert [(n.start, n.end, n.pitch) for n in parts[0]] == [(0, BAR, 60)]
 
 
+def test_another_note_reaches_a_recordings_tune_far_under_a_high_instrument():
+    notes = [Note(b * TPQN, (b + 1) * TPQN, p) for b in range(12) for p in (100, 72)]  # more than FAR_BELOW apart
+    parts, _, _ = arrange(notes, [], "chords", edits=[edit(2, 2, "melody", "next_note")], recording=True)
+    assert [n.pitch for n in parts[0]] == [100] * 4 + [72] * 4 + [100] * 4
+
+
 def test_a_song_is_arranged_again_without_reading_it_again(tmp_path, monkeypatch):
     import mabiscribe
     heard = []

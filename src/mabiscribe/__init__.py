@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import compare, instruments
 from .audio import EXTENSIONS, read_audio
-from .midi import MODES, TPQN, arrange, read_midi
+from .midi import MODES, TPQN, arrange, crowded, read_midi
 from .midi import pick_melody
 from .passage import CHOICE_WORDS, PART_WORDS, as_edits
 from .mml import LENGTHS, RANK_LIMITS, clipboard, clipboard_six, encode, lowest_rank, rank_limits, write_mmi, write_mne
@@ -41,7 +41,8 @@ def convert(input_path, output_path=None, mode="melody", rank=None, limits=None,
     limits; "chars" and "min_rank" are the whole song's. "song_times" pairs the score's ticks with
     seconds into the input file, to hear it at the same spot (see compare.song_times).
     grid: snap notes to 1/grid notes (16 = sixteenths; 48 keeps triplets). Default: 16, or 32 for a
-    recording with a beat slower than 120 where more than 1 in 50 notes is too short for sixteenths.
+    recording with a beat slower than 120 where sixteenths would lose more than 1 in 30 of the notes its
+    melody is picked from (see midi.crowded).
     melody_track: the MIDI track, or stem with separate, to take the melody from (see "tracks" in
     the report). Without it, a MIDI track named as the singer or the tune, such as "Vocal" or
     "Melody", is taken, and the other tracks fill in where it is silent for a bar or more (see
@@ -151,15 +152,15 @@ class Song:
             key = next(k for k in RANK_LIMITS if k.upper() == str(rank).upper())
             limits = list(rank_limits(key, exclude_song))
         if grid is None:
-            step = TPQN // 4
-            fast = sum(round(n.end / step) <= round(n.start / step) for n in self.notes)  # lost at sixteenths
-            # self.timing: a recording. A fast song's beat is often heard at half its speed.
-            grid = 32 if self.timing and self.tempos[0][1] < 120 and fast * 50 > len(self.notes) else 16
+            grid = 16
+            if self.timing and self.tempos[0][1] < 120:  # a recording: a fast song's beat may be heard at half speed
+                lead = [n for n in self.notes if self.melody_track in (None, n.track)]
+                grid = 32 if len(crowded(lead, TPQN // 4)) * 30 > len(lead) else 16  # lost at sixteenths
         part, heard, beat, tempos, tracks = self.part, self.heard, self.beat, self.tempos, self.tracks
         melody = dict(self.melody) if self.melody else None  # the report's copy: "silent" is added below
 
         parts, tempos, log = arrange(self.notes, tempos, mode, TPQN * 4 // grid, self.melody_track, beat,
-                                     self.fill, edits, self.unsure)
+                                     self.fill, edits, self.unsure, recording=bool(self.timing))
         self.left_out = log.pop("left_out")
         inst = instruments.instrument(21 if instrument is None else instrument)
         parts, moved = instruments.fit(parts, inst) if instrument is not None and fit else (parts, 0)

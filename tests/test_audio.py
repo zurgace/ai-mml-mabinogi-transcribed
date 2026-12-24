@@ -251,13 +251,28 @@ def test_audio_without_the_extra_says_how_to_install_it(tmp_path):
 
 
 @needs_basic_pitch
+def test_a_ringing_note_stays_whole_and_guessed_notes_are_left_out():
+    import numpy as np
+    heard = {"note": np.zeros((170, 88)), "onset": np.zeros((170, 88)), "contour": np.zeros((170, 264))}
+    for pitch, start, end, starts in ((69, 10, 120, {10: 0.9, 40: 0.6, 80: 0.8}),  # wavers at 40, played again at 80
+                                      (60, 30, 70, {}),  # never heard to start: Basic Pitch's own list guesses a note
+                                      (76, 140, 148, {140: 0.6}),  # 90 ms, and new, so less sure is enough
+                                      (50, 0, 60, {0: 0.9})):  # from the very start of the recording
+        heard["note"][start:end, pitch - 21] = 0.8
+        for frame, sure in starts.items():
+            heard["onset"][frame, pitch - 21] = sure
+    assert sorted((n[2], round(n[0] * 22050 / 256)) for n in audio.played(heard)) == [(50, 1), (69, 10), (69, 80),
+                                                                                             (76, 140)]
+
+
+@needs_basic_pitch
 def test_a_recorded_melody_comes_back_note_for_note(tmp_path):
     r = convert(write_wav(tmp_path / "twinkle.wav", phrase(), 100))
     melody = decode(parts(r)[0])[0]
     assert [p for _, _, p in melody] == TWINKLE
     assert [e - s for s, e, _ in melody] == [96 * (2 if i in (6, 13) else 1) for i in range(14)]
     assert abs(r["tempo_bpm"] - 100) <= 2 and r["changes"][0].startswith("Transcribed 14 notes")
-    assert r["tracks"] == [{"index": 1, "name": "audio", "notes": 14, "faint": 0}]
+    assert [(t["index"], t["name"], t["notes"]) for t in r["tracks"]] == [(1, "audio", 14)]  # any faint overtones are out
 
 
 @needs_basic_pitch
@@ -283,9 +298,7 @@ def test_chords_mode_takes_the_bass_from_a_recording(tmp_path):
     r = convert(write_wav(tmp_path / "duo.wav", phrase() + bass, 100), mode="chords")
     melody, _, low = (decode(t)[0] for t in parts(r))
     assert [p for _, _, p in melody] == TWINKLE
-    # Basic Pitch re-strikes a held note when another voice strikes its octave, so compare the line
-    line = [p for i, (_, _, p) in enumerate(low) if i == 0 or p != low[i - 1][2]]
-    assert line == [48, 53, 48, 55]
+    assert [p for _, _, p in low] == [48, 53, 48, 55]  # whole, though the tune strikes their octave meanwhile
 
 
 @needs_demucs

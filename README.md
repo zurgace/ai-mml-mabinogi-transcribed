@@ -474,17 +474,23 @@ A recording is turned into notes like this, then goes through steps 2 to 5:
 
 - librosa finds the beats. Each beat becomes a quarter note, so notes keep to the music's own timing
   even where it drifts. The score gets one tempo, the average beat.
-- Basic Pitch lists the notes it hears. mabiscribe leaves out overtones (a note struck together with
-  a much stronger one an octave or other overtone below it), then notes heard far less surely than
-  the rest.
+- Basic Pitch hears the notes, down to 60 ms long. Only notes it hears start count, not the ones it
+  guesses. A note that still sounds counts as played again only when Basic Pitch is surer of it, so
+  that a ringing note stays one note. mabiscribe then leaves out overtones (a note struck together
+  with a much stronger one an octave or other overtone below it), and notes heard far less surely
+  than the rest.
+- Notes in a recording ring on, so step 3 differs a little from a MIDI file's. The melody may step
+  down by up to 7 semitones to a new note while its last one still sounds. Low notes that show
+  through a gap in the melody, more than 15 semitones below it, go to the chords. A note too short
+  for the grid lasts one grid step, unless another note starts in that step. Why, and what it
+  gained: [docs/editor-spec.md](docs/editor-spec.md), section 7, The tune of a recording.
 - With `--separate`, Demucs first splits the song into vocals, bass and other instruments; drums are
   left out. Basic Pitch hears each stem on its own. Since it also hears notes in a stem that is
   nearly silent, a stem's notes count only where that stem is clearly heard in the mix. When the
   singer sings for a tenth of the song or more, the melody comes from the vocals. There,
   [SwiftF0](https://github.com/lars76/swift-f0) follows the pitch of the one singer, so vibrato and
-  slides stay in one note, and a new note starts where librosa hears a new syllable. Sung notes
-  down to 60 ms count, since fast singing has many. The other voices Basic Pitch hears in the vocals,
-  such as a harmony, go to the backing parts. Where the singer
+  slides stay in one note, and a new note starts where librosa hears a new syllable. The other voices
+  Basic Pitch hears in the vocals, such as a harmony, go to the backing parts. Where the singer
   is silent for a bar or more, such as in an intro or a solo, the melody follows the other
   instruments, and the report says in which bars.
 
@@ -520,10 +526,13 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 - A song over the limits is split into scrolls, each taking as many bars as fit, so the last one
   can be short. A note held across the cut ends there, and is not played again in the next scroll.
   Each scroll begins at a bar line, so one bar must fit a scroll on its own.
-- When a higher note cuts a held melody note, the rest of the held note is dropped.
+- When a higher note cuts a held melody note, the rest of the held note is dropped. In a recording, a
+  note up to 7 semitones lower cuts it too.
 - Audio is transcribed, not read: expect wrong and missing notes, and fix them by ear.
-- Basic Pitch breaks some held notes into repeats of the same note: a note held while another instrument
-  strikes its octave or, without **Melody follows the singer**, a sung note with vibrato.
+- In a recording, some held notes still come back as repeats of the same note, mostly low ones. The
+  other way round, a note played again fast, while it still rings, can join the one before.
+- Without **Melody follows the singer**, a sung note with strong vibrato can come back as several short
+  notes, a step apart.
 - With **Melody follows the singer**, a syllable sung at the same pitch as the one before, without a
   consonant between them, can join it. Shouted or growled singing still gets wrong notes.
 - From audio, the tempo can come out at half or double speed, and where the bar starts is a guess, so

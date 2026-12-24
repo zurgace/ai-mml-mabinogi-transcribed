@@ -3,6 +3,7 @@ import re
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from statistics import median
 
 import mido
 
@@ -14,6 +15,8 @@ BACKING_VOLUME = 5  # of 15, for the two backing parts: the tune plays at 8, so 
 EXTRA_VOLUME = 4  # for the extra parts of "six" and the rest of Full music, which stay under the backing
 CLASH = 0.25  # a backing note is left out if it rubs against the tune or the bass for more of its length than this
 INNER_LOW = 36  # o2c: the higher backing part is not moved down past it, where notes turn to a rumble
+STEP_DOWN = 7  # semitones a recording's tune may step down to a new note while its last one still rings
+FAR_BELOW = 15  # semitones: a note this far under a recording's tune is backing that shows through a gap in it
 LOW, HIGH = 24, 108  # o1c..o8c as MIDI numbers: the game plays nothing above n96 (o8c)
 
 
@@ -109,16 +112,17 @@ def pick_melody(notes, tracks):
     return {"track": track["index"], "name": track["name"], "why": why}
 
 
-def skyline(notes, top=True):
+def skyline(notes, top=True, step=0):
     """Keep one note at a time, the highest (or lowest) winning. Returns (line, leftover).
 
     The line holds copies, since a note can be cut short there; the notes given are not changed.
+    step: how many semitones lower than a note still sounding a new one may be and win all the same.
     """
     line, rest = [], []
     for n in sorted(notes, key=lambda n: (n.start, -n.pitch if top else n.pitch)):
         last = line[-1] if line else None
         if last and last.end > n.start:
-            wins = n.pitch >= last.pitch if top else n.pitch <= last.pitch
+            wins = n.pitch >= last.pitch - step if top else n.pitch <= last.pitch
             if wins and last.start < n.start:
                 last.end = n.start  # the new note cuts the one it interrupts
                 line.append(replace(n))
@@ -179,7 +183,32 @@ def unmoved(notes):
     return [replace(n, pitch=n.pitch + n.moved, moved=0) for n in notes]
 
 
-def pick(notes, top, edits, bar):
+def crowded(notes, grid):
+    """The notes too short for the grid that another note of their track follows within the same step: only one of
+    the two can start there."""
+    step = lambda n: (n.track, round(n.start / grid))  # noqa: E731
+    last = {step(n): n.start for n in sorted(notes, key=lambda n: n.start)}  # when the last note of each step starts
+    return [n for n in notes if round(n.end / grid) <= round(n.start / grid) and last[step(n)] >= n.end]
+
+
+def without_backing(notes, step, around, melody_track):
+    """Split a recording's notes into (those its tune is picked from, the low backing notes that show through gaps
+    in it): those FAR_BELOW the middle one of the tune's notes within `around` ticks. The singer's own notes stay."""
+    line = skyline(notes, True, step)[0]
+    starts, backing = [n.start for n in line], []
+
+    def low(n):
+        near = line[bisect_left(starts, n.start - around):bisect_right(starts, n.start + around)]
+        return n.track != melody_track and near and n.pitch < median(m.pitch for m in near) - FAR_BELOW
+    showing = line
+    while gone := {(n.start, n.pitch) for n in showing if low(n)}:  # with these gone, lower ones can show through
+        backing += [n for n in notes if (n.start, n.pitch) in gone]
+        notes = [n for n in notes if (n.start, n.pitch) not in gone]
+        showing = skyline(notes, True, step)[0]
+    return notes, backing
+
+
+def pick(notes, top, edits, bar, step=0):
     """One part's line, as skyline() picks it, changed by this part's passage edits (see passage.py).
 
     Returns (line, leftover, left_out, ends): leftover goes on to the next part; left_out are the notes the
@@ -194,10 +223,10 @@ def pick(notes, top, edits, bar):
             silent.append((a, b))
             continue
         usable = [n for n in notes if key(n) not in banned]
-        taken = {key(n) for n in skyline(usable, top)[0] if a <= n.start < b}
+        taken = {key(n) for n in skyline(usable, top, step)[0] if a <= n.start < b}
         if any(a <= n.start < b and key(n) not in taken for n in usable):  # else there is no other note
             banned |= taken
-    line, rest = skyline([n for n in notes if key(n) not in banned], top)
+    line, rest = skyline([n for n in notes if key(n) not in banned], top, step)
     left_out = [n for n in notes if key(n) in banned]  # the notes it gave up: no other part takes them
     ends = []
     for a, b in silent:
@@ -235,7 +264,7 @@ def fill_gaps(lead, other, bar, end):
 
 
 def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4), fill=False, edits=(),
-            unsure=()):
+            unsure=(), recording=False):
     """Snap to the grid, fold into range and split into parts.
 
     Returns (parts, tempos, log): parts is [melody] or [melody, chord1, chord2], each a list of
@@ -249,6 +278,8 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
     tracks, and log["filled"] lists those (start, end) ticks.
     edits: passage edits (passage.Edit or dicts), each changing one part's notes for some bars.
     unsure: notes heard less surely, which only the three softer parts of "six" take.
+    recording: the notes were heard, not read. Notes ring on there, so the tune may step down while its last note
+    sounds (STEP_DOWN), low backing stays out of its gaps (without_backing), and short notes last a grid step.
     """
     if mode not in MODES:
         raise ValueError("mode must be 'melody', 'chords' or 'six'")
@@ -257,11 +288,14 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
 
     def snap(notes, log):
         seen, pool = set(), []
+        lost = {id(n) for n in crowded(notes, grid)} if recording else ()
         for n in notes:
             start, end = round(n.start / grid) * grid, round(n.end / grid) * grid
             if end <= start:
-                log["too_short"] += 1
-                continue
+                if not recording or id(n) in lost:
+                    log["too_short"] += 1
+                    continue
+                end = start + grid
             pitch = n.pitch
             while pitch < LOW:
                 pitch += 12
@@ -307,15 +341,20 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
             raise ValueError(f"track {melody_track} has no notes")
         if fill:
             lead, other, log["filled"] = fill_gaps(lead, other, bar, end)
+    step = STEP_DOWN if recording else 0
+    if recording:
+        lead, backing = without_backing(lead, step, 2 * bar, melody_track)
+        other = other + backing
+
     def edits_of(part):
         return [e for e in edits if e.part == part]
 
-    def whole_line(notes, top, part):  # also where an edit leaves the part out: the others keep their notes there
-        return pick(notes, top, [e for e in edits_of(part) if e.choice != "leave_out"], bar)[0]
-    melody, rest, left_out, ends = pick(lead, True, edits_of("melody"), bar)
+    def whole_line(notes, top, part, step=0):  # also where an edit leaves the part out: others keep their notes there
+        return pick(notes, top, [e for e in edits_of(part) if e.choice != "leave_out"], bar, step)[0]
+    melody, rest, left_out, ends = pick(lead, True, edits_of("melody"), bar, step)
     parts = [melody]
     if mode != "melody":
-        tune = whole_line(lead, True, "melody")
+        tune = whole_line(lead, True, "melody", step)
         fits, harsh = apart(rest + other, tune)
         bass, rest, gone, cut = pick(fits, False, edits_of("chord2"), bar)
         low = whole_line(fits, False, "chord2")

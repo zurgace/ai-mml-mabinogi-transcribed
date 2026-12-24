@@ -1,6 +1,4 @@
 """Audio input: Basic Pitch hears the notes, SwiftF0 the singer, librosa the beat. Demucs can split stems first."""
-import contextlib
-import io
 import logging
 import re
 import shutil
@@ -18,10 +16,12 @@ EXTENSIONS = (*NATIVE, ".opus", ".m4a", ".webm", ".mkv", ".mp4")  # the rest go 
 STEMS = ("vocals", "other", "bass")  # the Demucs stems that have pitch; drums are left out
 FAINT = 0.6  # notes heard this much less surely than the median are mostly noise
 QUIET = 0.05  # a stem this much quieter than the mix during a note is only other instruments bleeding in
-SHORTEST = 60  # ms: the shortest sung note to hear; Basic Pitch's own 128 misses fast singing
+SHORTEST = 60  # ms: the shortest note to hear; Basic Pitch's own 128 misses fast playing and singing
 SUNG = 0.35  # how sure SwiftF0 must be that someone sings; its own 0.5 leaves twice as much singing without a note
 SETTLE = 50  # ms a new pitch must last to be a note; SwiftF0's own 80 misses fast singing
-UNSURE = (0.4, 0.25)  # onset and frame thresholds for notes heard less surely; Basic Pitch's own are 0.5 and 0.3
+SURE = (0.5, 0.3)  # Basic Pitch's own onset and frame thresholds: how sure it must be that a note starts, and goes on
+UNSURE = (0.4, 0.25)  # the same for notes heard less surely
+AGAIN = 0.65  # how sure it must be that a note still sounding was played again; below that, the note goes on
 HOLD = 1.3  # another voice must be this much stronger to take over from the one being sung
 OVERTONES = {12, 19, 24, 28, 31, 34, 36}  # harmonics 2 to 8, in semitones above the note
 # Basic Pitch goes in without its dependencies: they pull in TensorFlow, which breaks on new Pythons.
@@ -46,7 +46,8 @@ def read_audio(path, separate=False, start=None, end=None, timing=None):
         import librosa
         logging.disable(logging.WARNING)  # Basic Pitch warns about each model runtime that is missing
         try:
-            from basic_pitch.inference import predict
+            from basic_pitch import ICASSP_2022_MODEL_PATH
+            from basic_pitch.inference import run_inference
             from basic_pitch.note_creation import model_output_to_notes
         finally:
             logging.disable(logging.NOTSET)
@@ -67,8 +68,8 @@ def read_audio(path, separate=False, start=None, end=None, timing=None):
         mix = librosa.feature.rms(y=y)[0]
         heard, unsure = [], []
         for name, file in split_stems(path, folder) if separate else [("audio", path)]:
-            with contextlib.redirect_stdout(io.StringIO()):  # Basic Pitch prints its progress
-                output, _, events = predict(str(file), **({"minimum_note_length": SHORTEST} if name == "vocals" else {}))
+            output = run_inference(str(file), ICASSP_2022_MODEL_PATH)
+            events = played(output)
             keep = clean
             if separate:  # bleed goes first, so that clean's median is of the stem's own notes
                 stem = librosa.load(str(file), sr=sr, mono=True)[0]
@@ -215,6 +216,23 @@ def ffmpeg_missing(path):
         how = "Install ffmpeg with your system's package manager. "
     return (f"To read {kind} files, mabiscribe needs a program called ffmpeg, which isn't installed. "
             f"{how}Then open the file again.")
+
+
+def played(output):
+    """The notes Basic Pitch hears start, from the model's output (run_inference).
+
+    predict() also guesses: a note where a pitch gets louder, and one where a pitch sounds that it never heard
+    start. Most of its guesses are wrong. And a ringing note wavers, so a pitch that sounds already must start more
+    surely (AGAIN) to count as played again. The numbers: docs/editor-spec.md, section 7, The tune of a recording.
+    """
+    from basic_pitch.note_creation import model_output_to_notes
+    shortest = round(SHORTEST / 1000 * 22050 / 256)  # in the model's frames
+    onsets = output["onset"].copy()
+    onsets[1], onsets[0] = onsets[:2].max(axis=0), 0  # it never counts a start in the very first frame
+    later = onsets[shortest:]
+    later[(later < AGAIN) & (output["note"][:-shortest] >= SURE[1])] = 0  # this pitch was sounding already
+    return model_output_to_notes({**output, "onset": onsets}, *SURE, infer_onsets=False, min_note_len=shortest,
+                                 include_pitch_bends=False, melodia_trick=False)[1]
 
 
 def clean(events):

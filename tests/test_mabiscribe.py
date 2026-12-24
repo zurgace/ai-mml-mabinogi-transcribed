@@ -158,6 +158,33 @@ def test_higher_note_cuts_the_held_melody_note(tmp_path):
     assert decode(parts(r)[0])[0] == [(0, 96, 60), (96, 192, 67)]
 
 
+def tune(notes, **options):
+    return [(n.start, n.end, n.pitch) for n in arrange(notes, [], "chords", **options)[0][0]]
+
+
+def test_a_recordings_tune_steps_down_while_its_last_note_rings():
+    ringing = [Note(0, 384, 76), Note(96, 384, 72), Note(192, 384, 60)]  # a little lower, then much lower
+    assert tune(ringing, recording=True) == [(0, 96, 76), (96, 384, 72)]
+    assert tune(ringing) == [(0, 384, 76)]  # a MIDI file's notes don't ring on: the held note is the tune
+
+
+def test_low_backing_stays_out_of_the_gaps_in_a_recordings_tune():
+    high = [Note(b * 96, b * 96 + 48, 76, 1) for b in range(8)]
+    low = [Note(b * 96 + 48, b * 96 + 96, p, 2) for b in (1, 3, 5) for p in (45, 40)]  # under the 45 there is a 40
+    assert {p for _, _, p in tune(high + low, recording=True)} == {76}
+    assert {p for _, _, p in tune(high + low)} == {76, 45}
+    assert {n.pitch for n in arrange(high + low, [], "chords", recording=True)[0][2]} == {40}  # the bass still has it
+    assert len(tune([Note(n.start, n.end, 40) for n in high], recording=True)) == 8  # a low tune is still a tune
+    sung = high + [Note(144, 192, 50, 1)]
+    assert (144, 192, 50) in tune(sung + low, melody_track=1, recording=True)  # so is what the singer sings
+
+
+def test_a_recordings_short_note_lasts_a_step_unless_another_starts_in_it():
+    assert tune([Note(0, 8, 72), Note(24, 96, 70)], recording=True) == [(0, 24, 72), (24, 96, 70)]
+    assert tune([Note(0, 8, 72), Note(10, 96, 70)], recording=True) == [(0, 96, 70)]
+    assert tune([Note(0, 8, 72), Note(24, 96, 70)]) == [(24, 96, 70)]
+
+
 def test_melody_track_wins_over_a_higher_track(tmp_path):
     lead = [(i, 1, 60 + i) for i in range(4)]
     pad = [(0, 4, 79), (2, 1, 62)]  # a high held note, and a doubling of the lead's third note
