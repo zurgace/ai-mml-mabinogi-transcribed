@@ -100,6 +100,13 @@ def test_extra_parts_play_the_rest_of_held_notes_and_nothing_an_edit_took_away()
     assert six([{"first": 1, "last": 1, "part": "melody", "choice": "leave_out"}])[3:] == [more, [], []]
 
 
+def test_six_parts_hold_a_note_across_a_change_of_speed(tmp_path):
+    report = convert(write_midi(tmp_path / "s.mid", [(0, 4, p) for p in (48, 67, 76)], tempos=[(0, 100), (2, 60)]),
+                     mode="six")
+    assert report["mml_six"] == "MML@t100>e2t60&e2,v5g1,,v5<c1,,;"
+    assert report["mml"] == "MML@t100>e2t60v0e2,v5g1,v5<c1;"  # all Mabinogi can do: the rest of it is silent
+
+
 def test_the_backing_is_softer_stays_under_the_tune_and_leaves_out_what_clashes_with_it():
     tune = [Note(0, 384, 72, 1), Note(384, 768, 72, 1), Note(768, 1056, 72, 1), Note(1056, 1152, 71, 1)]
     notes = tune + [Note(0, 384, p, 2) for p in (76, 47, 45)]  # the E goes under the tune; the B clashes with it

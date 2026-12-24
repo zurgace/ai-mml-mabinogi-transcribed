@@ -462,7 +462,8 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
 5. Place tempo changes the way MabiIcco does. A `t` in any part sets the tempo for all three, so each
    change goes in the one part where it needs the fewest extra rests. Only when every part holds a
    note across a change is the melody note split there, and the rest of it is silent (`v0`). The
-   saved file keeps every change in the melody, tied across notes, the way MabiIcco saves files.
+   saved file keeps every change in the melody, tied across notes, the way MabiIcco saves files. So does the
+   text with six parts.
 
 A recording is turned into notes like this, then goes through steps 2 to 5:
 
