@@ -328,6 +328,46 @@ def test_the_notes_show_as_bars_or_sheet_music_and_the_line_follows_the_music(tm
     assert roll.isHidden() and window.sheet.isHidden()
 
 
+def test_the_sheet_music_fills_the_window_again_when_it_is_resized(tmp_path, monkeypatch):
+    pytest.importorskip("verovio")
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    window = Window()
+    sheet, bar = window.sheet, window.sheet.verticalScrollBar()
+
+    def rows_at(width):
+        """The lines of music once the drawing fills the window at this width."""
+        window.resize(width, 660)
+        deadline = time.monotonic() + 20
+        unused = 999
+        while not 0 <= unused < 60 and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+            unused = sheet.viewport().width() - sheet.page.pixmap().deviceIndependentSize().width()
+        assert 0 <= unused < 60, sheet.page.text()
+        return len(sheet.rows)
+
+    def line_in_sight():
+        return bar.value() <= sheet.line.y() < bar.value() + sheet.viewport().height()
+
+    window.show()
+    window.view.setCurrentIndex(window.view.findData("sheet"))
+    window.view.activated.emit(window.view.currentIndex())
+    run(window, write_midi(tmp_path / "song.mid", [(i, 1, 60 + i % 12) for i in range(400)]))
+    rows = rows_at(1000)
+    window.go_to(96 * 380)
+    for width in (1800, 1000):
+        assert (rows_at(width) < rows) == (width == 1800)  # wider: more bars on each line of music
+        assert sheet.tick == window.player.tick == 96 * 380 and line_in_sight()
+
+    bar.setValue(round(sheet.rows[4].top()))  # scrolled away from the green line: the resize leaves it there
+    seen = sheet.tick_at(0, bar.value())
+    for width in (1800, 1000, 1800, 1000):
+        rows_at(width)
+        top = sheet.marks[sheet.mark_at(seen)][2]  # the line of music with the note that was at the top
+        assert abs(bar.value() - sheet.rows[top].top()) <= 1 and not line_in_sight()
+    assert len(sheet.rows) == rows and sheet.tick == 96 * 380
+
+
 def test_full_music_plays_every_note_and_copy_gives_the_mabi_parts(tmp_path):
     window = Window()
     assert window.mode.currentText() == "Full music"  # the first way, unless the player picks another

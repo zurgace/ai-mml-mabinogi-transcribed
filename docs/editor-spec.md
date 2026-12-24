@@ -227,7 +227,10 @@ None. `.mmi` is the save format, so files keep working in other editors.
     writes, so `sheet.flat()` turns the inner `<svg>` into a group and moves each text's words into
     its `<text>`. The pages are drawn once into a picture on white paper (a dark theme too). A
     5-minute, 150-bar song takes about a second, so it is drawn off the window's thread, only while
-    shown, and only when the score changed. It is laid out for the view's width at that moment.
+    shown, and only when the score or the view's width changed. After a resize it waits 0.2 seconds, so
+    dragging an edge draws it once, and the old picture stays until the new one is ready. The line of
+    music with the note that was at the top is then at the top again, and the green line stays in sight
+    if it was.
   - The sheet music has the same green line. verovio's timemap says when each note and rest starts,
     in quarter notes, with its id and its bar's id (`sheet.onsets()`); Qt's `QSvgRenderer` finds
     each id's box on the page (`boundsOnElement` and `transformForElement`). The line stands on a
@@ -243,7 +246,6 @@ None. `.mmi` is the save format, so files keep working in other editors.
     score or The song you opened). In the bars, the tick is the click's place across. In the sheet
     music, `SheetMusic.tick_at()` does what the line does, the other way round: the line of music
     clicked, then between the notes either side. Paused, the passage to change moves there too.
-  - Still to do: the sheet music isn't laid out again on resize.
 - **MML text:** one box per part. Problems are underlined, with the reason shown on hover.
 - **Status:** characters per part against the chosen rank's limits, and the lowest rank that fits.
   Any part over its limit is shown in red.

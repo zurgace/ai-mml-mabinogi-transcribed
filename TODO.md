@@ -168,8 +168,8 @@ The items below keep to three rules:
     song readable, and do players find the choice?
   - [x] The sheet music has the line too (asked for on 2026-12-10). It stands on each note as
     it starts, slides on to the next one, and the view scrolls down a line of music at a time.
-  - [ ] Maybe: draw the sheet music again when the window is resized. A key signature, so fewer
-    sharps are written.
+  - [x] The sheet music is drawn again when the window is resized, so it fills the new width.
+  - [ ] Maybe: a key signature, so fewer sharps are written.
   - [x] Click the notes, in either view, to move the music there; the line is green (asked for on
     2026-12-10). Chord 1 turned purple so the line stands out.
   - [ ] Maybe: grey out the parts not heard while **Hear only this part** is ticked.

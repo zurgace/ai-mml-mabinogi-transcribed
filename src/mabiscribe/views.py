@@ -2,7 +2,7 @@
 import threading
 from bisect import bisect_right
 
-from PySide6.QtCore import QByteArray, QRectF, Qt, Signal
+from PySide6.QtCore import QByteArray, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QScrollArea
@@ -176,18 +176,19 @@ class PianoRoll(QAbstractScrollArea):
 class SheetMusic(QScrollArea):
     """The score as sheet music, drawn by verovio off the window's thread (a long song takes a second).
 
-    It draws only while shown, and only when the score changed: set_score() any time. set_tick() moves the
-    green line from note to note, and turns the page when the line goes out of sight. A click sends
-    `clicked` with the tick there.
+    It draws only while shown, and only when the score or the view's width changed: set_score() any time. The
+    old drawing stays in sight until the one for the new width is ready. set_tick() moves the green line from
+    note to note, and turns the page when the line goes out of sight. A click sends `clicked` with the tick there.
     """
-    drawn = Signal(object, object)  # the score drawn, and sheet.pages() or what went wrong
+    drawn = Signal(object, object)  # what was asked for (see `shown`), and sheet.pages() or what went wrong
     clicked = Signal(int)
     lock = threading.Lock()  # verovio is drawn one score at a time
 
     def __init__(self):
         super().__init__()
-        self.score = self.shown = None
+        self.score, self.shown = None, (None, 0)  # shown: the score last drawn or being drawn, and the width
         self.tick, self.marks, self.rows, self.end = 0, [], [], 0
+        self.top = (0, 0)  # the tick kept at the top when it was drawn, and where the scroll bar was then
         self.page = QLabel(alignment=Qt.AlignLeft | Qt.AlignTop, wordWrap=True, margin=12)
         self.page.setStyleSheet("background: white; color: black")  # paper, in a dark theme too
         self.line = QFrame(self.page)
@@ -198,40 +199,47 @@ class SheetMusic(QScrollArea):
         self.setToolTip(SHEET_HELP)
         self.setMinimumHeight(160)
         self.drawn.connect(self.show_pages)
+        self.resized = QTimer(self, singleShot=True, interval=200)  # draw once, not at every step of a drag
+        self.resized.timeout.connect(self.draw)
 
     def set_score(self, score):
         self.score = score
-        if self.isVisible():
-            self.draw()
+        self.draw()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.resized.start()
 
     def showEvent(self, event):
         super().showEvent(event)
         self.draw()
 
     def draw(self):
-        if self.score is self.shown:
+        # The width without a scroll bar, less the room for one: the same whether or not one shows now.
+        width = max(400, self.maximumViewportSize().width() - self.verticalScrollBar().sizeHint().width() - 30)
+        score, drawn_width = self.shown
+        if not self.isVisible() or (self.score is score and width == drawn_width):
             return
-        self.shown = score = self.score
-        self.page.setPixmap(QPixmap())
-        self.marks = []
-        self.line.hide()
-        self.page.setText("Writing the sheet music…" if score else "")
-        if score is None:
+        asked = self.shown = (self.score, width)
+        if self.score is not score:
+            self.page.setPixmap(QPixmap())
+            self.marks, self.top = [], (0, 0)
+            self.line.hide()
+            self.page.setText("Writing the sheet music…" if self.score else "")
+        if self.score is None:
             return
-        bar = self.verticalScrollBar().sizeHint().width()  # room for the scroll bar a long song needs
-        width = max(400, self.viewport().width() - bar - 30)  # shortcut: drawn for this width; not again on resize
 
         def work():
             try:
                 with self.lock:
-                    if score is self.shown:  # else another was asked for while this one waited, as when typing
-                        self.drawn.emit(score, sheet.pages(score, width))
+                    if asked is self.shown:  # else another was asked for while this one waited, as when typing
+                        self.drawn.emit(asked, sheet.pages(*asked))
             except Exception as e:  # shown in the view, in plain words
-                self.drawn.emit(score, e)
+                self.drawn.emit(asked, e)
         threading.Thread(target=work, daemon=True).start()
 
-    def show_pages(self, score, drawn):
-        if score is not self.shown:  # another score was asked for since
+    def show_pages(self, asked, drawn):
+        if asked is not self.shown:  # another score or width was asked for since
             return
         if isinstance(drawn, ImportError):
             return self.page.setText("Sheet music can't be shown: a part of mabiscribe is missing. Install "
@@ -254,8 +262,19 @@ class SheetMusic(QScrollArea):
             d.render(p, QRectF(0, tops[-1], d.defaultSize().width(), d.defaultSize().height()))
             tops.append(tops[-1] + d.defaultSize().height())
         p.end()
+        bar = self.verticalScrollBar()
+        follow = not self.marks or not self.line.visibleRegion().isEmpty()  # else the player scrolled away from it
+        tick, left_at = self.top
+        if self.marks and bar.value() != left_at:  # scrolled since; else the same tick, so resizing never drifts
+            tick = self.tick_at(0, bar.value())
         self.page.setPixmap(picture)
+        self.page.adjustSize()  # now, so that the scroll bar reaches the end of the new picture
         self.find_notes(drawings, tops, times)
+        if self.marks:
+            row = self.marks[self.mark_at(tick)][2]
+            bar.setValue(round(self.rows[row].top()) if row else 0)
+        self.place_line(follow)
+        self.top = (tick, bar.value())
 
     def find_notes(self, drawings, tops, times):
         """Where each note and rest is on the picture, for the green line: marks is [(tick, x, row)], in time
@@ -280,18 +299,20 @@ class SheetMusic(QScrollArea):
             self.rows[-1] = self.rows[-1].united(box(bar))
             self.marks.append((round(quarter * TPQN), x, len(self.rows) - 1))
         self.end = round(end * TPQN)
-        self.place_line()
 
     def set_tick(self, tick):
         if tick != self.tick:
             self.tick = tick
             self.place_line()
 
-    def place_line(self):
+    def mark_at(self, tick):
+        return max(0, bisect_right(self.marks, tick, key=lambda mark: mark[0]) - 1)
+
+    def place_line(self, follow=True):
         """Put the green line where the music is: on each note as it starts, sliding on to the next one."""
         if not self.marks:
             return self.line.hide()
-        i = max(0, bisect_right(self.marks, self.tick, key=lambda mark: mark[0]) - 1)
+        i = self.mark_at(self.tick)
         start, x, row = self.marks[i]
         end, ahead, next_row = self.marks[i + 1] if i + 1 < len(self.marks) else (self.end, None, None)
         if next_row != row:
@@ -302,7 +323,7 @@ class SheetMusic(QScrollArea):
         self.line.setGeometry(round(x + margin) - 1, round(box.top()), 2, round(box.height()))
         self.line.show()
         bar = self.verticalScrollBar()
-        if box.top() < bar.value() or box.bottom() > bar.value() + self.viewport().height():
+        if follow and (box.top() < bar.value() or box.bottom() > bar.value() + self.viewport().height()):
             bar.setValue(round(box.top()) - margin)  # turn the page: the line of music at the top
 
     def mousePressEvent(self, event):
