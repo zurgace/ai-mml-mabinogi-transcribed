@@ -211,6 +211,7 @@ The items below keep to three rules:
 - [x] **Scan for updates follows the repository, for testing.** Asked for on 2026-12-23: a copy installed with
   `install.sh --dev` offers each change pushed to `main`, not only releases (`newer_release()` in
   `src/mabiscribe/update.py`). Other players still get only releases.
+  - [x] A bar moves beside the button while mabiscribe looks for an update and installs it.
   - [ ] If an update fails halfway, the old version is already gone, though the window says it stays: `install.sh`
     removes it before it builds the new one. Build the new one beside it, then swap.
 - [ ] **An optional SLM on top of the passage edits.** It turns "drop that middle note there" into

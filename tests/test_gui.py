@@ -1,5 +1,6 @@
 """The window converts a song, checks a score and reports failures. Runs without a screen."""
 import os
+import threading
 import time
 
 import pytest
@@ -96,15 +97,16 @@ def test_scan_for_updates_says_what_it_found_and_asks_before_updating(monkeypatc
     window = Window()
     assert window.upgrade.text() == "Scan for updates" and window.upgrade.isEnabled()
 
-    def scan(found):
+    def scan(found, busy_after=False):
         said.clear()
         monkeypatch.setattr(update, "newer_release", found)
         window.upgrade.click()
+        assert not window.updating.isHidden()
         deadline = time.monotonic() + 10
         while not said and time.monotonic() < deadline:
             app.processEvents()
             time.sleep(0.01)
-        assert window.open.isEnabled()
+        assert window.open.isEnabled() != busy_after and window.updating.isHidden() != busy_after
         return said
 
     assert scan(lambda: None) == [f"No newer mabiscribe is out: you have {__version__}."]
@@ -125,10 +127,25 @@ def test_scan_for_updates_says_what_it_found_and_asks_before_updating(monkeypatc
         "mabiscribe has changed. The newest change is:\n\nFix a note\n\nUpdate now?"]
     assert window.upgrade.text() == "Update to the newest change"
 
-    window.restart("no network")  # an update that failed leaves the window usable and says why
+    going_on = threading.Event()
+
+    def install(release):
+        going_on.wait(10)
+        raise OSError("no network")
+    monkeypatch.setattr(update, "installed_by", lambda: "linux")
+    monkeypatch.setattr(update, "install", install)
+    answer[0] = QMessageBox.Yes
+    scan(lambda: release, busy_after=True)
+    assert window.upgrade.text() == "Updating mabiscribe…" and not window.updating.isHidden()
+    going_on.set()  # an update that failed leaves the window usable and says why
+    deadline = time.monotonic() + 10
+    while not window.open.isEnabled() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
     assert window.report.toPlainText().startswith("Could not update mabiscribe, so this version stays.")
     assert window.report.toPlainText().endswith("(What went wrong: no network)")
     assert window.open.isEnabled()
+    assert window.upgrade.text() == "Update to v9.9.9" and window.updating.isHidden()
 
 
 def test_the_start_up_check_names_a_newer_release_quietly(monkeypatch):

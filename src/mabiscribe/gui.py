@@ -95,6 +95,7 @@ class Window(QMainWindow):
         self.kept = None  # (song_key(), Song): the last song's notes, for Run again (see work())
         self.upgrade = QPushButton(self.style().standardIcon(QStyle.SP_ArrowUp), "Scan for updates")
         self.upgrade.setToolTip("See whether a newer mabiscribe is out, and install it if you agree")
+        self.updating = QProgressBar(maximum=0, maximumWidth=120, visible=False)  # 0: moves without a percentage
         self.open = QPushButton("Open a song or score…")
         self.paste = QPushButton("Paste MML…")
         self.paste.setShortcut(QKeySequence.Paste)
@@ -393,6 +394,7 @@ class Window(QMainWindow):
             w.setContentsMargins(6, 0, 12, 0)
             self.statusBar().addWidget(w)
         self.statusBar().addWidget(self.wrong, 1)
+        self.statusBar().addPermanentWidget(self.updating)
         self.statusBar().addPermanentWidget(self.upgrade)
 
     def add_menus(self):
@@ -1517,6 +1519,7 @@ class Window(QMainWindow):
         """Asks GitHub for a newer release, off the window's thread: at start-up, or when the user clicks."""
         if asked:
             self.busy(True)
+            self.updating.show()
             self.upgrade.setText("Scanning for updates…")
 
         def check():
@@ -1537,6 +1540,7 @@ class Window(QMainWindow):
         self.upgrade.setStyleSheet("font-weight: bold" if self.release else "")
         if not asked:  # the start-up check stays quiet, even when it failed
             return
+        self.updating.hide()
         self.busy(False)
         if failed:
             QMessageBox.warning(self, "mabiscribe", "Could not check for updates. Check that this computer is "
@@ -1555,6 +1559,8 @@ class Window(QMainWindow):
             QDesktopServices.openUrl(QUrl(self.release["html_url"]))
             return
         self.busy(True)
+        self.updating.show()
+        self.upgrade.setText("Updating mabiscribe…")
         self.report.setPlainText("Downloading and installing the newest mabiscribe… It opens again when it is done.")
 
         def work():
@@ -1570,6 +1576,8 @@ class Window(QMainWindow):
             self.report.setPlainText(f"Could not update mabiscribe, so this version stays. Check that this "
                                      f"computer is online, and click the update button again. Or download the "
                                      f"newest version yourself from {update.RELEASES}\n\n(What went wrong: {error})")
+            self.updating.hide()
+            self.show_update(self.release, asked=False)  # the button offers the update again
             self.busy(False)
             return
         if update.installed_by() == "linux":  # Windows: the installer opens the new window itself

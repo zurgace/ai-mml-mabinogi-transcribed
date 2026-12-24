@@ -188,8 +188,9 @@ About the installer:
   installer says so: install the full ffmpeg from [RPM Fusion](https://rpmfusion.org/Configuration)
   with `sudo dnf swap ffmpeg-free ffmpeg --allowerasing`.
 - To update, click **Scan for updates** at the bottom right of the window: it says whether a newer
-  release is out and installs it if you agree. Or run the same command again, which also repairs
-  it: it starts over each time.
+  release is out and installs it if you agree. A bar moves beside the button while it works, then
+  the window opens again. Or run the same command again, which also repairs it: it starts over each
+  time.
 - To test mabiscribe as it changes, install it once with `--dev`. **Scan for updates** then finds every
   change pushed to the `main` branch, says what the newest one is, and installs it if you agree. These
   changes are newer than any release and may be broken. If one stops the window from opening, run the
@@ -232,8 +233,8 @@ has an installer that brings everything mabiscribe needs. While in alpha, releas
 - It also adds the `mabiscribe` command for Command Prompt and PowerShell windows opened after
   installing, such as `mabiscribe play song.mmi` to hear a score.
 - To update, click **Scan for updates** at the bottom right of the window: it says whether a newer
-  release is out and installs it if you agree, then opens again. Or run the newest
-  `mabiscribe-setup.exe` again, which also repairs it.
+  release is out and installs it if you agree. A bar moves beside the button while it downloads, then
+  the window opens again. Or run the newest `mabiscribe-setup.exe` again, which also repairs it.
 - To remove it, use **Settings > Apps**.
 - **Melody follows the singer** (Demucs, `--separate`) is not in the Windows download yet.
 - Opus, m4a and video files (webm, mkv, mp4) don't open on Windows yet: the installer doesn't bring
