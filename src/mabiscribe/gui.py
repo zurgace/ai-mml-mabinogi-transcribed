@@ -6,6 +6,7 @@ import tempfile
 import threading
 import traceback
 from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -16,8 +17,8 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QProgressBar, QPushButton, QRadioButton, QScrollArea, QSplitter, QStackedWidget,
                                QStyle, QTabBar, QTabWidget, QVBoxLayout, QWidget)
 
-from . import (Song, __version__, clock, compare, editor, fits, instruments, passage, scrolls, seconds, splitter,
-               update)
+from . import (Song, __version__, clock, compare, editor, fits, instruments, passage, scrolls, seconds, sheet,
+               splitter, update)
 from .audio import AUDIO_INSTALL, EXTENSIONS, parse_time
 from .cli import summary
 from .midi import TPQN, voices
@@ -113,6 +114,7 @@ class Window(QMainWindow):
         saved = instruments.load_settings().get("rank")
         self.rank.setCurrentIndex(list(RANK_LIMITS).index(saved) + 1 if saved in RANK_LIMITS else 0)
         self.rank.activated.connect(self.save_rank)
+        self.rank.activated.connect(self.switch_way)  # after the save: split for it at once, like a way
         self.scrolls, self.next_scroll = [], 0  # each scroll's game MML, and the one Copy copies next
         self.split = QCheckBox("Melody follows the singer (recordings)")
         self.split.setToolTip("Picks the singer's voice out of a recording first, so the melody follows the voice "
@@ -155,6 +157,8 @@ class Window(QMainWindow):
         self.roll, self.sheet = PianoRoll(), SheetMusic()
         self.roll.clicked.connect(self.go_to)
         self.sheet.clicked.connect(self.go_to)
+        self.ahead = None  # the thread of the last draw_ahead(): any other one stops
+        self.sheet.ready.connect(self.draw_ahead)
         self.show_playing(False)
 
         # The left side: how a song becomes a score. The rest of the window is add_editor()'s.
@@ -468,6 +472,8 @@ class Window(QMainWindow):
         self.copy_six.setVisible(len(texts) > 3)
         self.copy_six.setEnabled(len(texts) > 3)
         for box, text in zip(self.codes, texts + [""] * (len(self.codes) - len(texts))):
+            if box.toPlainText() == text and not box.document().isUndoAvailable():
+                continue  # colouring a long part takes a moment
             box.blockSignals(True)  # typed() is for the player's own changes
             box.setPlainText(text)
             box.blockSignals(False)
@@ -770,13 +776,19 @@ class Window(QMainWindow):
                                  self.split.isChecked() and path.suffix.lower() in EXTENSIONS, **times)
         if self.edits:  # Run again kept the passage edits
             label += compare.EDITED
-        report, self.made = self.made, None
+        report, self.made, before = self.made, None, self.shown
         try:
             version = self.add_version(label, report, self.heard, lines)
         except OSError as e:  # the copy kept for later could not be written: this run is still shown
             self.report.appendPlainText("\n" + "\n".join(plain_error(path, e, "save")))
             return
         version.song, version.arranging, version.edits = self.song, self.arranging, list(self.edits)
+        if (before in self.versions.items and before.arranging["rank"] != self.arranging["rank"]
+                and (before.song, {**before.arranging, "rank": self.arranging["rank"]}, before.edits)
+                == (version.song, version.arranging, version.edits)):  # only the rank changed: it sounds the same
+            version.base = before.base
+            self.version_list.removeItem(self.versions.items.index(before))
+            self.versions.drop(before)
 
     def add_version(self, label, report, score, lines):
         """Keep a new version of the song's score and show it, at the same spot if music was playing.
@@ -1076,10 +1088,8 @@ class Window(QMainWindow):
                          instrument=self.instrument.currentData())
         key = song_key(path, reading)
         kept = self.kept[1] if key and self.kept and self.kept[0] == key else None
-        # The same song, read the same way, has the same bars, so its passage edits still fit. Main tune only
-        # has no backing parts to change.
-        edits = ([e for e in self.edits if arranging["mode"] != "melody" or e.part == "melody"]
-                 if kept and kept is self.song else [])
+        # The same song, read the same way, has the same bars, so its passage edits still fit.
+        edits = fitting(self.edits, arranging) if kept and kept is self.song else []
         return reading, arranging, key, kept, edits
 
     def switch_way(self):
@@ -1255,6 +1265,37 @@ class Window(QMainWindow):
         self.sheet.set_tick(tick)
         self.sheet.set_score(self.heard)  # writes it only when shown, and only when the score changed
 
+    def draw_ahead(self):
+        """The sheet music shows, so now draw what the player may pick next, for it to show at once: the size the
+        window has when it is made as large as the screen (or put back), and the other ways in the first list."""
+        self.ahead = None
+        if self.unsaved:  # the player is typing: the next letter changes it all
+            return
+        window, view = self.window(), self.sheet
+        other = window.normalGeometry() if window.isMaximized() else window.screen().availableGeometry()
+        shown, widths = view.text, (view.width_in(), view.width_in(other.width()))
+        song, edits, ways = self.song, list(self.edits), []
+        if song is not None and not self.by_hand:
+            ways = [dict(self.arranging, mode=mode, fit=fit, extra=extra, rank=None) for _, mode, fit, extra in MODES]
+
+        def work():
+            me, texts = threading.current_thread(), []
+            try:
+                view.drawing(shown, widths[1], ahead=True)
+                for way in ways:
+                    if me is not self.ahead:
+                        return
+                    score = sheet.elsewhere(arrange_ahead, song, way, fitting(edits, way), ahead=True)
+                    texts.append(sheet.kern(score))
+                for text, width in ((text, width) for width in widths for text in texts):
+                    if me is not self.ahead:  # something else shows now, or the window closed
+                        return
+                    view.drawing(text, width, ahead=True)
+            except Exception:  # not needed yet: it is drawn when the player picks it, and says then what is wrong
+                pass
+        self.ahead = threading.Thread(target=work, daemon=True)
+        self.ahead.start()
+
     def view_chosen(self):
         instruments.save_setting("view", self.view.currentData())
         self.show_where()
@@ -1272,6 +1313,7 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         if not self.may_replace():
             return event.ignore()
+        self.ahead = None  # nothing more to draw ahead
         splitter.stop()  # a download of the splitter starts again at the next tick
         self.forget_versions()  # stops the song you opened, and deletes the versions' copies
         if self.player:  # stops the music and frees the sound output
@@ -1664,6 +1706,18 @@ def arrange(song, arranging, edits):
     return report, score
 
 
+def fitting(edits, arranging):
+    """The passage edits that fit this way: Main tune only has no backing parts to change."""
+    return [e for e in edits if arranging["mode"] != "melody" or e.part == "melody"]
+
+
+def arrange_ahead(song, arranging, edits):
+    """The score arrange() makes, without saving it in the song's folder (see Window.draw_ahead())."""
+    with tempfile.TemporaryDirectory(prefix="mabiscribe-ahead-") as folder:
+        return arrange(song, {**arranging, "output_path": Path(folder) / "ahead.mmi"}, edits)[1]
+
+
+@lru_cache(maxsize=32)  # the parts of a few versions: picking one again reads nothing
 def read_code(text):
     """A part's text, read: its notes, tempos, problems and Spots."""
     spots = []

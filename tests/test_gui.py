@@ -9,7 +9,7 @@ pytest.importorskip("PySide6", reason="needs the gui extra")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from mabiscribe.gui import Window  # noqa: E402
+from mabiscribe.gui import MODES, Window  # noqa: E402
 from mabiscribe.mml import clipboard_six  # noqa: E402
 from mabiscribe.score import save_mml  # noqa: E402
 from test_mabiscribe import write_midi  # noqa: E402
@@ -297,10 +297,10 @@ def test_the_notes_show_as_bars_or_sheet_music_and_the_line_follows_the_music(tm
     window.view.activated.emit(window.view.currentIndex())
     assert window.sheet.isVisible() and roll.isHidden()
     deadline = time.monotonic() + 20
-    while window.sheet.page.pixmap().isNull() and time.monotonic() < deadline:
+    while not window.sheet.page.lines and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.01)
-    assert not window.sheet.page.pixmap().isNull(), window.sheet.page.text()
+    assert window.sheet.page.lines, window.sheet.page.text()
     line = window.sheet.line
     assert line.isVisible() and line.height() > 0
     start = line.geometry()
@@ -342,7 +342,7 @@ def test_the_sheet_music_fills_the_window_again_when_it_is_resized(tmp_path, mon
         while not 0 <= unused < 60 and time.monotonic() < deadline:
             app.processEvents()
             time.sleep(0.01)
-            unused = sheet.viewport().width() - sheet.page.pixmap().deviceIndependentSize().width()
+            unused = sheet.viewport().width() - sheet.page.minimumWidth() if sheet.page.lines else 999
         assert 0 <= unused < 60, sheet.page.text()
         return len(sheet.rows)
 
@@ -366,6 +366,52 @@ def test_the_sheet_music_fills_the_window_again_when_it_is_resized(tmp_path, mon
         top = sheet.marks[sheet.mark_at(seen)][2]  # the line of music with the note that was at the top
         assert abs(bar.value() - sheet.rows[top].top()) <= 1 and not line_in_sight()
     assert len(sheet.rows) == rows and sheet.tick == 96 * 380
+
+
+def test_the_next_sheet_music_is_drawn_ahead_and_shows_at_once(tmp_path, monkeypatch):
+    pytest.importorskip("verovio")
+    from mabiscribe import sheet as drawing
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    window = Window()
+    sheet = window.sheet
+    window.resize(1000, 660)
+    window.show()
+    window.view.setCurrentIndex(window.view.findData("sheet"))
+    window.view.activated.emit(window.view.currentIndex())
+    chords = [(i, 1, note) for i in range(60) for note in (50 + i % 7, 64, 67, 71 + i % 5, 76)]
+    run(window, write_midi(tmp_path / "song.mid", chords))
+    saved = {p.name: p.read_bytes() for p in tmp_path.glob("song*")}
+    deadline = time.monotonic() + 40
+    while (window.ahead is None or window.ahead.is_alive()) and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    # Its own size and the screen's, for each way that has other notes.
+    texts = {text for text, _ in sheet.kept}
+    assert len(texts) >= 3 and {p.name: p.read_bytes() for p in tmp_path.glob("song*")} == saved  # nothing saved
+    assert len(sheet.kept) == len(texts) * len({width for _, width in sheet.kept})
+
+    def never(*args, **kwargs):
+        raise AssertionError("drawn again")
+    monkeypatch.setattr(drawing, "elsewhere", never)
+    shown = sheet.page.lines
+    window.mode.setCurrentIndex([m[2:] for m in MODES].index((False, "six")))
+    window.mode.activated.emit(window.mode.currentIndex())
+    wait(window)
+    assert sheet.page.lines is not shown and sheet.shown[0] is window.heard and sheet.page.text() == ""
+    window.close()
+
+
+def test_another_rank_splits_the_song_at_once(tmp_path, monkeypatch):
+    monkeypatch.setattr("mabiscribe.play.Player", FakePlayer)
+    window = Window()
+    run(window, write_midi(tmp_path / "song.mid", [(i / 2, 0.5, 60 + i * 7 % 12) for i in range(400)]))
+    assert len(window.scrolls) == 1
+    window.rank.setCurrentIndex(1)  # Practice
+    window.rank.activated.emit(1)
+    wait(window)
+    assert len(window.scrolls) > 1 and window.copy.text().startswith("Copy scroll 1 of")
+    assert [v.title for v in window.versions.items] == ["2. Full music, Piano"]  # it sounds the same: one version
+    assert window.version_list.count() == 1 and window.shown is window.versions.items[0]
 
 
 def test_full_music_plays_every_note_and_copy_gives_the_mabi_parts(tmp_path):

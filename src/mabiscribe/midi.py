@@ -1,5 +1,6 @@
 """Read a MIDI file and arrange it into one-note-at-a-time Mabinogi parts."""
 import re
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass, field, replace
 
@@ -148,25 +149,26 @@ def uncovered(notes, *lines):
     return out
 
 
-def beside(n, line):
-    """The notes of a line that sound while n does."""
-    return [m for m in line if m.start < n.end and m.end > n.start]
+def beside(n, line, starts):
+    """The notes of a line that sound while n does. starts: when each note of the line starts."""
+    near = line[max(0, bisect_right(starts, n.start) - 1):bisect_left(starts, n.end)]
+    return [m for m in near if m.end > n.start]
 
 
 def apart(notes, line):
     """Split notes into (those that go with a line, those that clash with it): a semitone away, in any octave,
     for more than CLASH of their length."""
-    fits, harsh = [], []
+    fits, harsh, starts = [], [], [m.start for m in line]
     for n in notes:
-        rubs = sum(min(n.end, m.end) - max(n.start, m.start) for m in beside(n, line)
+        rubs = sum(min(n.end, m.end) - max(n.start, m.start) for m in beside(n, line, starts)
                    if (n.pitch - m.pitch) % 12 in (1, 11))
         (harsh if rubs > CLASH * (n.end - n.start) else fits).append(n)
     return fits, harsh
 
 
-def under(n, line):
+def under(n, line, starts):
     """The note moved down by octaves until it is below the notes of the line it sounds with."""
-    top, pitch = min((m.pitch for m in beside(n, line)), default=HIGH + 1), n.pitch
+    top, pitch = min((m.pitch for m in beside(n, line, starts)), default=HIGH + 1), n.pitch
     while pitch >= top and pitch - 12 >= INNER_LOW:
         pitch -= 12
     return replace(n, pitch=pitch, moved=n.pitch - pitch)
@@ -318,7 +320,8 @@ def arrange(notes, tempos, mode="melody", grid=24, melody_track=None, beat=(4, 4
         bass, rest, gone, cut = pick(fits, False, edits_of("chord2"), bar)
         low = whole_line(fits, False, "chord2")
         fits, harsher = apart(rest, low)
-        inner, rest, more, off = pick([under(n, tune) for n in fits], True, edits_of("chord1"), bar)
+        starts = [m.start for m in tune]
+        inner, rest, more, off = pick([under(n, tune, starts) for n in fits], True, edits_of("chord1"), bar)
         rest = unmoved(rest) + harsh + harsher
         parts += [[replace(n, volume=BACKING_VOLUME) for n in line] for line in (inner, bass)]
         left_out += gone + unmoved(more)

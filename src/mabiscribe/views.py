@@ -1,9 +1,10 @@
 """Two ways the window shows a score's notes: bars beside a piano keyboard, and sheet music."""
 import threading
 from bisect import bisect_right
+from itertools import accumulate
 
-from PySide6.QtCore import QByteArray, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QTransform
+from PySide6.QtCore import QByteArray, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QPixmapCache
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QScrollArea
 
@@ -173,24 +174,76 @@ class PianoRoll(QAbstractScrollArea):
         p.drawLine(self.KEYS - 1, 0, self.KEYS - 1, height)
 
 
+def picture(svg, ratio):
+    """A line of music as a picture. Qt keeps the ones shown last."""
+    key, kept = f"{hash(svg)} {ratio}", QPixmap()
+    if QPixmapCache.find(key, kept):
+        return kept
+    drawing = QSvgRenderer(QByteArray(svg))
+    size = drawing.defaultSize()
+    kept = QPixmap(round(size.width() * ratio), round(size.height() * ratio))
+    kept.setDevicePixelRatio(ratio)
+    kept.fill(QColor("white"))
+    p = QPainter(kept)
+    drawing.render(p, QRectF(0, 0, size.width(), size.height()))
+    p.end()
+    QPixmapCache.insert(key, kept)
+    return kept
+
+
+class Paper(QLabel):
+    """The lines of music, one under another, or words while there are none. It paints only the lines in sight,
+    so a long song shows as fast as a short one."""
+
+    def __init__(self):
+        super().__init__(alignment=Qt.AlignLeft | Qt.AlignTop, wordWrap=True, margin=12)
+        self.setStyleSheet("background: white; color: black")  # paper, in a dark theme too
+        self.lines, self.boxes = [], []
+
+    def show_lines(self, lines, width):
+        """lines are sheet.pages()'s; boxes has where each one is, inside the margin, up to its last bar's end."""
+        tops, edges = [0, *accumulate(height for _, height, _ in lines)], 2 * self.margin()
+        self.lines = lines
+        self.boxes = [QRectF(0, top, right, height) for top, (_, height, right) in zip(tops, lines)]
+        self.setText("")
+        self.setMinimumSize(width + edges if lines else 0, tops[-1] + edges if lines else 0)
+        self.adjustSize()  # now, so that the scroll bar reaches the end of the music
+        self.update()
+
+    def say(self, words):
+        self.show_lines([], 0)
+        self.setText(words)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p, margin = QPainter(self), self.margin()
+        for (svg, height, _), box in zip(self.lines, self.boxes):
+            if event.rect().intersects(QRect(0, round(box.top()) + margin, self.width(), height)):
+                p.drawPixmap(margin, round(box.top()) + margin, picture(svg, self.devicePixelRatioF()))
+
+
 class SheetMusic(QScrollArea):
-    """The score as sheet music, drawn by verovio off the window's thread (a long song takes a second).
+    """The score as sheet music, drawn by verovio in a process of its own (a long song takes a few seconds).
 
     It draws only while shown, and only when the score or the view's width changed: set_score() any time. The
-    old drawing stays in sight until the one for the new width is ready. set_tick() moves the green line from
-    note to note, and turns the page when the line goes out of sight. A click sends `clicked` with the tick there.
+    old drawing stays in sight until the one for the new width is ready. The last drawings are kept (see
+    drawing()), so one made before, or made ahead, shows at once. set_tick() moves the green line from note to
+    note, and turns the page when the line goes out of sight. A click sends `clicked` with the tick there.
     """
+    KEEP = 16  # drawings: up to 4 MB each for a long song
     drawn = Signal(object, object)  # what was asked for (see `shown`), and sheet.pages() or what went wrong
+    ready = Signal()  # the music shows
     clicked = Signal(int)
-    lock = threading.Lock()  # verovio is drawn one score at a time
+    lock = threading.Lock()  # one score is drawn at a time
 
     def __init__(self):
         super().__init__()
         self.score, self.shown = None, (None, 0)  # shown: the score last drawn or being drawn, and the width
-        self.tick, self.marks, self.rows, self.end = 0, [], [], 0
+        self.text, self.kept = None, {}  # the score as sheet.kern() text, and drawings by (text, width)
+        self.holding = None  # verovio taking up a kept drawing (see draw())
+        self.tick, self.marks, self.rows, self.end = 0, [], [], 0  # marks and end: see sheet.pages()
         self.top = (0, 0)  # the tick kept at the top when it was drawn, and where the scroll bar was then
-        self.page = QLabel(alignment=Qt.AlignLeft | Qt.AlignTop, wordWrap=True, margin=12)
-        self.page.setStyleSheet("background: white; color: black")  # paper, in a dark theme too
+        self.page = Paper()
         self.line = QFrame(self.page)
         self.line.setStyleSheet(f"background: {LINE}")
         self.line.hide()
@@ -198,6 +251,7 @@ class SheetMusic(QScrollArea):
         self.setWidgetResizable(True)
         self.setToolTip(SHEET_HELP)
         self.setMinimumHeight(160)
+        QPixmapCache.setCacheLimit(max(QPixmapCache.cacheLimit(), 100_000))  # KB: a few screens of music
         self.drawn.connect(self.show_pages)
         self.resized = QTimer(self, singleShot=True, interval=200)  # draw once, not at every step of a drag
         self.resized.timeout.connect(self.draw)
@@ -208,32 +262,70 @@ class SheetMusic(QScrollArea):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.resized.start()
+        if self.score is self.shown[0] and (self.text, self.width_in()) in self.kept:
+            self.draw()
+        else:
+            self.resized.start()
 
     def showEvent(self, event):
         super().showEvent(event)
         self.draw()
 
+    def width_in(self, window=None):
+        """How wide to draw, now or in a window this wide: without a scroll bar, less the room for one, so it is
+        the same whether or not one shows now. In steps of 20, so a window put back finds its drawing again."""
+        wider = window - self.window().width() if window else 0
+        room = self.maximumViewportSize().width() + wider - self.verticalScrollBar().sizeHint().width() - 30
+        return max(400, room // 20 * 20)
+
+    def drawing(self, text, width, ahead=False):
+        """The drawing of this text, kept or made now. Not on the window's thread: it waits for it."""
+        if (text, width) not in self.kept:
+            made = sheet.elsewhere(sheet.pages, text, width, ahead=ahead)
+            while len(self.kept) >= self.KEEP:
+                self.kept.pop(next(iter(self.kept)), None)  # the oldest
+            self.kept[text, width] = made
+        return self.kept[text, width]
+
     def draw(self):
-        # The width without a scroll bar, less the room for one: the same whether or not one shows now.
-        width = max(400, self.maximumViewportSize().width() - self.verticalScrollBar().sizeHint().width() - 30)
+        width = self.width_in()
         score, drawn_width = self.shown
         if not self.isVisible() or (self.score is score and width == drawn_width):
             return
         asked = self.shown = (self.score, width)
         if self.score is not score:
-            self.page.setPixmap(QPixmap())
+            self.text = None
+            try:
+                self.text = sheet.kern(self.score) if self.score else None
+            except Exception as e:  # shown in the view, in plain words
+                self.marks = []
+                self.line.hide()
+                return self.show_pages(asked, e)
+        text = self.text
+        if self.holding is not None and self.score is not score:
+            self.holding.cancel()  # if it has not begun, there is something newer to do
+        if (text, width) in self.kept:
+            self.show_pages(asked, self.kept[text, width])
+            if self.score is score:  # another width of the same music, which verovio has already
+                return
+            try:  # verovio takes up what shows now, so a width not drawn yet comes sooner
+                self.holding = sheet.process(False).submit(sheet.hold, text, width)
+            except RuntimeError:  # its process was stopped: the next drawing starts it again
+                pass
+            return
+        if self.score is not score:
             self.marks, self.top = [], (0, 0)
             self.line.hide()
-            self.page.setText("Writing the sheet music…" if self.score else "")
-        if self.score is None:
+            self.page.say("" if self.score is None else "Writing the sheet music…" if text else
+                          "There are no notes to show.")
+        if text is None:
             return
 
         def work():
             try:
                 with self.lock:
                     if asked is self.shown:  # else another was asked for while this one waited, as when typing
-                        self.drawn.emit(asked, sheet.pages(*asked))
+                        self.drawn.emit(asked, self.drawing(text, width))
             except Exception as e:  # shown in the view, in plain words
                 self.drawn.emit(asked, e)
         threading.Thread(target=work, daemon=True).start()
@@ -242,63 +334,25 @@ class SheetMusic(QScrollArea):
         if asked is not self.shown:  # another score or width was asked for since
             return
         if isinstance(drawn, ImportError):
-            return self.page.setText("Sheet music can't be shown: a part of mabiscribe is missing. Install "
-                                     f"mabiscribe again to repair it.\n\n({sheet.INSTALL})")
+            return self.page.say("Sheet music can't be shown: a part of mabiscribe is missing. Install "
+                                 f"mabiscribe again to repair it.\n\n({sheet.INSTALL})")
         if isinstance(drawn, Exception):
-            return self.page.setText("Something went wrong while writing the sheet music. Please tell us on "
-                                     f"GitHub (Issues), and copy in this detail:\n{type(drawn).__name__}: {drawn}")
-        pages, times = drawn
-        if not pages:
-            return self.page.setText("There are no notes to show.")
-        drawings = [QSvgRenderer(QByteArray(svg.encode())) for svg in pages]
-        width = max(d.defaultSize().width() for d in drawings)
-        height = sum(d.defaultSize().height() for d in drawings)
-        ratio = self.devicePixelRatioF()
-        picture = QPixmap(round(width * ratio), round(height * ratio))
-        picture.setDevicePixelRatio(ratio)
-        picture.fill(QColor("white"))
-        p, tops = QPainter(picture), [0]
-        for d in drawings:
-            d.render(p, QRectF(0, tops[-1], d.defaultSize().width(), d.defaultSize().height()))
-            tops.append(tops[-1] + d.defaultSize().height())
-        p.end()
+            return self.page.say("Something went wrong while writing the sheet music. Please tell us on "
+                                 f"GitHub (Issues), and copy in this detail:\n{type(drawn).__name__}: {drawn}")
         bar = self.verticalScrollBar()
         follow = not self.marks or not self.line.visibleRegion().isEmpty()  # else the player scrolled away from it
         tick, left_at = self.top
         if self.marks and bar.value() != left_at:  # scrolled since; else the same tick, so resizing never drifts
             tick = self.tick_at(0, bar.value())
-        self.page.setPixmap(picture)
-        self.page.adjustSize()  # now, so that the scroll bar reaches the end of the new picture
-        self.find_notes(drawings, tops, times)
+        lines, self.marks, self.end = drawn
+        self.page.show_lines(lines, asked[1])
+        self.rows = self.page.boxes
         if self.marks:
             row = self.marks[self.mark_at(tick)][2]
             bar.setValue(round(self.rows[row].top()) if row else 0)
         self.place_line(follow)
         self.top = (tick, bar.value())
-
-    def find_notes(self, drawings, tops, times):
-        """Where each note and rest is on the picture, for the green line: marks is [(tick, x, row)], in time
-        order, and rows has each line of music's box (its bars, every part's staff)."""
-        def box(id):
-            for d, top in zip(drawings, tops):
-                if d.elementExists(id):
-                    scale = d.defaultSize().width() / d.viewBoxF().width()
-                    to_picture = (d.transformForElement(id) * QTransform.fromScale(scale, scale)
-                                  * QTransform.fromTranslate(0, top))
-                    return to_picture.mapRect(d.boundsOnElement(id))
-
-        self.marks, self.rows = [], []
-        *starts, (end, _, _) = times
-        for quarter, ids, bar in starts:
-            found = [b.center().x() for b in map(box, ids) if b]
-            if not found or box(bar) is None:
-                continue
-            x = min(found)  # where the parts' notes line up
-            if not self.marks or x < self.marks[-1][1]:  # back at the left: a new line of music
-                self.rows.append(box(bar))
-            self.rows[-1] = self.rows[-1].united(box(bar))
-            self.marks.append((round(quarter * TPQN), x, len(self.rows) - 1))
-        self.end = round(end * TPQN)
+        self.ready.emit()
 
     def set_tick(self, tick):
         if tick != self.tick:
@@ -336,6 +390,7 @@ class SheetMusic(QScrollArea):
         """The tick at this spot of the picture: place_line() the other way round. A spot between two lines
         of music is on the lower one."""
         row = next((i for i, box in enumerate(self.rows) if y <= box.bottom()), len(self.rows) - 1)
+        row = next((mark[2] for mark in self.marks if mark[2] >= row), self.marks[-1][2])  # one where notes start
         here = [i for i, mark in enumerate(self.marks) if mark[2] == row]
         i = max((i for i in here if self.marks[i][1] <= x), default=here[0])
         start, left, _ = self.marks[i]

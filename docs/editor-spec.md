@@ -225,20 +225,37 @@ None. `.mmi` is the save format, so files keep working in other editors.
     every sharp is written. verovio beams the notes (its `autobeam` filter) and shows triplets.
   - Qt's SVG Tiny skips an `<svg>` inside another and a `<tspan>` inside another, which verovio
     writes, so `sheet.flat()` turns the inner `<svg>` into a group and moves each text's words into
-    its `<text>`. The pages are drawn once into a picture on white paper (a dark theme too). A
-    5-minute, 150-bar song takes about a second, so it is drawn off the window's thread, only while
-    shown, and only when the score or the view's width changed. After a resize it waits 0.2 seconds, so
-    dragging an edge draws it once, and the old picture stays until the new one is ready. The line of
-    music with the note that was at the top is then at the top again, and the green line stays in sight
-    if it was.
+    its `<text>`. Each line of music is a page, so a drawing of its own, and the window paints only the ones
+    in sight (`Paper`). It is drawn only while shown, and only when the score or the view's width changed.
+    After a resize it waits 0.2 seconds, so dragging an edge draws it once, and the old one stays until the
+    new one is ready. The line of music with the note that was at the top is then at the top again, and the
+    green line stays in sight if it was.
+  - **Why it has its own process:** verovio's Python module stops every thread of its program while it
+    works, so on a thread of the window it still froze the window, for 2 to 3 seconds at a time. It runs in
+    a process of its own (`sheet.elsewhere()`), which ends with the window, even one that crashed. verovio is
+    already C++, so another language for the window would not make it faster.
+  - **Drawn ahead:** the last 16 drawings are kept, by the notes and the width (`SheetMusic.kept`). Once the
+    music shows, `Window.draw_ahead()` has a second process, which gives way to other programs, draw the
+    same music for the screen's width (or the window's own, when maximized), then every other way in the first
+    list at both widths. Not while there is typing that isn't saved, as the next letter changes it all.
+    Measured on 2026-12-23 on a Ryzen 7 2700X busy with other work, with a made-up 4-minute song of 3,800
+    notes, in seconds:
+
+    | | Before | Now | Now, not drawn ahead yet |
+    |---|---|---|---|
+    | Maximize the window | 4.6 | 0.2 | 2.2 |
+    | Another way, never picked before | 1.4 to 5.5 | 0.2 to 0.7 | 1.4 to 3.3 |
+    | Another rank | 6.7 | 0.4 to 1.4 | 0.9 |
+    | Longest time the window was frozen | 6.3 | 0.4 | 0.3 |
+
+    Any other width takes about 2 seconds, more right after a few quick changes, and the window can be used
+    meanwhile. Drawing all of it ahead takes 26 seconds, and the two processes take about 240 MB of memory.
   - The sheet music has the same green line. verovio's timemap says when each note and rest starts,
-    in quarter notes, with its id and its bar's id (`sheet.onsets()`); Qt's `QSvgRenderer` finds
-    each id's box on the page (`boundsOnElement` and `transformForElement`). The line stands on a
-    note as it starts (where several parts start at once, the leftmost) and slides on to the next
-    one; after the last note on a line of music it slides to the line's end. A new line of music
-    starts where a note's place goes back to the left, and the green line is as tall as that line's
-    bars together, every part's staff. When it goes out of sight the view scrolls, with that line
-    of music at the top. Finding the places takes about a third of a second for 150 bars, once.
+    in quarter notes, with its id (`sheet.onsets()`), and `sheet.pages()` reads each id's place across from the
+    SVG. The line stands on a note as it starts (where several parts start at once, the leftmost) and slides
+    on to the next one; after the last note on a line of music it slides to the line's end. The green line is as
+    tall as that line of music, every part's staff. When it goes out of sight the view scrolls, with that line
+    of music at the top.
   - A note the score's instrument can't play is marked in the **kern (`@`, a "marked note" in an
     `!!!RDF**kern` line) and verovio draws it red. Full music's other notes get a staff each, named
     Other notes, under Chord 2. Six parts' extra parts are named Extra 1, 2 and 3.

@@ -51,7 +51,9 @@ window remembers your choice:
   sight. Notes the instrument can't play are red. With **Full music**, the notes a
   score scroll leaves out are on staves of their own, named Other notes, under Chord 2. With **Six parts**,
   the three extra parts are there as Extra 1, 2 and 3. It is drawn by [verovio](https://www.verovio.org/) (LGPL). It has no key signature yet:
-  every sharp is written beside its note.
+  every sharp is written beside its note. A long song's sheet music takes a few seconds to write the first
+  time. Then mabiscribe goes on to write it for the other ways in the first list, and for a window as large as
+  the screen, so those show at once when you pick them (for a 4-minute song, that takes about half a minute).
 
 Click anywhere on the notes, in either view, to move the music there. If it's playing, it plays on
 from there; if it's paused, the passage to change (see below) moves there too.
@@ -98,10 +100,10 @@ tune only**, only the changes to the tune stay. Opening another song starts afre
 Pick another way in the first list, such as **Mabi parts** after **Full music**, and you hear it at
 once, from the same spot: the music plays on while it changes. A way you tried already comes back
 from the **Version** list; a new one takes a moment and is added to it. Picking another instrument
-works the same way.
+or rank works the same way (another rank sounds the same, so it takes the place of the version shown).
 
-**Run again** after changing your rank doesn't listen to a recording again: it uses the notes it heard the first time, so it takes a moment instead of a
-while. It listens again only when the file has changed, or when you change **Melody follows the
+**Run again** doesn't listen to a recording again: it uses the notes it heard the first time, so it takes a moment
+instead of a while. It listens again only when the file has changed, or when you change **Melody follows the
 singer** or the From and To times.
 
 The first time you open a song, the window asks for your Composing skill's rank in the game, and
@@ -109,7 +111,7 @@ remembers it. The rank sets how long one score scroll can be. A song too long fo
 split at bar lines into several, saved as `song-1.mmi`, `song-2.mmi` and so on, to play one after
 another. The button then reads **Copy scroll 1 of 3**: paste that scroll in game, click again for
 the next, and the window says which one is on the clipboard. **Play** still plays the whole song.
-To change your rank, or not split at all, use the second list in the Song tab.
+To change your rank, or not split at all, use the second list in the Song tab. The song is split again at once.
 
 #### Type notes yourself
 
