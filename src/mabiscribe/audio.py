@@ -1,5 +1,6 @@
 """Audio input: Basic Pitch hears the notes, SwiftF0 the singer, librosa the beat. Demucs can split stems first."""
 import logging
+import math
 import re
 import shutil
 import statistics
@@ -23,6 +24,8 @@ SURE = (0.5, 0.3)  # Basic Pitch's own onset and frame thresholds: how sure it m
 UNSURE = (0.4, 0.25)  # the same for notes heard less surely
 AGAIN = 0.65  # how sure it must be that a note still sounding was played again; below that, the note goes on
 HOLD = 1.3  # another voice must be this much stronger to take over from the one being sung
+VOLUMES = (5, 11)  # the softest and the loudest a recording's tune plays, of 15; its middle bar plays at 8
+VOLUME_STEP = 4  # dB louder or softer for each step of volume
 OVERTONES = {12, 19, 24, 28, 31, 34, 36}  # harmonics 2 to 8, in semitones above the note
 # Basic Pitch goes in without its dependencies: they pull in TensorFlow, which breaks on new Pythons.
 AUDIO_INSTALL = "pip install '.[audio]' && pip install --no-deps basic-pitch==0.4.0 (in the mabiscribe folder)"
@@ -38,7 +41,8 @@ def read_audio(path, separate=False, start=None, end=None, timing=None):
     (or of the whole recording, without separate) heard less surely, for the window's Six parts.
 
     Every beat librosa finds becomes a quarter note, so notes keep to the music's own beat even
-    where the recording speeds up or slows down. The tempo is the average beat. Each track also
+    where the recording speeds up or slows down. The tempo is the average beat. Each note's volume is how
+    loud the recording is in its bar (see bar_volumes). Each track also
     counts the "faint" notes left out (see clean and, for stems, audible). The vocals stem gives two
     tracks: the singer's own line (see sung_notes), and the voices around it (see one_voice), which come last.
     """
@@ -92,8 +96,11 @@ def read_audio(path, separate=False, start=None, end=None, timing=None):
     found = [(tick(s), tick(e), int(p), i) for i, (_, events, _) in enumerate(heard, 1) for s, e, p, *_ in events]
     # Start on the beat of the first note; up to a 32nd early still counts as on it.
     shift = (min((n[0] for n in found), default=0) + TPQN / 8) // TPQN * TPQN
+    bar = lambda t: int((t - shift + TPQN / 8) // (4 * TPQN))  # noqa: E731  as snapped to sixteenths
+    volumes = bar_volumes(mix, lambda s: bar(tick(s)), max((bar(n[0]) for n in found), default=0) + 1)
     def note(s, e, p, i):
-        return Note(max(0, round(s - shift)), max(0, round(e - shift)), p, i)
+        volume = volumes[min(max(bar(s), 0), len(volumes) - 1)]
+        return Note(max(0, round(s - shift)), max(0, round(e - shift)), p, i, volume)
     notes = [note(*n) for n in found]
     tracks = [{"index": i, "name": name, "notes": len(events), "faint": total - len(events)}
               for i, (name, events, total) in enumerate(heard, 1)]
@@ -309,6 +316,21 @@ def audible(events, stem, mix, frames_per_s=22050 / 512):
     def peak(rms, e):
         return rms[int(e[0] * frames_per_s):int(e[1] * frames_per_s) + 1].max(initial=0)
     return [e for e in events if peak(stem, e) >= QUIET * max(peak(mix, e), floor)]
+
+
+def bar_volumes(mix, bar, bars):
+    """The tune's volume in each of the song's bars, from how loud the recording is there beside its middle bar.
+
+    mix is as in audible(). bar: a function from seconds to the number of the bar, from 0.
+    """
+    power = [[] for _ in range(bars)]
+    for i, x in enumerate(mix.tolist()):
+        b = bar(i * 512 / 22050)
+        if 0 <= b < bars:
+            power[b].append(x * x)
+    db = [10 * math.log10(statistics.fmean(p) + 1e-9) if p else -90 for p in power]
+    middle, (low, high) = statistics.median(db), VOLUMES
+    return [min(high, max(low, round(8 + (d - middle) / VOLUME_STEP))) for d in db]
 
 
 def beat_clock(beats):

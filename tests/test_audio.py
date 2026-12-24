@@ -153,6 +153,14 @@ def test_a_stem_counts_only_where_it_is_heard_in_the_mix():
     assert [e[0] for e in audible(events, stem, mix, frames_per_s=1)] == [0, 2]
 
 
+def test_each_bar_plays_as_loud_as_the_recording_beside_its_middle_bar():
+    np = pytest.importorskip("numpy")
+    mix = np.repeat([0.1, 0.1, 0.1 * 10 ** (4 / 20), 1.0, 0.0], 10)  # 4 dB louder, 20 dB louder, silent
+    bar = lambda s: round(s * 22050 / 512) // 10  # noqa: E731
+    assert audio.bar_volumes(mix, bar, 5) == [8, 8, 9, 11, 5]
+    assert audio.bar_volumes(mix, bar, 1) == [8]  # sound after the last bar doesn't count
+
+
 def test_the_singers_line_is_the_strongest_voice_not_the_highest():
     lead = [(0.0, 1.0, 60, 0.8, None), (1.0, 2.0, 62, 0.8, None)]
     harmony, blip = (0.0, 1.0, 64, 0.5, None), (1.2, 1.4, 74, 0.9, None)  # blip: not enough stronger to take over
@@ -273,6 +281,18 @@ def test_a_recorded_melody_comes_back_note_for_note(tmp_path):
     assert [e - s for s, e, _ in melody] == [96 * (2 if i in (6, 13) else 1) for i in range(14)]
     assert abs(r["tempo_bpm"] - 100) <= 2 and r["changes"][0].startswith("Transcribed 14 notes")
     assert [(t["index"], t["name"], t["notes"]) for t in r["tracks"]] == [(1, "audio", 14)]  # any faint overtones are out
+
+
+@needs_basic_pitch
+def test_a_recording_that_gets_louder_is_played_louder(tmp_path):
+    import soundfile as sf
+    y, rate = sf.read(str(write_wav(tmp_path / "twinkle.wav", phrase(), 100)))
+    y[:int(8 * 0.6 * rate)] *= 0.25  # the first two bars of four, 12 dB softer
+    sf.write(str(tmp_path / "swell.wav"), y, rate)
+    notes = audio.read_audio(tmp_path / "swell.wav")[0]
+    assert [n.pitch for n in sorted(notes, key=lambda n: n.start)] == TWINKLE
+    soft, loud = ({n.volume for n in notes if (n.start + 12) // 384 in bars} for bars in ((0, 1), (2, 3)))
+    assert max(soft) < 8 < min(loud)
 
 
 @needs_basic_pitch

@@ -108,9 +108,9 @@ def test_six_parts_hold_a_note_across_a_change_of_speed(tmp_path):
 
 
 def test_the_backing_is_softer_stays_under_the_tune_and_leaves_out_what_clashes_with_it():
-    tune = [Note(0, 384, 72, 1), Note(384, 768, 72, 1), Note(768, 1056, 72, 1), Note(1056, 1152, 71, 1)]
+    tune = [Note(0, 384, 72, 1), Note(384, 768, 72, 1), Note(768, 1056, 72, 1), Note(1056, 1152, 73, 1)]
     notes = tune + [Note(0, 384, p, 2) for p in (76, 47, 45)]  # the E goes under the tune; the B clashes with it
-    notes += [Note(384, 768, p, 2) for p in (56, 45)]  # the G sharp clashes with the bass
+    notes += [Note(384, 768, p, 2) for p in (58, 45)]  # the A sharp clashes with the bass
     notes += [Note(768, 1152, 60, 2)]  # clashes with the tune, but only for its last quarter
 
     def play(mode="chords", *edits):
@@ -120,13 +120,52 @@ def test_the_backing_is_softer_stays_under_the_tune_and_leaves_out_what_clashes_
     parts, log = play()
     high, low = [(0, 384, 64, 5)], [(0, 384, 45, 5), (384, 768, 45, 5), (768, 1152, 60, 5)]
     assert parts == [[(n.start, n.end, n.pitch, 8) for n in tune], high, low]
-    assert sorted((n.pitch, n.volume) for n in log["left_out"]) == [(47, 4), (56, 4)] and log["dropped"] == 2
+    assert sorted((n.pitch, n.volume) for n in log["left_out"]) == [(47, 4), (58, 4)] and log["dropped"] == 2
     # Leaving one part out changes nothing in the others
     assert play("chords", "melody")[0] == [[], high, low] and play("chords", "chord2")[0] == [parts[0], high, []]
     # The extra parts bring back neither the clashes nor the E, where the song has it or moved down
     for edits in ((), ("chord1",)):
         six, log = play("six", *edits)
         assert six[3:] == [[], [], []] and log["dropped"] == 2 + len(edits)
+
+
+def test_the_backing_keeps_major_sevenths_and_leaves_out_flat_ninths():
+    def play(*low):
+        return [[n.pitch for n in p] for p in arrange([Note(0, 384, p) for p in (82, *low)], [], "chords")[0]]
+    assert play(59) == [[82], [], [59]]  # B under A sharp, the chord Ichika Nito's I Miss You is built on
+    assert play(69) == play(57) == [[82], [], []]  # A under A sharp, in any octave
+    # Judged where it sounds, under the tune: a C sharp over its C ends a major seventh below, a B right beside it
+    tune = [Note(0, 384, 72, 1)]
+
+    def high(p):
+        return arrange(tune + [Note(0, 384, p, 2), Note(0, 384, 52, 2)], [], "chords", melody_track=1)[0][1]
+    assert [n.pitch for n in high(73 + 12)] == [61] and high(83) == []
+
+
+def test_quick_slides_in_a_recording_go_just_before_their_note():
+    notes = [Note(0, 90, 70), Note(98, 104, 68), Note(104, 192, 70),  # at 120 a minute, 192 ticks are a second
+             Note(192, 288, 65), Note(192, 288, 67),  # together: a chord, not a slide
+             Note(290, 300, 61), Note(300, 384, 65),  # further away than a slide goes
+             Note(386, 480, 63), Note(394, 480, 65)]  # too long for a slide
+    tune = lambda **kind: [(n.start, n.end, n.pitch) for n in arrange(notes, [], "melody", 24, **kind)[0][0]]  # noqa: E731
+    assert tune(recording=True) == [(0, 90, 70), (90, 96, 68), (96, 192, 70), (192, 288, 67), (288, 384, 65),
+                                    (384, 480, 65)]
+    assert (90, 96, 68) not in tune()  # a MIDI file's notes stay as written
+    # No room before the very first note, and a slide into a note under the tune: only Full music plays those
+    more = [Note(0, 8, 68), Note(8, 96, 70), Note(96, 192, 72), Note(98, 106, 58), Note(106, 192, 60)]
+    parts, _, log = arrange(more, [], "chords", 24, recording=True)
+    assert [[(n.start, n.pitch) for n in p] for p in parts] == [[(0, 70), (96, 72)], [], [(96, 60)]]
+    assert [(n.start, n.pitch) for n in log["left_out"]] == [(0, 68), (96, 58)] and log["dropped"] == 2
+    # A slide into a note an edit took away goes with it
+    edits = [dict(first=1, last=1, part="melody", choice="leave_out")]
+    assert arrange(more[:2], [], "melody", 24, recording=True, edits=edits)[2]["left_out"] == []
+
+
+def test_the_backing_stays_softer_than_a_tune_that_gets_louder():
+    notes = [Note(b * 384, b * 384 + 384, p, volume=v) for b, v in enumerate((5, 8, 11)) for p in (72, 64, 60, 48)]
+    parts, _, log = arrange(notes, [], "chords")
+    assert [[n.volume for n in p] for p in parts] == [[5, 8, 11], [3, 5, 7], [3, 5, 7]]
+    assert sorted(n.volume for n in log["left_out"]) == [2, 4, 6]
 
 
 def test_six_mode_adds_three_parts_and_leaves_the_mabi_parts_alone(tmp_path, capsys):

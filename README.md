@@ -444,7 +444,8 @@ MabiIcco shows, or paste mabiscribe's `mml` text, which is what its counts are f
    moment. In chords mode, chord 2 is the lowest of what is left and chord 1 the highest of the rest.
    Both play softer than the melody (`v5`, and the melody `v8`), so the tune stands out. Chord 1 is
    moved down by octaves where it would play above the melody. A note that clashes with the melody or
-   chord 2 (a semitone apart, in any octave) for more than a quarter of its length is left out.
+   chord 2 for more than a quarter of its length is left out: one a semitone away, or that and whole
+   octaves. A major seventh, such as B under A sharp, is no clash: it is a chord many songs are built on.
    - A MIDI file's track names can say which track is the tune: names such as Vocal, Voice, Vox,
      Sing, Lead or Melody, in any letter case, or メロディ, ボーカル, 歌, 멜로디 and 보컬. Then that
      track is the melody, and where it is silent for a bar or more, the melody follows the other
@@ -482,8 +483,11 @@ A recording is turned into notes like this, then goes through steps 2 to 5:
 - Notes in a recording ring on, so step 3 differs a little from a MIDI file's. The melody may step
   down by up to 7 semitones to a new note while its last one still sounds. Low notes that show
   through a gap in the melody, more than 15 semitones below it, go to the chords. A note too short
-  for the grid lasts one grid step, unless another note starts in that step. Why, and what it
+  for the grid lasts one grid step, unless another note starts in that step. A quick slide into a note
+  of the melody is written as a 1/64 note just before it. Why, and what it
   gained: [docs/editor-spec.md](docs/editor-spec.md), section 7, The tune of a recording.
+- Each bar plays as loud as the recording is there, beside its middle bar: the melody from `v5` to
+  `v11`, one step for every 4 dB, and the chords softer in the same proportion as `v5` to `v8`.
 - With `--separate`, Demucs first splits the song into vocals, bass and other instruments; drums are
   left out. Basic Pitch hears each stem on its own. Since it also hears notes in a stem that is
   nearly silent, a stem's notes count only where that stem is clearly heard in the mix. When the
@@ -518,8 +522,9 @@ files and `MML@` text back note for note. It is skipped unless Node.js is instal
 ## Known limits
 
 - One instrument part (melody and two chords). The song part and ensembles are not written.
-- In a score made from a song, each part keeps one volume: the melody the game's default `v8`, the
-  chords `v5`. It doesn't follow how loud the song is. You can type other volumes (`v`).
+- A score made from a recording gets louder and softer bar by bar, not note by note. One made from a MIDI
+  file keeps one volume for each part: the melody the game's default `v8`, the chords `v5`. You can type
+  other volumes (`v`).
 - The instrument numbers and ranges come from community posts, and most are not yet checked
   against the game: `mabiscribe instruments` marks those. Which instruments play only the melody is
   not known yet.

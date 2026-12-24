@@ -327,6 +327,20 @@ None. `.mmi` is the save format, so files keep working in other editors.
     - A note too short for the grid lasts one grid step, unless another note of its track starts in that step
       (`crowded()`). A recording slower than 120 gets a 1/32 grid when 1/16 would lose more than 1 in 30 of the
       notes the tune is picked from that way.
+    - A quick slide into a note of the tune (a grace note) is a 1/64 note just before it (`SLIDE`), at the end of the
+      note before. It is a note under 0.25 s, up to 3 semitones away, that starts 20 to 110 ms before its note but in
+      the same grid step (`join_slides()`, `write_slides()`). Before, the two played together, or the slide was lost.
+      A slide into a note the tune doesn't play is left for Full music.
+    - Each bar plays as loud as the recording is there (`bar_volumes()` in `audio.py`): v8 where it is as loud as the
+      song's middle bar, a step for every 4 dB (`VOLUME_STEP`), from v5 to v11 (`VOLUMES`). The other parts keep their
+      proportion to the tune (`softer()`): under a v5 tune, the backing plays at v3.
+    - Why the slides and the loudness (2026-12-24): a listener said a piano sheet of I Miss You carries its feeling
+      better than the score. The sheet writes these slides, and the recording is some 11 dB louder in its middle than
+      in its theme. The listener chose a version with both, and with the major sevenths below, by ear. It takes 18%
+      more text in I Miss You's tune, and 1 to 20% more in the tunes of six pop songs, one minute each.
+    - Also tried with that sheet: a finer grid (1/32 and 1/64 for every note; up to twice the text, and no more of
+      the marked notes), and keeping quick notes that Basic Pitch is sure start but not that they last (only 1 in 4
+      is clear in the sound).
     - Why so (2026-12-24): a listener found about 80% of the tune right in Ichika Nito's I Miss You (guitar, no
       singer), and long notes broken into short ones. So 93 notes of its tune were marked by eye, on pictures of
       the sound. Ten Japanese and Korean pop songs, one minute each, were checked against the pitch SwiftF0 hears in
@@ -352,8 +366,9 @@ None. `.mmi` is the save format, so files keep working in other editors.
       start beside a pitch that already sounds. That one stops strong vibrato from turning into short notes, but it
       lost 3 to 8 of the 93 marked notes, and the right note's share in the pop songs fell from 47% to 41 to 44%.
   - **The backing parts** play at v5 under the tune's v8 (`BACKING_VOLUME`). `apart()` leaves out a backing note that
-    is a semitone, in any octave, from the tune or the low part for more than a quarter of its length (`CLASH`), and
-    `under()` moves the higher part down by octaves until it is below the tune, but not below o2c. Leaving a part
+    is a semitone, or that and whole octaves, from the tune or the low part for more than a quarter of its length
+    (`CLASH`), and `under()` moves the higher part down by octaves until it is below the tune, but not below o2c. The
+    higher part's notes are judged once moved, as they will sound. Leaving a part
     out of a passage changes nothing in the others. Full music still plays every note: those left out, at v4.
     - Why so: a listener found the backing of natori's Serenade too busy, and clashing with the tune (2026-12-23).
       The higher part was above the tune 85% of the time there, and as loud. In one minute each of ten Japanese and
@@ -361,6 +376,13 @@ None. `.mmi` is the save format, so files keep working in other editors.
       and 3.5% in NIGHT DANCER. More than half of those clashes were in the recording too, in nine of the ten songs,
       so they are the song's own chords, which sound harsher when every part is as loud. The listener chose this
       version by ear, over the old one and over the same notes at v8.
+    - Why a major seventh (a semitone less than an octave) stays: until 2026-12-24 it counted as a clash too. In Ichika
+      Nito's I Miss You that threw away the B under the tune's A sharp, the root of the chord the song is built on: 55
+      of the 65 notes left out as clashes were B. Now only a semitone and a flat ninth do. Played back on a piano, I Miss
+      You and five of six pop songs came closer to the recording (I Miss You from 0.778 to 0.794, ichikoro's Ally from
+      0.739 to 0.756, the others by 0.001 to 0.005, Serenade also with `--separate`) and one stayed level; this counts
+      the slides and the loudness too. A
+      semitone or a flat ninth sounds for 0 to 0.8% of the time the tune plays, against 0 to 0.6% before.
   - **Six parts (not for Mabinogi)**, last in the first list, adds three parts, Extra 1, 2 and 3, each with
     a tab, a text and a colour of its own (`Score.named` is 6). The first three stay the Mabi parts, letter
     for letter, and Copy MML for the game copies only those. It is `arrange()`'s mode `six`, also on the command
