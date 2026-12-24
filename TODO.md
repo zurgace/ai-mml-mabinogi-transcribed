@@ -142,7 +142,8 @@ The items below keep to three rules:
   - [x] Picking another way in the first list is heard at once, from the same spot, without Run
     again (asked for on 2026-12-10). A way already made comes back from the Version list.
   - [x] The instrument list does the same (asked for on 2026-12-10).
-  - [ ] Maybe: the rank list could do the same. It changes only where the song is split, not its sound.
+  - [x] The rank list does the same (2026-12-23). It changes only where the song is split, not its sound, so it
+    takes the place of the version shown and doesn't add one.
   - [ ] "The next note up" for the tune, only if testers run into it (decided on 2026-12-10). Today
     the tune only steps down, and Undo goes back up.
   - [x] Let the player hear one part alone, so they can tell which part sounds wrong before they
@@ -169,6 +170,12 @@ The items below keep to three rules:
   - [x] The sheet music has the line too (asked for on 2026-12-10). It stands on each note as
     it starts, slides on to the next one, and the view scrolls down a line of music at a time.
   - [x] The sheet music is drawn again when the window is resized, so it fills the new width.
+  - [x] Resizing the window and picking another way or rank are quick, and never freeze the window (asked for on
+    2026-12-23): verovio runs in a process of its own, only the lines in sight are painted, and what the player may
+    pick next is drawn ahead. Numbers: docs/editor-spec.md section 7.1.
+  - [ ] Windows: check in the download that the sheet music shows, as it is now drawn by a second and third
+    `mabiscribe-gui.exe` (`freeze_support()` in `packaging/run_gui.py`), and that both end with the window.
+  - [ ] Try it on an ordinary laptop: is drawing ahead too much for its battery, fan or memory?
   - [ ] Maybe: a key signature, so fewer sharps are written.
   - [x] Click the notes, in either view, to move the music there; the line is green (asked for on
     2026-12-10). Chord 1 turned purple so the line stands out.

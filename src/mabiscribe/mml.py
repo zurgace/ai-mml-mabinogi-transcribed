@@ -1,5 +1,6 @@
 """Spell parts as compact Mabinogi MML and write MabiIcco (.mmi) or Musical Nexus Editor (.mne) files."""
 from bisect import bisect_right
+from collections import Counter
 from functools import lru_cache
 
 from .midi import TPQN
@@ -74,13 +75,40 @@ def rest_text(ticks, default, unit):
     return "".join("r" + suffix(t, default) for t in split(ticks, default, 1, unit))
 
 
+@lru_cache(maxsize=None)
 def move_text(old, new):
     arrows = (">" if new > old else "<") * abs(new - old)
     return arrows if len(arrows) <= len(f"o{new}") else f"o{new}"
 
 
-def spell(events, default, unit):
-    """One part's MML for a given default length, choosing octave moves with the fewest characters."""
+@lru_cache(maxsize=64)  # the ways to arrange a song share most of their parts
+def shortest(events, unit):
+    """One part's MML, with the default length that takes the fewest characters (the first one, on a tie).
+
+    Spelling a part is slow, so first count the least each default could take: its lengths, and the octave moves
+    as if lengths were free. Then spell only the defaults that could still win: one or two, not all 24.
+    """
+    defaults = [GAME_DEFAULT] + [t for t in TOKENS if TICKS[t] % unit == 0 and t != GAME_DEFAULT]
+    held, rests = (Counter(e[1] for e in events if e[0] == kind) for kind in "nr")
+    fixed = sum(len(f"{e[0]}{e[1]}") if e[0] in "tv" else e[0] == "&" for e in events)
+    fixed += octaves(events, lambda ticks, name: len(name) - 1)[0]
+
+    def least(d):
+        return (fixed + (d != GAME_DEFAULT) * len(f"l{d[0]}{'.' * d[1]}")
+                + sum(k * len(note_text(ticks, "c", d, unit)) for ticks, k in held.items())
+                + sum(k * len(rest_text(ticks, d, unit)) for ticks, k in rests.items()))
+    best = None
+    for chars, i in sorted((least(d), i) for i, d in enumerate(defaults)):
+        if best and chars > best[0]:
+            break
+        text = spell(events, defaults[i], unit)
+        best = min(best or (len(text), i, text), (len(text), i, text))
+    return best[2]
+
+
+def octaves(events, chars):
+    """The octave and name to write each note with, so that the octave moves and the notes take the fewest
+    characters: (how many, [(octave, name)]). chars(ticks, name) is what a note takes without its move."""
     # octave -> characters so far; per note, octave -> (previous octave, name)
     cost, back, tied = {4: 0}, [], False
     for e in events:
@@ -97,7 +125,7 @@ def spell(events, default, unit):
             choices.append((octave + 1, "c-"))  # C flat: the B below
         new, links = {}, {}
         for o, name in choices:
-            body = len(note_text(ticks, name, default, unit))
+            body = chars(ticks, name)
             for prev, c in cost.items():
                 if tied and prev != o:
                     continue  # no octave move between a tie and its note
@@ -107,12 +135,17 @@ def spell(events, default, unit):
         cost, tied = new, False
         back.append(links)
     o, path = min(cost, key=cost.get), []
+    total = cost[o]
     for links in reversed(back):
         prev, name = links[o]
         path.append((o, name))
         o = prev
-    path.reverse()
+    return total, path[::-1]
 
+
+def spell(events, default, unit):
+    """One part's MML for a given default length."""
+    path = octaves(events, lambda ticks, name: len(note_text(ticks, name, default, unit)))[1]
     out, octave, notes = [], 4, iter(path)
     if default != GAME_DEFAULT:
         out.append(f"l{default[0]}{'.' if default[1] else ''}")
@@ -223,8 +256,7 @@ def encode(parts, tempos=(), game=True):
     if not units:
         raise ValueError("note lengths must sit on a grid of 1/64 notes or coarser")
     unit = units[-1]
-    defaults = [GAME_DEFAULT] + [t for t in TOKENS if TICKS[t] % unit == 0 and t != GAME_DEFAULT]
-    return [min((spell(events, d, unit) for d in defaults), key=len) for events in timelines], splits
+    return [shortest(tuple(events), unit) for events in timelines], splits
 
 
 def lowest_rank(chars, exclude_song=False):

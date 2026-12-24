@@ -1,6 +1,11 @@
 """Sheet music: a score as **kern text, and verovio's drawing made into SVG that Qt can show."""
+import os
 import re
+import signal
+import subprocess
+import sys
 import threading
+import time
 
 import pytest
 
@@ -53,7 +58,7 @@ def test_notes_the_instrument_cant_play_are_red_and_other_notes_get_a_staff():
     assert re.search(r'^\*I"Other notes\t\*I"Melody$', text, re.M)
     assert data(text)[0] == ["4EE", "4ccc@"]  # only the high C is past what the violin plays
     pytest.importorskip("verovio")
-    assert sheet.OUT in sheet.pages(violin, 600)[0][0]
+    assert sheet.OUT.encode() in sheet.pages(text, 600)[0][0][0]
 
 
 def test_the_extra_parts_have_their_own_names():
@@ -63,19 +68,51 @@ def test_the_extra_parts_have_their_own_names():
 
 def test_pages_are_svg_qt_can_draw():
     pytest.importorskip("verovio")
-    song = score("MML@t120l8cdefgab>c4,o3l2ceg1,;")
+    song = sheet.kern(score("MML@t120l8cdefgab>c4,o3l2ceg1,;"))
     drawn = []  # the window draws off its thread, where verovio forgets where its fonts are
     thread = threading.Thread(target=lambda: drawn.append(sheet.pages(song, 600)))
     thread.start()
     thread.join()
-    pages, times = sheet.pages(song, 600)
-    assert len(pages) == 1 and len(drawn[0][0]) == 1  # (the ids in each drawing differ)
-    assert [t[0] for t in times] == [0, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 7.5, 8]  # in quarter notes
-    assert len(times[0][1]) == 2 and times[-1][1] == []  # both parts start; the end
-    assert all(id in pages[0] for _, ids, bar in times for id in ids + [bar])
-    svg = pages[0]
+    lines, marks, end = sheet.pages(song, 600)
+    assert len(lines) == 1 and drawn[0][1:] == (marks, end)
+    assert [t for t, _, _ in marks] == [48 * i for i in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15)] and end == 96 * 8
+    (svg, height, right), = lines
+    places = [x for _, x, _ in marks]
+    assert places == sorted(places) and 0 < places[0] < places[-1] < right <= 600 and height > 80
+    svg = svg.decode()
     assert svg.count("<svg") == 1 and "<tspan" not in svg  # Qt skips both when nested
     assert re.search(r">\s*Melody\s*<", svg)
     QtSvg = pytest.importorskip("PySide6.QtSvg")
     from PySide6.QtCore import QByteArray
     assert QtSvg.QSvgRenderer(QByteArray(svg.encode())).isValid()
+
+
+def test_another_width_has_the_same_notes_on_other_lines():
+    pytest.importorskip("verovio")
+    text = sheet.kern(score("MML@l8" + "cdefgab>c<" * 24 + ",,;"))
+    (narrow, few, end), (wide, many, same) = sheet.pages(text, 500), sheet.pages(text, 1500)
+    assert len(narrow) > len(wide) > 1 and end == same
+    assert [m[0] for m in few] == [m[0] for m in many] == [48 * i for i in range(24 * 8)]
+    for lines, marks in ((narrow, few), (wide, many)):
+        assert {m[2] for m in marks} == set(range(len(lines)))  # each line of music has its notes
+        assert all(0 < x < lines[line][2] for _, x, line in marks)
+    assert sheet.pages(text, 500)[1] == few  # and back again
+
+
+def test_the_drawing_process_starts_again_after_it_was_stopped():
+    assert sheet.elsewhere(sheet.recip, 96) == "4"
+    here = sheet.elsewhere(os.getpid)
+    assert here != os.getpid() and here == sheet.elsewhere(os.getpid)  # another process, the same one each time
+    os.kill(here, signal.SIGTERM)
+    assert sheet.elsewhere(sheet.recip, 96) == "4" and sheet.elsewhere(os.getpid) != here
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill(pid, 0) only asks on Linux")
+def test_the_drawing_process_ends_when_the_window_crashes():
+    crash = "import os; from mabiscribe import sheet; print(sheet.elsewhere(os.getpid), flush=True); os._exit(1)"
+    helper = int(subprocess.run([sys.executable, "-c", crash], stdout=subprocess.PIPE, timeout=60).stdout)
+    deadline = time.monotonic() + 10
+    with pytest.raises(ProcessLookupError):
+        while time.monotonic() < deadline:
+            os.kill(helper, 0)  # still there
+            time.sleep(0.05)

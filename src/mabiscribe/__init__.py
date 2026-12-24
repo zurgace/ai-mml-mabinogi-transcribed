@@ -1,4 +1,5 @@
 """mabiscribe: turn MIDI or audio into Mabinogi MML, saved as a MabiIcco (.mmi) score."""
+from bisect import bisect_left
 from dataclasses import replace
 from pathlib import Path
 
@@ -254,12 +255,16 @@ def scrolls(parts, tempos, bar, bars, limits):
     Each piece takes as many bars as fit, found by halving the range.
     """
     pieces, first = [], 0
+    starts = [[n.start for n in p] for p in parts]
+
+    def crowded(last):  # a note takes a character at least, so this is over the limits without spelling it
+        return any(bisect_left(s, last * bar) - bisect_left(s, first * bar) > limit for s, limit in zip(starts, limits))
     while first < bars:
         lo, hi, best = first + 1, bars, None
         while lo <= hi:
             mid = (lo + hi) // 2
-            texts = encode(*window(parts, tempos, first * bar, mid * bar))[0]
-            if fits(texts, limits):
+            texts = None if crowded(mid) else encode(*window(parts, tempos, first * bar, mid * bar))[0]
+            if texts and fits(texts, limits):
                 lo, best = mid + 1, (mid, texts)
             else:
                 hi = mid - 1
@@ -277,23 +282,18 @@ def window(parts, tempos, start, end):
     The game starts each scroll at tempo 120, so the tempo in force at `start` goes first. A note
     that crosses `end` is shortened; one that began before `start` was played in the scroll before.
     """
-    parts, tempos = cut(parts, tempos, end)
+    last = max((min(n.end, end) for p in parts for n in p if n.start < end), default=0)
+    tempos = [(t, b) for t, b in tempos if t < last]
+    parts = [[replace(n, start=n.start - start, end=min(n.end, end) - start) for n in p if start <= n.start < end]
+             for p in parts]
     if not start:
         return parts, tempos
-    parts = [[replace(n, start=n.start - start, end=n.end - start) for n in p if n.start >= start] for p in parts]
     bpm = next((b for t, b in reversed(tempos) if t <= start), 120)
     return parts, [(0, bpm)] * (bpm != 120) + [(t - start, b) for t, b in tempos if t > start]
 
 
 def fits(texts, limits):
     return all(len(t) <= lim for t, lim in zip(texts, limits))
-
-
-def cut(parts, tempos, tick):
-    """The song up to `tick`: later notes dropped, notes that cross it shortened."""
-    parts = [[replace(n, end=min(n.end, tick)) for n in p if n.start < tick] for p in parts]
-    end = max((n.end for p in parts for n in p), default=0)
-    return parts, [(t, b) for t, b in tempos if t < end]
 
 
 def seconds(end, tempos):

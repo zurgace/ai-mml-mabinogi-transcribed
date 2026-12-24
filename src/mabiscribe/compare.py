@@ -9,6 +9,7 @@ import tempfile
 import time
 from bisect import bisect_right
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import mido
@@ -39,7 +40,7 @@ def song_times(path, timing, skipped, end, bar):
         def when(tick):
             return start + at(tick + skipped + shift)
     else:
-        at = midi_seconds(path)
+        at = midi_seconds(path, Path(path).stat().st_mtime_ns)
         def when(tick):
             return at(tick + skipped)
     ticks = list(range(0, end, bar)) + [end] if end else [0]
@@ -62,8 +63,10 @@ def beat_seconds(beats):
     return seconds
 
 
-def midi_seconds(path):
-    """A function from ticks (TPQN to a quarter note) to seconds into the MIDI file, by its own tempos."""
+@lru_cache(maxsize=4)  # each way to arrange the song asks again
+def midi_seconds(path, changed):
+    """A function from ticks (TPQN to a quarter note) to seconds into the MIDI file, by its own tempos.
+    changed: when the file last changed, so that a changed file is read again."""
     mid = mido.MidiFile(path)
     scale = TPQN / mid.ticks_per_beat
     changes = []

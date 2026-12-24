@@ -1,5 +1,11 @@
 """Sheet music: a score as Humdrum **kern text, drawn by verovio (LGPL) as SVG. No Qt here."""
+import os
 import re
+import threading
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from functools import lru_cache
+from multiprocessing import get_context, parent_process
 from pathlib import Path
 
 from . import instruments
@@ -15,6 +21,10 @@ TRIPLETS = (128, 64, 32, 16, 8, 4)
 SCALE = 40  # verovio's size, in percent: a staff about 40 pixels high
 INSTALL = "If you installed it from source: pip install verovio"
 OUT = "#d00000"  # the colour of notes the instrument can't play
+# Where a note, a rest and a bar line are in verovio's SVG, in its units: SCALE / 1000 of a pixel each.
+NOTE = re.compile(r'<g id="([^"]+)" class="(?:note|rest|mRest)"[^>]*>.*?translate\((-?\d+)')
+BAR_LINE = re.compile(r'class="barLine"[^>]*><path d="M(\d+)')
+HEAD = 108  # half as wide as a note's head
 
 
 def recip(ticks):
@@ -96,39 +106,92 @@ def kern(score):
     return "\n".join(lines + [every("=="), every("*-")]) + "\n"
 
 
-def pages(score, width=1000):
-    """The score as sheet music: its SVG pages, each one a drawing Qt can show, and when each note starts
-    (see onsets()). ([], []) when it has no notes.
+_held = {}  # in the process that draws: see hold()
 
-    width is the page's width in pixels. Raises ImportError when verovio is missing.
-    """
-    text = kern(score)
-    if text is None:
-        return [], []
+
+def hold(text, width):
+    """Lay out kern() text this many pixels wide. verovio keeps the last text, as another width of it needs only
+    a new layout, which takes half as long. Raises ImportError when verovio is missing."""
     try:
         import verovio
     except ImportError:
         raise ImportError(INSTALL) from None
-    verovio.enableLog(verovio.LOG_OFF)
-    toolkit = verovio.toolkit(False)
+    if _held.get("drawn") == (text, width):
+        return
+    known = _held.get("drawn", (None,))[0] == text
+    if not known:
+        verovio.enableLog(verovio.LOG_OFF)
+        _held["toolkit"] = verovio.toolkit(False)
+    _held.pop("drawn", None)  # until it is done
+    toolkit = _held["toolkit"]
     toolkit.setResourcePath(str(Path(verovio.__file__).parent / "data"))  # its default is lost in other threads
-    toolkit.setOptions({"pageWidth": width * 100 // SCALE, "pageHeight": 60000, "adjustPageHeight": True, "scale": SCALE,
-                        "header": "none", "footer": "none", "breaks": "auto"})
-    toolkit.loadData(text)
-    return ([flat(toolkit.renderToSVG(n)) for n in range(1, toolkit.getPageCount() + 1)],
-            onsets(toolkit.renderToTimemap({"includeMeasures": True, "includeRests": True})))
+    # A page too low for two lines of music, so each line gets a page of its own.
+    toolkit.setOptions({"pageWidth": width * 100 // SCALE, "pageHeight": 100, "adjustPageHeight": True, "scale": SCALE,
+                        "pageMarginTop": 0, "pageMarginBottom": 35, "header": "none", "footer": "none",
+                        "breaks": "auto", "svgFormatRaw": True})
+    if known:
+        toolkit.redoLayout()
+    else:
+        toolkit.loadData(text)
+        _held["times"] = toolkit.renderToTimemap({"includeMeasures": True, "includeRests": True})
+    _held["drawn"] = text, width
+
+
+def pages(text, width=1000):
+    """kern() text as sheet music this many pixels wide: (lines, marks, the tick it ends at).
+
+    lines has each line of music from the top: (its SVG, a drawing Qt can show; its height; where its last bar
+    ends), in pixels. marks has where each note and rest starts, in time order: (tick, x, index of its line).
+    It stops the whole program while it works: see elsewhere().
+    """
+    hold(text, width)
+    toolkit = _held["toolkit"]
+    lines, found = [], {}
+    for i in range(toolkit.getPageCount()):
+        svg = flat(toolkit.renderToSVG(i + 1))
+        left = int(re.search(r'class="page-margin" transform="translate\((\d+)', svg).group(1))
+        found.update((id, ((left + int(x) + HEAD) * SCALE / 1000, i)) for id, x in NOTE.findall(svg))
+        right = max((left + int(x)) * SCALE / 1000 for x in BAR_LINE.findall(svg))
+        lines.append((svg.encode(), int(re.search(r'height="(\d+)', svg).group(1)), right))
+    marks = []
+    for quarter, ids in onsets(_held["times"]):
+        spots = [found[id] for id in ids if id in found]
+        if spots:
+            x, line = min(spots)  # where the parts' notes line up
+            marks.append((round(quarter * TPQN), x, line))
+    return lines, marks, round(_held["times"][-1]["qstamp"] * TPQN)
 
 
 def onsets(timemap):
-    """When each note or rest starts, from verovio's timemap: [(quarter notes from the start, the ids of the
-    notes and rests that start then, the id of their bar)]. The last one has no ids: it is the end."""
-    found, bar = [], None
-    for e in timemap:
-        bar = e.get("measureOn", bar)
-        ids = e.get("on", []) + e.get("restsOn", [])
-        if ids or e is timemap[-1]:
-            found.append((e["qstamp"], ids, bar))
-    return found
+    """When notes and rests start, from verovio's timemap: [(quarter notes from the start, their ids)]."""
+    starts = [(e["qstamp"], e.get("on", []) + e.get("restsOn", [])) for e in timemap]
+    return [(quarter, ids) for quarter, ids in starts if ids]
+
+
+@lru_cache(maxsize=None)
+def process(ahead):
+    """A process of its own to draw in. ahead: the one for what the player may pick next, which gives way."""
+    return ProcessPoolExecutor(1, get_context("spawn"), begin, (ahead,))
+
+
+def begin(ahead):
+    """The first thing such a process does: make sure it ends with the window, also when that crashed."""
+    def end():
+        parent_process().join()
+        os._exit(1)
+    threading.Thread(target=end, daemon=True).start()
+    if ahead and hasattr(os, "nice"):  # not on Windows
+        os.nice(10)
+
+
+def elsewhere(work, *args, ahead=False):
+    """work(*args), done in another process: verovio stops every thread of the program it runs in while it
+    works, so the window would freeze. Waits for the result, so call it off the window's thread."""
+    try:
+        return process(ahead).submit(work, *args).result()
+    except BrokenProcessPool:  # it was stopped, such as when the memory ran out: start it again, once
+        process.cache_clear()
+        return process(ahead).submit(work, *args).result()
 
 
 def flat(svg):
